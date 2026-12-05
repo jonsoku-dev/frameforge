@@ -593,15 +593,6 @@ def write_bytes_in_dir(folder, name, content, engine=None, allow_engine=True, re
     return target
 
 
-def replace_in_dir(src_tmp, folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
-    """Atomically move `src_tmp` to `folder/name`, refusing pre-existing symlinks (or hard links) at `folder/name`."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
-    if os.path.islink(src_tmp):
-        raise SystemExit(f'Refusing to publish symlink temporary file: {src_tmp}')
-    os.replace(src_tmp, target)
-    return target
-
-
 def remove_in_dir(folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Remove `folder/name` if it exists as a regular file, refusing symlinks (valid or broken)."""
     target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)

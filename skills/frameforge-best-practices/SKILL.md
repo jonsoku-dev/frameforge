@@ -1,6 +1,6 @@
 ---
 name: frameforge-best-practices
-description: Make deterministic motion-graphics and explainer videos with the Frameforge engine (React frame functions, bespoke WebGL, canvas and three.js rendering, authored audio playback and mixing, a deterministic renderer and checks). Use when the user asks for a video, spot, ad, intro, explainer, reel, ident or caption film, or asks to render, check, fix or tune one. Works the same in Claude Code, Codex, Cursor and Grok Build.
+description: Make deterministic motion-graphics and explainer videos with the Frameforge engine (React frame functions, bespoke WebGL and canvas rendering, authored audio playback and mixing, a deterministic renderer and checks). Use when the user asks for a video, spot, ad, intro, explainer, reel, ident or caption film, or asks to render, check, fix or tune one. Works the same in Claude Code, Codex, Cursor and Grok Build.
 ---
 
 
@@ -25,7 +25,7 @@ The task skills (`frameforge-create`, `frameforge-assets`, `frameforge-render`, 
 
 - Deterministic frames only: no `Math.random`, wall clock, timers, CSS animations, no state carried between paints. Use `random(seed)`, `rng(seed)` streams and `noise2D/3D/4D` (`frameforge-best-practices/bespoke`).
 - Copy in the brief's language; fictional brands with plausible, specific names (never "Client A"); sample numbers labelled once, small, in the film's language ("Sample data", "サンプルデータ", "샘플 데이터"; blocks pick the word from `lang` or their copy); real screens only in explainers, unmodified, with trademark notes in `prompt.md`.
-- No shared audio or asset files committed: everything under `public/audio/generated/` and `public/assets/generated/` is produced on demand from the specs.
+- Keep authored film audio in `public/audio/<slug>/` and generated art in `public/assets/generated/`. Both paths are ignored by Git.
 - Never show text in a garbled intermediate state while it is read: whole glyphs, no scramble, no half-erased swap. Fast glyph motion on the way in or out (a slam, a scatter) is motion, not a read.
 - Keep required text readable and above decoration. Avoid unnecessary technique labels and corner HUD (the audit reports `corner_hud` unless the film opts in with `data-hud="allow"` and a reason). Inspect canvas and shader text using an authorized observation method because it is not in the render audit; report it NOT VERIFIED if no suitable method is available. Choose typography and visual sources for the brief and document rights and substitutions.
 - Write what you did not verify in `prompt.md` and in your report. Keep the request verbatim and record gaps in `brief.md`.

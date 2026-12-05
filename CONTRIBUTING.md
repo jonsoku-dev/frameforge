@@ -117,7 +117,7 @@ Frameforge는 Remotion과 제휴하지 않은 독립 구현입니다. 공개 라
    ```
 
 
-렌더 결과(`renders/`)와 생성된 소리·그림(`public/audio/generated/`, `public/assets/generated/`)은 커밋하지 않습니다.
+렌더 결과(`renders/`)와 작품용 오디오와 생성된 그림(`public/audio/<slug>/`, `public/assets/generated/`)은 커밋하지 않습니다.
 
 ## 커밋 방식
 

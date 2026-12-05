@@ -8,7 +8,7 @@ export type Info = {id: string; width: number; height: number; fps: number; dura
 
 export const target = document.getElementById('root')!;
 export const root = createRoot(target);
-export const renderMode = getFrameforgeEnvironment().isRendering;
+const renderMode = getFrameforgeEnvironment().isRendering;
 export const definitions = new Map<string, ResolvedComposition>();
 export let activeInput: Props = {};
 let discoveryController = new AbortController();
