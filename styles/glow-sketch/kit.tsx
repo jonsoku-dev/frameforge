@@ -134,6 +134,27 @@ export function NeonArrival({x, y, rx = 160, ry = 65, progress = 1, color = neon
   </g>;
 }
 
+/** 벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다. */
+export function NeonLight({x, y, rx, ry, color, opacity = .5, surface = 'wash'}: {
+  x: number; y: number; rx: number; ry: number; color: string; opacity?: number; surface?: 'wash' | 'reflection';
+}) {
+  const light = useId();
+  return <g transform={`translate(${x} ${y})`} opacity={opacity}>
+    <defs><radialGradient id={light}>
+      <stop stopColor={color} stopOpacity=".8" />
+      <stop offset=".43" stopColor={color} stopOpacity=".32" />
+      <stop offset="1" stopColor={color} stopOpacity="0" />
+    </radialGradient></defs>
+    <ellipse rx={rx} ry={ry} fill={`url(#${light})`} />
+    {surface === 'reflection' && <g stroke={color} strokeLinecap="round" fill="none">
+      <path d={`M${-.45 * rx} ${-.26 * ry}h${.24 * rx}m${.08 * rx} 0h${.33 * rx}M${-.62 * rx} 0h${.32 * rx}m${.14 * rx} 0h${.54 * rx}`}
+        opacity=".5" strokeWidth="2" />
+      <path d={`M${-.31 * rx} ${.31 * ry}h${.65 * rx}M${-.48 * rx} ${.57 * ry}h${.2 * rx}m${.17 * rx} 0h${.29 * rx}`}
+        opacity=".28" strokeWidth="1.25" />
+    </g>}
+  </g>;
+}
+
 /** 지평선을 기준으로 흐르는 원근 격자. */
 export function NeonGrid({frame, horizon = 533, focus = 720, color = neon.violet}: {
   frame: number; horizon?: number; focus?: number; color?: string;

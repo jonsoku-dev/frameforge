@@ -658,6 +658,48 @@
         }
       ]
     },
+    "NeonLight": {
+      "description": "벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다.",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "rx",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "ry",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": ".5"
+        },
+        {
+          "name": "surface",
+          "type": "'wash' | 'reflection'",
+          "optional": true,
+          "default": "'wash'"
+        }
+      ]
+    },
     "NeonGrid": {
       "description": "지평선을 기준으로 흐르는 원근 격자.",
       "args": [
