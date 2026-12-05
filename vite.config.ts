@@ -2,7 +2,7 @@ import {defineConfig, type Plugin} from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import {spawnSync} from 'node:child_process';
 import {createReadStream, existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
-import {extname, posix, relative, resolve, sep} from 'node:path';
+import {dirname, extname, posix, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
@@ -39,21 +39,60 @@ function serveMediaFile(req: {method?: string; headers: Record<string, string | 
   stream.pipe(res as unknown as NodeJS.WritableStream);
 }
 
-/** Never fall through to Vite's engine public directory for another project's generated audio. */
+/** Normalize a raw request URL pathname without WHATWG scheme-relative host parsing (e.g. //audio/...). */
+function rawRequestPathname(url: string): string {
+  const raw = url.split(/[?#]/, 1)[0] ?? '/';
+  let path = raw;
+  for (let i = 0; i < 4; i++) {
+    let decoded: string;
+    try { decoded = decodeURIComponent(path); } catch { throw new Error('Malformed request URL.'); }
+    if (decoded === path) break;
+    path = decoded;
+  }
+  if (path.includes('\0')) throw new Error('Malformed request URL.');
+  path = path.replaceAll('\\', '/');
+  return posix.normalize('/' + path.replace(/^\/+/, ''));
+}
+
+/** Never serve or load any file whose real path resolves into the engine's shared generated audio for an outside project. */
 function sharedAudioGuard(): Plugin {
-  return {name: 'shared-audio-guard', configureServer(server) {
-    server.middlewares.use((req, res, next) => {
-      if (!externalProject(directory)) return next();
-      try {
-        let path = new URL(req.url ?? '/', 'http://local').pathname;
-        for (let i = 0; i < 3; i++) { const decoded = decodeURIComponent(path); if (decoded === path) break; path = decoded; }
-        path = posix.normalize(path.replaceAll('\\', '/'));
-        const candidate = path.startsWith('/@fs/') ? resolve(viteFsPath(path)) : resolve(directory, 'public', '.' + path);
-        rejectSharedAudio(directory, candidate);
-        return next();
-      } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); }
-    });
-  }};
+  const guardTarget = (candidate: string) => rejectSharedAudio(directory, candidate);
+  const guardUrl = (rawUrl: string) => {
+    const path = rawRequestPathname(rawUrl);
+    if (path.startsWith('/@fs/')) {
+      guardTarget(resolve(viteFsPath(path)));
+      return;
+    }
+    // Vite can serve either <engine>/public/<path> or <engine>/<path> (including /public/... and ?raw/?url).
+    guardTarget(resolve(directory, 'public', '.' + path));
+    guardTarget(resolve(directory, '.' + path));
+  };
+  return {
+    name: 'shared-audio-guard',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!externalProject(directory)) return next();
+        try {
+          guardUrl(req.url ?? '/');
+          return next();
+        } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); }
+      });
+    },
+    resolveId(source, importer) {
+      if (!externalProject(directory)) return null;
+      const clean = source.split(/[?#]/, 1)[0] ?? '';
+      if (!clean || clean.startsWith('\0')) return null;
+      if (clean.startsWith('/')) guardUrl(clean);
+      else if (importer && !importer.startsWith('\0')) guardTarget(resolve(dirname(importer.split(/[?#]/, 1)[0] ?? ''), clean));
+      return null;
+    },
+    load(id) {
+      if (!externalProject(directory)) return null;
+      const clean = id.split(/[?#]/, 1)[0] ?? '';
+      if (clean && !clean.startsWith('\0')) guardTarget(clean);
+      return null;
+    },
+  };
 }
 
 /** Serve explicitly named project-local media before falling back to engine public. */
@@ -62,8 +101,8 @@ function projectMedia(): Plugin {
     server.middlewares.use((req, res, next) => {
       if (!externalProject(directory) || !['GET', 'HEAD'].includes(req.method ?? '')) return next();
       try {
-        const path = new URL(req.url ?? '/', 'http://local').pathname;
-        if (path.startsWith('/@fs/')) return next();
+        const path = (req.url ?? '/').split(/[?#]/, 1)[0] ?? '/';
+        if (path.startsWith('//') || path.startsWith('/@fs/')) return next();
         const mime = PROJECT_MEDIA_TYPES[extname(decodeURIComponent(path)).toLowerCase()];
         if (!mime && !['audio', 'video'].includes(String(req.headers['sec-fetch-dest'] ?? ''))) return next();
         const file = projectPublicMedia(directory, path);

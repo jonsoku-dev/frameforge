@@ -1,7 +1,25 @@
 import {existsSync, lstatSync, realpathSync} from 'node:fs';
 import {dirname, extname, isAbsolute, relative, resolve, sep} from 'node:path';
 
-const canonical = path => existsSync(path) ? realpathSync(path) : resolve(path);
+function lstatOrNull(path) {
+  try { return lstatSync(path); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; }
+}
+
+/** Resolve the deepest existing ancestor via realpathSync so symlinked dirs and case-insensitive FS normalize even when the leaf is missing. */
+function canonical(path) {
+  const abs = resolve(path);
+  if (existsSync(abs)) return realpathSync(abs);
+  const tail = [];
+  let cur = abs;
+  while (true) {
+    const parent = dirname(cur);
+    if (parent === cur) return abs;
+    tail.unshift(cur.slice(parent.length + (parent.endsWith(sep) ? 0 : 1)));
+    cur = parent;
+    if (existsSync(cur)) return resolve(realpathSync(cur), ...tail);
+  }
+}
+
 const insideDir = (root, candidate) => { const rel = relative(root, candidate); return !rel || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel)); };
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const WAV = /^[a-z0-9][a-z0-9-]*\.wav$/;
@@ -10,12 +28,15 @@ export const PROJECT_MEDIA_TYPES = Object.freeze({'.wav': 'audio/wav', '.mp3': '
 
 function findProjectRoot(start, stopAt = null) {
   let folder = canonical(start);
-  if (existsSync(folder) && !lstatSync(folder).isDirectory()) folder = dirname(folder);
+  const startInfo = lstatOrNull(folder);
+  if (startInfo && !startInfo.isDirectory()) folder = dirname(folder);
   while (true) {
     if (stopAt && folder === stopAt) return null;
     const marker = resolve(folder, 'frameforge.json');
-    if (existsSync(marker)) {
-      const info = lstatSync(marker);
+    const info = lstatOrNull(marker);
+    if (info) {
+      // Stop at the nearest frameforge.json even if it is a broken symlink (matches Python os.path.lexists).
+      // A symlinked or non-file frameforge.json is never trusted as a valid project root.
       return info.isSymbolicLink() || !info.isFile() ? null : folder;
     }
     const parent = dirname(folder);
@@ -24,15 +45,17 @@ function findProjectRoot(start, stopAt = null) {
   }
 }
 
-/** True if `target` (or any ancestor below canonical `root`) goes through a symlink or escapes `root`. */
+/** True if `target` (or any ancestor below canonical `root`) goes through a symlink (valid or broken) or escapes `root`. */
 export function hasSymlinkEscape(root, target) {
-  const rootReal = canonical(root);
+  const rootAbs = resolve(root);
+  const rootReal = canonical(rootAbs);
   const targetReal = canonical(target);
   if (!insideDir(rootReal, targetReal)) return true;
   let cur = resolve(target);
   while (true) {
+    const info = lstatOrNull(cur);
+    if (info?.isSymbolicLink()) return cur !== rootAbs;
     if (canonical(cur) === rootReal) return false;
-    if (existsSync(cur) && lstatSync(cur).isSymbolicLink()) return true;
     const parent = dirname(cur);
     if (parent === cur) return true;
     cur = parent;
@@ -59,9 +82,10 @@ export const externalProject = (engine, targetPath) => {
   if (candidate) {
     const entry = canonical(candidate);
     if (!insideDir(root, entry)) return true;
-    let folder = existsSync(entry) && lstatSync(entry).isDirectory() ? entry : dirname(entry);
+    const entryInfo = lstatOrNull(entry);
+    let folder = entryInfo?.isDirectory() ? entry : dirname(entry);
     while (folder !== root) {
-      if (existsSync(resolve(folder, 'frameforge.json'))) return true;
+      if (lstatOrNull(resolve(folder, 'frameforge.json'))) return true;
       const parent = dirname(folder);
       if (parent === folder) break;
       folder = parent;
@@ -82,11 +106,11 @@ export function projectPublicMedia(engine, src, explicitProject) {
   let current = project;
   for (const part of ['public', ...parts]) {
     current = resolve(current, part);
-    let info;
-    try { info = lstatSync(current); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+    const info = lstatOrNull(current);
+    if (!info) return null;
     if (info.isSymbolicLink()) throw new Error('Project media path must stay within public/ and contain no symlinks.');
   }
-  if (!lstatSync(current).isFile()) return null;
+  if (!lstatOrNull(current)?.isFile()) return null;
   if (!PROJECT_MEDIA_TYPES[extname(current).toLowerCase()]) throw new Error(`Unsupported project media format: ${extname(current) || '(no extension)'}.`);
   rejectSharedAudio(engine, current);
   return current;
@@ -100,8 +124,8 @@ export function projectGeneratedAudioPath(engine, slug, file, targetPath) {
   let current = project;
   for (const part of ['public', 'audio', 'generated', slug, file]) {
     current = resolve(current, part);
-    let info;
-    try { info = lstatSync(current); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    const info = lstatOrNull(current);
+    if (!info) continue;
     if (info.isSymbolicLink()) throw new Error('Project media path must stay within public/ and contain no symlinks.');
   }
   if (!insideDir(project, canonical(current))) throw new Error('Project media path must stay within public/ and contain no symlinks.');

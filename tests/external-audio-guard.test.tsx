@@ -2,17 +2,27 @@ import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {request as httpRequest} from 'node:http';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import test from 'node:test';
 // @ts-expect-error the renderer is plain ESM without types
 import {encodeArgs} from '../scripts/render.mjs';
-import {projectPublicMedia, viteFsPath} from '../scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, viteFsPath} from '../scripts/audio-guard.mjs';
 
 const engine = resolve(import.meta.dirname, '..');
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+const rawGet = (port: number, path: string) => new Promise<{status: number; body: string}>((done, fail) => {
+  const req = httpRequest({host: '127.0.0.1', port, path, method: 'GET'}, res => {
+    const chunks: Buffer[] = [];
+    res.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    res.on('end', () => done({status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8')}));
+  });
+  req.on('error', fail);
+  req.end();
+});
 
 test('Vite absolute paths retain POSIX roots and Windows drive letters', () => {
   assert.equal(viteFsPath('/@fs/Users/example/audio.wav'), '/Users/example/audio.wav');
@@ -176,9 +186,23 @@ syncBuiltinESMExports();`);
     let ready = false;
     for (let i = 0; i < 200 && !ready; i++) { if (child.exitCode !== null) throw new Error(logs); try { await fetch(base); ready = true; } catch { await pause(50); } }
     assert.ok(ready, logs);
-    for (const path of [`/audio/generated/${slug}/voice.wav`, `/%61udio/generated/${slug}/voice.wav`, `/${slug}.wav`, `/@fs${file}`]) {
-      const response = await fetch(base + path); assert.equal(response.status, 403, path);
-      assert.doesNotMatch(await response.text(), /sensitive sentinel/);
+    for (const path of [
+      `/audio/generated/${slug}/voice.wav`,
+      `/%61udio/generated/${slug}/voice.wav`,
+      `/${slug}.wav`,
+      `/@fs${file}`,
+      `//audio/generated/${slug}/voice.wav`,
+      `///audio/generated/${slug}/voice.wav`,
+      `/public/audio/generated/${slug}/voice.wav`,
+      `/public/audio/generated/${slug}/voice.wav?raw`,
+      `/public/audio/generated/${slug}/voice.wav?url`,
+      `/public/${slug}.wav`,
+      `/%2e%2e/public/audio/generated/${slug}/voice.wav`,
+      `/@fs${alias}`,
+    ]) {
+      const response = await rawGet(port, path);
+      assert.equal(response.status, 403, path);
+      assert.doesNotMatch(response.body, /sensitive sentinel/, path);
     }
     const listing = await (await fetch(`${base}/__frameforge/static-files`)).text();
     assert.ok(!listing.includes(`audio/generated/${slug}/`) && !listing.includes(`${slug}.wav`), 'the shared output and its symlink alias are excluded from the listing');
@@ -292,5 +316,159 @@ registerRoot(() => <Composition id="GenAudio" component={Film} fps={30} duration
   } finally {
     rmSync(temp, {recursive: true, force: true});
     rmSync(join(engine, 'public/audio/generated', slug), {recursive: true, force: true});
+  }
+});
+
+test('score.py and voice.py refuse file-level symlinks (valid or broken) inside generated folders and --out escapes', {timeout: 60000}, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-file-symlink-'));
+  const generated = join(engine, 'public/audio/generated');
+  mkdirSync(generated, {recursive: true});
+  const slug = `sym-${randomBytes(4).toString('hex')}`;
+  const engineSlug = join(generated, slug);
+  mkdirSync(join(engineSlug, 'voice'), {recursive: true});
+  const engineSfxJson = join(engineSlug, 'sfx.json');
+  const engineCredits = join(engineSlug, 'CREDITS.md');
+  const engineMusic = join(engineSlug, 'music.wav');
+  const enginePop = join(engineSlug, 'pop.wav');
+  const engineSidecarTarget = join(engineSlug, 'sidecar-target.txt');
+  const engineVoiceManifest = join(engineSlug, 'voice/manifest.json');
+  const engineVoiceWav = join(engineSlug, 'voice.wav');
+  writeFileSync(engineSfxJson, '{"sentinel":"engine-sfx-json"}');
+  writeFileSync(engineCredits, 'engine-credits-sentinel');
+  writeFileSync(engineMusic, 'engine-music-sentinel');
+  writeFileSync(enginePop, 'engine-pop-sentinel');
+  writeFileSync(engineVoiceManifest, '{"sentinel":"engine-voice-manifest"}');
+  writeFileSync(engineVoiceWav, 'engine-voice-sentinel');
+  const before = {
+    sfxJson: hash(engineSfxJson),
+    credits: hash(engineCredits),
+    music: hash(engineMusic),
+    pop: hash(enginePop),
+    voiceManifest: hash(engineVoiceManifest),
+    voiceWav: hash(engineVoiceWav),
+  };
+  const scoreJson = JSON.stringify({
+    slug, durationSeconds: 2, bpm: 120, key: 'C major', mood: 'warm', seed: 19,
+    loudness: {I: -16, TP: -1},
+    sections: [{from: 0, to: 1, energy: 0.5}, {from: 1, to: 2, energy: 0.7}],
+    hits: [1], sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+  });
+  const voiceJson = JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'one', text: 'isolated voice line'}]});
+  const lineHash = spawnSync('python3', ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(join(engine, 'scripts/assets'))}); import voice; print(voice.line_hash('silent', 'silent', 'en', None, 'isolated voice line'))`], {encoding: 'utf8'}).stdout.trim();
+  const envNoProject = {...process.env}; delete envNoProject.FRAMEFORGE_PROJECT; delete envNoProject.VIDEO_ENTRY;
+
+  const makeProj = (name: string) => {
+    const proj = join(temp, name);
+    const film = join(proj, 'films', slug);
+    const genDir = join(proj, 'public/audio/generated', slug);
+    mkdirSync(film, {recursive: true});
+    mkdirSync(join(genDir, 'voice'), {recursive: true});
+    writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(film, 'audio.json'), scoreJson);
+    writeFileSync(join(film, 'narration.json'), voiceJson);
+    return {proj, film, genDir};
+  };
+
+  try {
+    // Defect #2: score.py refuses valid and broken file-level symlinks inside <project>/public/audio/generated/<slug>/.
+    for (const [label, linkName, target] of [
+      ['sfx.json', 'sfx.json', engineSfxJson],
+      ['broken .spec.sha256', '.spec.sha256', engineSidecarTarget],
+      ['CREDITS.md', 'CREDITS.md', engineCredits],
+      ['music.wav', 'music.wav', engineMusic],
+      ['pop.wav', 'pop.wav', enginePop],
+    ] as const) {
+      const {proj, film, genDir} = makeProj(`score-${label.replace(/[^a-z0-9]+/gi, '-')}`);
+      symlinkSync(target, join(genDir, linkName));
+      const run = spawnSync('python3', [join(engine, 'scripts/assets/score.py'), join(film, 'audio.json')], {cwd: engine, env: {...envNoProject, FRAMEFORGE_PROJECT: proj}, encoding: 'utf8'});
+      assert.notEqual(run.status, 0, `score.py must reject symlinked ${label}`);
+      assert.match(run.stderr, /symlink/i, label);
+    }
+    assert.equal(hash(engineSfxJson), before.sfxJson, 'engine sfx.json untouched');
+    assert.equal(hash(engineCredits), before.credits, 'engine CREDITS.md untouched');
+    assert.equal(hash(engineMusic), before.music, 'engine music.wav untouched');
+    assert.equal(hash(enginePop), before.pop, 'engine pop.wav untouched');
+    assert.ok(!existsSync(engineSidecarTarget), 'broken .spec.sha256 symlink never created target in engine');
+
+    // Defect #3: voice.py refuses symlinked voice/manifest.json, voice/<hash>.wav cache hijack, voice.wav, and narration.timing.json.
+    const otherProjWav = join(temp, 'other-project-tone.wav');
+    const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+    const tone = spawnSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-ac', '2', '-c:a', 'pcm_s16le', otherProjWav], {encoding: 'utf8'});
+    assert.equal(tone.status, 0, tone.stderr);
+
+    const vManifest = makeProj('voice-manifest');
+    symlinkSync(engineVoiceManifest, join(vManifest.genDir, 'voice/manifest.json'));
+    const rManifest = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(vManifest.film, 'narration.json')], {cwd: engine, env: {...envNoProject, FRAMEFORGE_PROJECT: vManifest.proj}, encoding: 'utf8'});
+    assert.notEqual(rManifest.status, 0, 'voice.py must reject symlinked voice/manifest.json');
+    assert.equal(hash(engineVoiceManifest), before.voiceManifest);
+
+    const vCache = makeProj('voice-cache');
+    symlinkSync(otherProjWav, join(vCache.genDir, 'voice', `${lineHash}.wav`));
+    const rCache = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(vCache.film, 'narration.json')], {cwd: engine, env: {...envNoProject, FRAMEFORGE_PROJECT: vCache.proj}, encoding: 'utf8'});
+    assert.notEqual(rCache.status, 0, 'voice.py must reject symlinked voice/<hash>.wav cache file');
+    assert.ok(!existsSync(join(vCache.genDir, 'voice.wav')), 'hijacked cache must not produce voice.wav');
+
+    const vOut = makeProj('voice-wav');
+    symlinkSync(engineVoiceWav, join(vOut.genDir, 'voice.wav'));
+    const rOut = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(vOut.film, 'narration.json')], {cwd: engine, env: {...envNoProject, FRAMEFORGE_PROJECT: vOut.proj}, encoding: 'utf8'});
+    assert.notEqual(rOut.status, 0, 'voice.py must reject symlinked voice.wav');
+    assert.equal(hash(engineVoiceWav), before.voiceWav);
+
+    // Defect #4: voice.py --out without FRAMEFORGE_PROJECT cannot traverse a symlink into engine shared audio.
+    const evilOut = join(temp, 'evil-out');
+    mkdirSync(evilOut, {recursive: true});
+    symlinkSync(engineSlug, join(evilOut, slug), 'dir');
+    const projSpec = makeProj('out-with-project').film;
+    const rOutProj = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(projSpec, 'narration.json'), '--out', evilOut], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+    assert.notEqual(rOutProj.status, 0, 'voice.py --out with project spec must reject escape outside project / into engine');
+    assert.equal(hash(engineVoiceWav), before.voiceWav);
+
+    const orphanFilm = join(temp, 'orphan-out', 'films', slug);
+    mkdirSync(orphanFilm, {recursive: true});
+    writeFileSync(join(orphanFilm, 'narration.json'), voiceJson);
+    const rOutOrphan = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(orphanFilm, 'narration.json'), '--out', evilOut], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+    assert.notEqual(rOutOrphan.status, 0, 'voice.py --out without frameforge.json must reject symlinked <out>/<slug> into engine');
+    assert.equal(hash(engineVoiceWav), before.voiceWav);
+  } finally {
+    rmSync(temp, {recursive: true, force: true});
+    rmSync(engineSlug, {recursive: true, force: true});
+  }
+});
+
+test('audio-guard detects broken symlinks consistently in hasSymlinkEscape, projectRoot, and externalProject', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-broken-symlink-'));
+  const nestedInEngine = mkdtempSync(join(engine, 'guard-broken-nested-'));
+  const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
+  delete process.env.FRAMEFORGE_PROJECT;
+  delete process.env.VIDEO_ENTRY;
+  try {
+    const outer = join(temp, 'outer');
+    const inner = join(outer, 'inner');
+    const innerFilm = join(inner, 'films/demo');
+    mkdirSync(innerFilm, {recursive: true});
+    writeFileSync(join(outer, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(join(temp, 'does-not-exist.json'), join(inner, 'frameforge.json'));
+
+    // Broken frameforge.json in inner must stop the climb and return null (not silently inherit outer).
+    assert.equal(projectRoot(engine, innerFilm), null);
+
+    // hasSymlinkEscape must return true for a broken symlink and paths beneath a broken symlink.
+    const brokenFile = join(outer, 'broken-audio.json');
+    symlinkSync(join(temp, 'missing-target'), brokenFile);
+    assert.equal(hasSymlinkEscape(outer, brokenFile), true);
+    assert.equal(hasSymlinkEscape(outer, join(brokenFile, 'child.wav')), true);
+    assert.equal(hasSymlinkEscape(outer, join(outer, 'frameforge.json')), false);
+
+    // Broken frameforge.json nested inside engine is still treated as non-engine (matching Python os.path.lexists).
+    const nestedFilm = join(nestedInEngine, 'films/demo');
+    mkdirSync(nestedFilm, {recursive: true});
+    symlinkSync(join(temp, 'missing-nested.json'), join(nestedInEngine, 'frameforge.json'));
+    assert.equal(externalProject(engine, nestedFilm), true);
+    assert.equal(projectRoot(engine, nestedFilm), null);
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(temp, {recursive: true, force: true});
+    rmSync(nestedInEngine, {recursive: true, force: true});
   }
 });

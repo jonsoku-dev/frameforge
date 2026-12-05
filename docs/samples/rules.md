@@ -90,9 +90,9 @@
 
 ## 소리
 
-- 사용 권한이 있는 음원이나 작품의 로컬 음원을 쓴다. 엔진 샘플의 `audio.json` 생성 결과는 `public/audio/generated/<slug>/`에 남는다. 외부 프로젝트는 공용 생성 오디오의 충돌을 막기 위해 자동 score·voice 생성과 공용 생성 오디오 읽기가 임시 차단되므로, 명시적으로 준비한 프로젝트 로컬 음원이나 스냅샷을 사용한다.
+- 사용 권한이 있는 음원이나 작품의 로컬 음원을 쓴다. 엔진 샘플의 `audio.json` 생성 결과는 엔진의 `public/audio/generated/<slug>/`에, 외부 프로젝트의 생성 결과는 해당 프로젝트의 `public/audio/generated/<slug>/`에 남는다. 외부 프로젝트에서 엔진의 공용 생성 오디오를 읽거나 덮어쓰는 경로는 차단되며, 직접 준비한 프로젝트 로컬 음원이나 스냅샷도 함께 사용할 수 있다.
 - 소리의 섹션과 타격을 장면의 의도에 맞게 설계한다. `hits`를 화면 사건과 연결할 수 있지만, 조용한 도입이나 강한 엔딩도 브리프에 맞으면 가능하다.
-- 엔진 샘플의 생성 음악은 `<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />`로 연결할 수 있다. 외부 프로젝트의 명시적 로컬 음원은 프로젝트 `public/` 안의 경로로 연결한다.
+- 생성 음악은 `<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />`로 연결한다(엔진 샘플은 엔진 경로, 외부 프로젝트는 해당 프로젝트의 `public/audio/generated/<slug>/`에서 읽음). 외부 프로젝트의 명시적 로컬 음원은 프로젝트 `public/` 안의 경로로 연결한다.
 - 효과음은 사양의 `sfx[]`에 `name`과 `intent`(무슨 소리인지 한 문장)와 `length`로 적는다. 생성기가 CC0 라이브러리 → 합성 순으로 소스를 정하고 `sfx.json`에 고정한다(`docs/audio-score.md` 효과음 절). 프리셋 이름만 적는 옛 방식은 폴백이다.
 - 움직임에 맞는 효과음은 `useMotionSound`/`<MotionProbe>`와 `<MotionSound role>`로 유도하거나, 의도에 따라 `<Sequence><Audio/></Sequence>`로 직접 배치한다. 실제 동기화 판단에는 청취가 필요하다.
 - 효과음의 밀도와 음량은 사건과 믹스에 맞춘다. 렌더러의 간격·밀도 검사는 실제 제한이므로 오류를 보고하고 필요하면 연출을 조정한다.

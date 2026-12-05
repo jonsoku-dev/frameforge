@@ -10,6 +10,7 @@ run reuses the file without the network; a network failure falls back to synth a
 """
 import hashlib, json, os, re, subprocess, urllib.error, urllib.parse, urllib.request
 import numpy as np
+from audio_guard import is_safe_regular_file, remove_in_dir, replace_in_dir, write_text_in_dir
 
 OPENVERSE_URL = os.environ.get('OPENVERSE_URL', 'https://api.openverse.org/v1/audio/')
 LICENSES = set(os.environ.get('FRAMEFORGE_SFX_LICENSES', 'cc0').split(','))
@@ -98,15 +99,15 @@ def download(url, path):
         f.write(response.read())
 
 
-def resolve(spec, entry, folder, tmp, synth, generation, manifest):
+def resolve(spec, entry, folder, tmp, synth, generation, manifest, allow_engine=False):
     """Write <folder>/<name>.wav for one entry and return its manifest record. `synth(preset, variant, length)` renders the fallback."""
     import score
     name, intent = entry['name'], entry.get('intent')
     source = entry.get('source', 'auto')
     key = entry_hash(entry, generation)
     prior = manifest.get(name)
-    final = os.path.join(folder, name + '.wav')
-    if prior and prior.get('hash') == key and os.path.exists(final):
+    wav_name = name + '.wav'
+    if is_safe_regular_file(folder, wav_name, engine=score.ROOT, allow_engine=allow_engine) and prior and prior.get('hash') == key:
         return prior
     length = entry.get('length') or (score.SFX[preset_for(entry)][1] if not intent else 3.0)
     record = {'hash': key, 'intent': intent, 'provider': None, 'fallback': None}
@@ -132,20 +133,23 @@ def resolve(spec, entry, folder, tmp, synth, generation, manifest):
     record.update(onset_trim_ms=trimmed, seconds=round(x.shape[1] / score.SR, 3))
     dst = os.path.join(tmp, name + '.wav')
     score.write(dst, x, PEAK_DB)
-    os.replace(dst, final)
+    replace_in_dir(dst, folder, wav_name, engine=score.ROOT, allow_engine=allow_engine)
     return record
 
 
-def write_credits(folder, manifest):
+def write_credits(folder, manifest, allow_engine=False):
     """CC BY sounds must be credited wherever the video is published; CC0 and synth need nothing."""
+    import score
     lines = [f"- `{name}.wav`: {r['source'].get('attribution') or r['source'].get('title')} ({r['source'].get('landing')})"
              for name, r in sorted(manifest.items()) if r.get('provider') == 'library' and r['source'].get('license') == 'by']
-    path = os.path.join(folder, 'CREDITS.md')
     if lines:
-        with open(path, 'w') as f:
-            f.write('# Sound effect credits\n\nThese sounds are CC BY: credit them wherever the video is published.\n\n' + '\n'.join(lines) + '\n')
-    elif os.path.exists(path):
-        os.remove(path)
+        write_text_in_dir(
+            folder, 'CREDITS.md',
+            '# Sound effect credits\n\nThese sounds are CC BY: credit them wherever the video is published.\n\n' + '\n'.join(lines) + '\n',
+            engine=score.ROOT, allow_engine=allow_engine,
+        )
+    else:
+        remove_in_dir(folder, 'CREDITS.md', engine=score.ROOT, allow_engine=allow_engine)
 
 
 if __name__ == '__main__':  # self-check: python3 scripts/assets/sfx.py
