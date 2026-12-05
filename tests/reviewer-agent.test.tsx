@@ -135,6 +135,7 @@ test('frameforge-reviewer guidance enforces independent, read-only, evidence-bas
   assert.match(body, /without an overall grade/i);
   assert.match(body, /video_frames/);
   assert.match(body, /brief\.md.*prompt\.md.*for intent/);
+  assert.match(body, /The maker's claims about the result in `brief\.md` or `prompt\.md` are not evidence\./);
   assert.match(body, /media_info.*audio presence and loudness/);
   assert.match(body, /playback.*listening.*NOT VERIFIED/i);
 });
@@ -146,6 +147,7 @@ test('make command delegates saved-MP4 review and re-review to frameforge-review
   assert.match(makeCommand, /Send defects to the maker and review the same intervals and final MP4 again/i);
   const create = readFileSync(join(ENGINE, 'skills/frameforge-create/SKILL.md'), 'utf8');
   assert.match(create, /Inspect frames from the exact saved MP4 with `video_frames`/);
+  assert.match(create, /Stills and contact sheets do not verify a saved MP4\./);
   assert.match(create, /Saved MP4 frame 0 corresponds to the requested composition start/);
   assert.match(create, /verify facts against their sources/i);
   assert.match(create, /NOT VERIFIED/);

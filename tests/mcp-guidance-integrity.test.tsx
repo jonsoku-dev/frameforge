@@ -17,6 +17,18 @@ const body = (result: Result) => result.content.map(item => item.text ?? '').joi
 
 export type GuidanceEntry = {source: string; text: string};
 
+function assertOptionalReferences({source, text}: GuidanceEntry) {
+  let optional = false;
+  for (const [index, line] of text.split('\n').entries()) {
+    if (/^#{1,6}\s/.test(line)) optional = line === '## Optional references';
+    if (optional && /^-\s/.test(line)) continue;
+    for (const [name] of line.matchAll(/\b(?:frameforge-[\w-]+|docs\/[\w.-]+)(?:\/[\w.-]+)*/g)) {
+      if (name === 'frameforge-create' || name === 'frameforge-maker' || name === 'frameforge-reviewer') continue;
+      assert.fail(`${source}:${index + 1}: ${name} must appear in the optional references list`);
+    }
+  }
+}
+
 const FILM_LOCAL_MD = new Set(['brief.md', 'prompt.md', 'CREDITS.md', 'README.md']);
 const NON_SKILL_FRAMEFORGE_IDS = new Set([
   'frameforge-local',
@@ -383,13 +395,11 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     const production = entries.filter(({source}) => source.startsWith('prompt:make_') || [
       'commands/make.md', 'agents/frameforge-maker.md', 'agents/frameforge-reviewer.md', 'skills/frameforge-create/SKILL.md',
     ].includes(source));
-    const lengths = production.map(({source, text}) => {
-      const required = text.split('\n## Optional references\n')[0]!.replace('sample request', '');
-      for (const name of skillNames) {
-        if (name === 'frameforge-create') continue;
-        assert.ok(!required.includes('`' + name + '`') && !required.includes('read_skill ' + name), `${source} requires ${name}`);
-      }
-      return [source, [...text.replace('sample request', '')].length] as const;
+    assert.equal(production.length, 6);
+    const lengths = production.map(entry => {
+      const text = entry.text.replace('sample request', '');
+      assertOptionalReferences({...entry, text});
+      return [entry.source, [...text].length] as const;
     });
     const total = lengths.reduce((sum, [, length]) => sum + length, 0);
     assert.ok(total <= 8000, `Mandatory film workflow totals ${total} characters: ${JSON.stringify(lengths)}`);
@@ -425,6 +435,27 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     await client.close();
     rmSync(scratch, {recursive: true, force: true});
   }
+});
+
+const workflowMutations = {
+  A: 'read `frameforge-motion`',
+  B: 'call read_skill frameforge-best-practices',
+  C: 'read the frameforge-motion skill in full and follow it',
+  D: 'read docs/guides/motion-graphics.md in full',
+  E: 'use read_skill with name "frameforge-motion/visual-development"',
+};
+
+for (const [id, text] of Object.entries(workflowMutations)) {
+  test(`film workflow rejects mutation ${id}`, () => {
+    assert.throws(() => assertOptionalReferences({source: id, text}), /must appear in the optional references list/);
+  });
+}
+
+test('film workflow only allows optional references in list items under their heading', () => {
+  const text = 'Read frameforge-create.\n## Optional references\n- frameforge-motion\n- docs/audio-score';
+  assert.doesNotThrow(() => assertOptionalReferences({source: 'valid', text}));
+  assert.throws(() => assertOptionalReferences({source: 'after list', text: `${text}\n## Next step\n- Read frameforge-motion`}), /must appear in the optional references list/);
+  assert.throws(() => assertOptionalReferences({source: 'prose', text: `${text}\nRead docs/audio-score`}), /must appear in the optional references list/);
 });
 
 test('guidance validator fails on unresolved refs, nonexistent single-word or snake_case tools, same-line clone-only loopholes, and unmarked clone-only flags', () => {

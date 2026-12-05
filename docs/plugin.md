@@ -88,7 +88,7 @@ MCP `video_frames`는 프로젝트 안의 기존 MP4에서 최대 8개 프레임
 
 프로젝트 루트와 파일의 inode는 열 때와 결과 반환 직전에 확인한다. 두 검사 사이에 경로가 바뀌었다 복원되거나 반환 후 바뀌지 않았음까지 보증하지는 않으므로, SHA-256을 실제 관찰한 파일의 식별자로 사용한다. 경로에 `..` 구성요소가 있으면 정규화하지 않고 거부한다.
 
-MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailures`는 FAIL 없이 명령이 끝났는지를 나타내므로 INFO나 SKIP이 있어도 `true`일 수 있다. 예를 들어 나레이션이 없는 작품의 `narration-check` SKIP(해당 없음)이나 `Cuts: none`으로 이음새 검사를 의도적으로 건너뛴 경우 `noFailures: true`, `pass: false`이며 품질 실패를 뜻하지 않는다. WARN·SKIP은 정상 도구 응답이고 실제 FAIL은 도구 오류로 반환된다. 각 행과 관찰 범위를 함께 확인한다.
+MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailures`는 FAIL 없이 명령이 끝났는지를 나타내므로 INFO나 SKIP이 있어도 `true`일 수 있다. 예를 들어 나레이션이 없는 작품의 `narration-check` SKIP(해당 없음)이나 `Cuts: none`으로 이음새 검사를 의도적으로 건너뛴 경우 `noFailures: true`, `pass: false`이며 품질 실패를 뜻하지 않는다. INFO·SKIP은 정상 도구 응답이고 실제 FAIL은 도구 오류로 반환된다. 각 행과 관찰 범위를 함께 확인한다.
 
 ## 아직 아닌 것
 

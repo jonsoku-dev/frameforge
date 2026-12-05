@@ -190,7 +190,7 @@ const camera = push(frame, AT.beat2 + 36, 30, 0.04) * push(frame, AT.name, 30, 0
 
 **`Glyphs`.** 글자마다 `span`으로 0에서 1이 되는 값 `rise`를 구한다. 안쪽 span을 `translateY((1 - rise) * 120%)`로 올린다. `rise`가 0인 동안은 `visibility: hidden`이다. 바깥 span이 6절의 마스크다. `stagger`가 글자 간격(프레임)이다. 퇴장이 필요하면 `out` 프레임에서 `rise`를 다시 빼면 된다.
 
-**`Sequence`와 `Audio`.** 음악은 루트에 `Audio` 하나다. 효과음은 움직임에서 나온다. 움직이는 요소에 `<MotionProbe>`를 달고 루트에서 `<MotionSound>`로 소리 파일을 매핑하면 엔진이 움직임의 시작·착지·등장 프레임에 소리를 놓는다(`examples/samples/explainer-patterns/Spot.tsx`). 움직임이 없는 사건만 사건과 같은 프레임의 `Sequence` 안에 `Audio`를 손으로 둔다. `layout="none"`이라 화면 배치에 영향이 없다. 렌더러는 0.5초보다 가깝거나 4초 안에 3개를 넘는 효과음을 거부한다. 아래는 카운트가 끝나는 프레임에 손으로 놓는 형태다.
+**`Sequence`와 `Audio`.** 음악은 루트에 `Audio` 하나다. 효과음은 움직임에서 나온다. 움직이는 요소에 `<MotionProbe>`를 달고 루트에서 `<MotionSound>`로 소리 파일을 매핑하면 엔진이 움직임의 시작·착지·등장 프레임에 소리를 놓는다(`examples/samples/explainer-patterns/Spot.tsx`). 움직임이 없는 사건만 사건과 같은 프레임의 `Sequence` 안에 `Audio`를 손으로 둔다. `layout="none"`이라 화면 배치에 영향이 없다. 아래는 카운트가 끝나는 프레임에 손으로 놓는 형태다.
 
 ```tsx
 <Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />
