@@ -44,7 +44,7 @@ codex   # 세션에서 /plugins 로 설치, 새 세션에서 $frameforge-create
 ```
 Codex는 저장소의 `.agents/skills`와 `$HOME/.agents/skills`에서도 스킬을 찾는다.
 
-Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugins/local/frameforge` 후 재시작(기준 엔진의 Cursor 안내와 같은 방식). Grok Build·스킬만 쓰는 호스트: `npm run skill:install`이 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에 스킬 18개를 심볼릭 링크한다(없는 폴더는 건너뛴다).
+Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugins/local/frameforge` 후 재시작(기준 엔진의 Cursor 안내와 같은 방식). Grok Build·스킬만 쓰는 호스트: `npm run skill:install`이 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에 스킬 17개를 심볼릭 링크한다(없는 폴더는 건너뛴다).
 
 ## MCP 서버와 호스트별 연결
 

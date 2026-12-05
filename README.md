@@ -78,7 +78,7 @@ frameforge check out.mp4          # frame-check와 flash-check
 
 ### 3. 에이전트 플러그인으로
 
-저장소 자체가 Claude Code, Codex, Cursor, Grok Build용 플러그인입니다. 스킬 18개(`frameforge-best-practices`, `-create`, `-motion`, `-assets`, `-audio`, `-render`, `-studio`, `-check`, `-blocks`, `-voice`, `-3d`, `-3d-modeling`, `-3d-materials`, `-3d-lighting`, `-3d-animation`, `-3d-review`, `-generative`, `-styles`)가 들어 있습니다.
+저장소 자체가 Claude Code, Codex, Cursor, Grok Build용 플러그인입니다. 스킬 17개(`frameforge-best-practices`, `-create`, `-motion`, `-assets`, `-render`, `-studio`, `-check`, `-blocks`, `-voice`, `-3d`, `-3d-modeling`, `-3d-materials`, `-3d-lighting`, `-3d-animation`, `-3d-review`, `-generative`, `-styles`)가 들어 있습니다.
 
 ```sh
 # Claude Code
