@@ -225,7 +225,7 @@ export function buildServer(state) {
   tool('film_list', 'List the films in the project with their composition ids and files.', {project: projectArg}, ro, async ({project}) => {
     const p = pick(project);
     const films = existsSync(p.films) ? readdirSync(p.films).filter(slug => SLUG.test(slug) && existsSync(join(p.films, slug, 'entry.tsx'))).sort() : [];
-    return text({project: p.root, films: films.map(slug => ({slug, id: compositionId(join(p.films, slug), slug), files: readdirSync(join(p.films, slug)).filter(file => !file.startsWith('.')).sort()}))});
+    return text({project: p.root, films: films.map(slug => { const folder = join(p.films, slug); return {slug, folder, id: compositionId(folder, slug), files: readdirSync(folder).filter(file => !file.startsWith('.')).sort()}; })});
   });
   tool('film_files', 'List, read, write or delete a single file inside one film folder (films/<slug>/). Paths are relative to that folder; nothing outside it, no symlinks and no directories can be read, written or deleted.', {
     slug: slugArg, action: z.enum(['list', 'read', 'write', 'delete']), path: z.string().optional().describe('File path relative to the film folder, e.g. Spot.tsx or brief.md'),
