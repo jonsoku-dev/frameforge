@@ -35,7 +35,7 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
   writeFileSync(join(root, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
   // Invalid JSON fails before any provider lookup; default-mode logs prove each generator was attempted.
   writeFileSync(join(film, 'assets.json'), '{');
-  writeFileSync(join(film, 'audio.json'), '{');
+  writeFileSync(join(film, 'narration.json'), '{');
   writeFileSync(join(sharedImages, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine</title></svg>');
   writeFileSync(join(sharedImages, 'shared-only.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine-only</title></svg>');
   writeFileSync(join(projectImages, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -69,18 +69,18 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
         const sharedOnly = await get(`/audio/generated/${slug}/shared-only.wav`);
         assert.doesNotMatch(await sharedOnly.text(), /engine shared audio/, 'engine shared audio is never served to outside projects');
         const missingArt = await get(`/assets/generated/${slug}/missing.svg`);
-        const missingAudio = await get(`/audio/generated/${slug}/missing.wav`);
+        const missingAudio = await get(`/audio/generated/${slug}/voice.wav`);
         if (snapshot) {
           assert.equal(missingArt.status, 404);
           assert.match(await missingArt.text(), /Snapshot render requires existing asset/);
           assert.equal(missingAudio.status, 404);
           assert.match(await missingAudio.text(), /Snapshot render requires existing audio/);
           assert.equal(sharedOnly.status, 404);
-          assert.doesNotMatch(logs, /\[(art|score)\]/);
+          assert.doesNotMatch(logs, /\[(art|voice)\]/);
         } else {
-          for (let tries = 0; tries < 40 && (!logs.includes(`[art] ${slug}`) || !logs.includes(`[score] ${slug}`)); tries++) await pause(50);
+          for (let tries = 0; tries < 40 && (!logs.includes(`[art] ${slug}`) || !logs.includes(`[voice] ${slug}`)); tries++) await pause(50);
           assert.match(logs, new RegExp(`\\[art\\] ${slug}`));
-          assert.match(logs, new RegExp(`\\[score\\] ${slug}`));
+          assert.match(logs, new RegExp(`\\[voice\\] ${slug}`));
           assert.equal(sharedOnly.status, 403);
           assert.equal(missingAudio.status, 403);
         }

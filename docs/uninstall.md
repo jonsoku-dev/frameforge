@@ -132,7 +132,7 @@ ls ~/.cursor/plugins/local | grep frameforge
    rm -rf ~/my-films
    ```
 
-   `init`이 만드는 것은 `films/_template/`, `films/index.tsx`, `frameforge.json`, `package.json`, `README.md`입니다. 그 뒤에 `films/<slug>/`(작품, `overrides.json`, `process.json` 포함), `public/audio/generated/<slug>/`(생성된 음악, 효과음, 음성), `public/assets/generated/<slug>/`(생성된 이미지·벡터·3D·모델·지도), `renders/studio/`(스튜디오 렌더 결과)가 생깁니다. 프로젝트의 생성 음향과 생성 에셋은 이 프로젝트 폴더와 함께 지워집니다. 공용 캐시(`.cache/`, CC0 스캔 캐시 `frameforge-scans` 포함)는 엔진에 쌓이므로 6번 단계에서 지웁니다.
+   `init`이 만드는 것은 `films/_template/`, `films/index.tsx`, `frameforge.json`, `package.json`, `README.md`입니다. 그 뒤에 `films/<slug>/`(작품, `overrides.json`, `process.json` 포함), `public/audio/generated/<slug>/`(생성된 음악, 효과음, 음성), `public/assets/generated/<slug>/`(생성된 이미지·벡터·3D·모델·지도), `renders/studio/`(스튜디오 렌더 결과)가 생깁니다. 프로젝트의 생성 내레이션과 생성 에셋은 이 프로젝트 폴더와 함께 지워집니다. 공용 캐시(`.cache/`, CC0 스캔 캐시 `frameforge-scans` 포함)는 엔진에 쌓이므로 6번 단계에서 지웁니다.
 
 건너뛰면 `frameforge` 명령이 PATH에 남습니다. 클론을 지운 뒤에는 깨진 링크가 되어 `command not found`나 모듈을 찾지 못한다는 오류를 냅니다.
 
@@ -148,7 +148,7 @@ rm -rf node_modules/.vite node_modules/.vite-*
 
 | 경로 | 무엇인가 |
 | --- | --- |
-| `public/audio/generated/<slug>/` | 엔진 안 작품의 음악, 효과음(`sfx.json`, `CREDITS.md`), 음성(`voice.wav`, `voice/`). 밖 프로젝트의 생성 음향은 각 프로젝트의 `public/audio/generated/<slug>/`에 있습니다. |
+| `public/audio/generated/<slug>/` | 엔진 안 작품의 음성(`voice.wav`, `voice/`). 밖 프로젝트의 생성 내레이션은 각 프로젝트의 `public/audio/generated/<slug>/`에 있습니다. |
 | `public/assets/generated/<slug>/` | 엔진 안 작품의 `art.py`·`blender.py`·`models.py`·`geo.py` 생성물, 매니페스트, 호스트 원본(`.host/`). 밖 프로젝트의 생성 에셋은 각 프로젝트의 `public/assets/generated/<slug>/`에 있습니다. |
 | `.cache/video-frames/`, `.cache/remote/`, `.cache/frameforge-scans/` | `<Video>` 프레임 PNG, 내려받은 https 미디어, 공용 CC0 스캔 흉상 캐시 |
 | `renders/` | 렌더 결과. 스튜디오 렌더는 `renders/studio/<slug>/` |

@@ -7,10 +7,9 @@ Frameforge는 저장소 자체가 포터블 에이전트 플러그인이다. 기
 | 스킬 | 용도 |
 | --- | --- |
 | `frameforge-best-practices` | 전체 규칙과 참조 문서(assets, motion, sound, checks, hosts). 다른 스킬의 진입점 |
-| `frameforge-create` | 새 작품: 브리프 → 에셋 → Spot → audio.json → 등록 |
+| `frameforge-create` | 새 작품: 브리프 → 에셋 → Spot과 작품용 WAV → 등록 |
 | `frameforge-motion` | 모션그래픽(쇼릴, 아이덴트, 런칭, 홍보): 사건별 정보·시각적 중심·읽기 시간을 설계하고 요청에 맞는 매체로 구현 |
 | `frameforge-assets` | 모티프 키트, assets.json 해결(호스트 이미지 스킬 → 생성 → CC0 → 키트), 에셋 시트 |
-| `frameforge-audio` | audio.json, 생성·측정, 움직임에서 나오는 효과음 |
 | `frameforge-render` | 렌더 옵션(frame-range, concurrency, pipe, idempotent) |
 | `frameforge-studio` | 스튜디오 띄우기·스틸 찍기 |
 | `frameforge-check` | 검사 순서와 교차 리뷰 |
@@ -51,7 +50,7 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 
 | 파일 | 호스트 | 하는 일 |
 | --- | --- | --- |
-| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 24개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
+| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 23개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `check.md`, `studio.md` | Claude Code | `/frameforge:make`, `/frameforge:check`, `/frameforge:studio` |
 | `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |
@@ -93,7 +92,7 @@ MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailu
 
 ## 아직 아닌 것
 
-- npm 배포: 엔진은 아직 npm 레지스트리에 올리지 않았다. 저장소 밖 프로젝트는 `bin/frameforge.mjs`(`frameforge init/new/studio/render/score/art/lint/check`)로 만들 수 있고, `npm link`로 PATH에 올린다(`docs/reference/cli.md`, 설치는 `docs/install.md`). `npx frameforge`처럼 설치 없이 부르는 길과 엔진 공용 `.cache/`를 프로젝트 쪽에 두는 일은 남았다.
+- npm 배포: 엔진은 아직 npm 레지스트리에 올리지 않았다. 저장소 밖 프로젝트는 `bin/frameforge.mjs`(`frameforge init/new/studio/render/art/lint/check`)로 만들 수 있고, `npm link`로 PATH에 올린다(`docs/reference/cli.md`, 설치는 `docs/install.md`). `npx frameforge`처럼 설치 없이 부르는 길과 엔진 공용 `.cache/`를 프로젝트 쪽에 두는 일은 남았다.
 - Codex 플러그인은 로컬 마켓플레이스로 검증했고, ChatGPT 디렉터리 등록은 하지 않았다.
 - MCP 서버는 stdio(테스트와 실제 렌더 세션)와 HTTP(curl)로 확인했다. Claude Desktop에 .mcpb를 실제로 설치하는 것, ChatGPT 개발자 모드·Responses API의 터널 연결, Agents SDK 예제 실행(키 필요)은 확인하지 않았다.
 - HTTP 모드에는 인증이 없다. 터널은 쓸 때만 연다.

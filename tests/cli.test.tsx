@@ -24,11 +24,8 @@ test('renameTemplate applies every rename the template brief lists to the shippe
   const dir = join(ENGINE, 'examples/samples/_template');
   const spot = renameTemplate(readFileSync(join(dir, 'Spot.tsx'), 'utf8'), 'demo-spot', 'DemoSpot');
   assert.ok(spot.includes('export function DemoSpot()') && !spot.includes('TemplateSpot'));
-  assert.ok(spot.includes('/audio/generated/demo-spot/music.wav') && !spot.includes('/audio/generated/template/'));
-  assert.ok(spot.includes("from './audio.json'") && !spot.includes('template.audio.json'), 'the copy imports its renamed audio spec');
   const entry = renameTemplate(readFileSync(join(dir, 'entry.tsx'), 'utf8'), 'demo-spot', 'DemoSpot');
   assert.ok(entry.includes('id="DemoSpot" component={DemoSpot}'));
-  assert.equal(JSON.parse(renameTemplate(readFileSync(join(dir, 'template.audio.json'), 'utf8'), 'demo-spot', 'DemoSpot')).slug, 'demo-spot');
   assert.match(renameTemplate(readFileSync(join(dir, 'prompt.md'), 'utf8'), 'demo-spot', 'DemoSpot'), /^# demo-spot$/m);
   assert.match(renameTemplate(readFileSync(join(dir, 'brief.md'), 'utf8'), 'demo-spot', 'DemoSpot'), /^# demo-spot$/m);
 });
@@ -59,9 +56,9 @@ test('init + new scaffolds clean project files without self-replacements, templa
     assert.equal(made.status, 0, made.stderr);
     const filmDir = join(project, 'films/demo-spot');
     const files = readdirSync(filmDir).sort();
-    assert.deepEqual(files, ['Spot.tsx', 'audio.json', 'brief.md', 'entry.tsx', 'prompt.md']);
+    assert.deepEqual(files, ['Spot.tsx', 'brief.md', 'entry.tsx', 'prompt.md']);
     const selfReplace = /\b(?:change|rename|replace)\s+`?([^\s`]+)`?\s+to\s+`?\1`?/i;
-    const leftovers = ['_template', 'template.audio.json', '/audio/generated/template/', 'TemplateSpot', '"slug": "template"', 'TODO-slug'];
+    const leftovers = ['_template', 'TemplateSpot', '"slug": "template"', 'TODO-slug'];
     const repoInternal = ['Copy this folder', 'examples/samples', 'renders/samples', 'node bin/frameforge.mjs', 'docs/samples/rules.md', 'skills/frameforge-'];
     for (const file of files) {
       const content = readFileSync(join(filmDir, file), 'utf8');

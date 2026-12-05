@@ -4,7 +4,7 @@ Frameforge에 기여해 주셔서 고맙습니다. 이 문서는 개발 환경, 
 
 ## 개발 환경
 
-필요한 프로그램은 [README의 요구 사항](README.md#요구-사항)과 같습니다. Node 24 이상, Chrome 또는 Chromium, FFmpeg와 ffprobe, Python 3와 numpy입니다.
+필요한 프로그램은 [README의 요구 사항](README.md#요구-사항)과 같습니다. Node 24 이상, Chrome 또는 Chromium, FFmpeg와 ffprobe, Python 3입니다.
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git
@@ -35,8 +35,6 @@ Python 스크립트에는 자체 검사가 있습니다. `scripts/assets/`를 �
 
 ```sh
 python3 scripts/assets/art.py --self-check
-python3 scripts/assets/score.py --self-check
-python3 scripts/assets/sfx.py
 ```
 
 렌더러를 바꿨다면 짧은 구간을 실제로 렌더하고, 바꾸기 전 출력과 비교합니다.
@@ -103,15 +101,14 @@ Frameforge는 Remotion과 제휴하지 않은 독립 구현입니다. 공개 라
 
    ```sh
    cp -R examples/samples/_template examples/samples/<slug>
-   mv examples/samples/<slug>/template.audio.json examples/samples/<slug>/audio.json
    ```
 
-   `audio.json`의 `"slug"`, `Spot.tsx`의 컴포넌트 이름, `entry.tsx`의 컴포지션 id를 slug에 맞게 바꿉니다. 바꿀 목록은 템플릿의 `prompt.md`에 있습니다.
+   `Spot.tsx`의 컴포넌트 이름, `entry.tsx`의 컴포지션 id를 slug에 맞게 바꿉니다. 바꿀 목록은 템플릿의 `prompt.md`에 있습니다.
 
 2. `prompt.md`에 기획을 먼저 씁니다. 목적 한 문장, 브리프에 맞는 색과 글꼴의 역할, 절대 프레임 장면표, 소리, 검사 프레임입니다. 대표 장면을 실제 에셋으로 먼저 구현하고 전달 크기에서 비평합니다(`skills/frameforge-motion/references/visual-development.md`).
 3. 에셋은 연출에 맞게 직접 제작하거나 사용 권한이 있는 자료를 씁니다. 모티프 키트(`import {Cup} from '@/assets'`)와 `assets.json` + `npm run art -- examples/samples/<slug>/assets.json`도 필요한 경우 선택할 수 있습니다.
 4. `Spot.tsx`를 프레임 함수로 쓰고, `examples/samples/index.tsx`에 import 한 줄과 `<Composition>` 한 줄을 더합니다.
-5. 소리를 만듭니다. `npm run score -- examples/samples/<slug>/audio.json`
+5. 소리가 필요하면 `frameforge-create`의 소리 단계를 따릅니다.
 6. 검사합니다.
 
    ```sh

@@ -25,7 +25,6 @@ Frameforge의 모든 문서입니다. 처음이면 저장소의 [README](../READ
 | [reference/quality-checks.md](reference/quality-checks.md) | 글자 잘림 가드, frame-check, flash-check, 음량 보고 |
 | [reference/cli.md](reference/cli.md) | 저장소 밖 프로젝트용 `frameforge` CLI |
 | [reference/verification.md](reference/verification.md) | 검증 기록, REA 상태, 사용권 |
-| [audio-score.md](audio-score.md) | `audio.json` 형식, 음악 생성, 음량 정책, 움직임에서 나오는 소리 |
 | [reference/blocks-text.md](reference/blocks-text.md) | 블록 카탈로그 1: 글자, 로어서드, 카드 |
 | [reference/blocks-data.md](reference/blocks-data.md) | 블록 카탈로그 2: 차트, 코드, 다이어그램 |
 | [reference/seams.md](reference/seams.md) | 이음새 곡선과 `seam-check` |
@@ -71,7 +70,6 @@ Frameforge의 모든 문서입니다. 처음이면 저장소의 [README](../READ
 | [research/video-engine-landscape.md](research/video-engine-landscape.md) | 프로그래매틱 비디오 엔진 비교 |
 | [research/feature-parity-roadmap.md](research/feature-parity-roadmap.md) | 기준 엔진 기능 흡수 단계와 남은 한계 |
 | [research/remotion-parity.md](research/remotion-parity.md) | 기준 엔진과의 픽셀 동등성 측정 |
-| [research/sfx-reference-study.md](research/sfx-reference-study.md) | 효과음 제작 방식 조사 |
 | [research/asset-practice-study.md](research/asset-practice-study.md) | 모션그래픽 에셋 출처와 도구 조사 |
 | [research/motion-tools-absorption.md](research/motion-tools-absorption.md) | 에이전트용 영상 도구 다섯 가지의 REA 분석과 흡수 기록 |
 | [research/benchmark-loop.md](research/benchmark-loop.md) | 원작과의 블라인드 비교 벤치마크 루프와 회차별 변경 |

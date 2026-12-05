@@ -573,7 +573,7 @@ prompt.md, audio.json ─▶ author 실행 (v1) ─────────▶ �
 쓰기 규칙은 하나다. 모든 쓰기는 `scripts/process.mjs`의 덧붙이기 함수를 거친다. 서버도 이 함수를 가져다 쓰고, 에이전트는 같은 파일의 CLI를 부른다. 예 `node scripts/process.mjs append examples/samples/kit-launch '{"actor":"claude opus","kind":"fix","summary":"...","changes":["..."],"resolves":["r06"]}'`. 나머지 명령은 `init <폴더>`와 `validate <폴더>`다. `--actor`, `--kind` 같은 플래그 형식은 없고 실행은 JSON 한 덩어리로 받는다. 이 함수는 다음을 한다.
 
 1. `process.json.lock`을 배타적으로 만든다. 이미 있으면 50 ms 간격으로 최대 2초 기다린 뒤 실패한다. 10초보다 오래된 잠금 파일은 죽은 것으로 보고 지운다.
-2. 파일을 읽고 3.2절 규칙으로 검사한다. 파일이 없으면 `{brief: 'prompt.md', audio: 폴더에 audio.json이 있으면 'audio.json', runs: []}`로 시작한다.
+2. 파일을 읽고 3.2절 규칙으로 검사한다. 파일이 없으면 `{brief: 'prompt.md', runs: []}`로 시작한다.
 3. 새 `id`를 붙이고(`at`이 없으면 지금 시각, `findings`의 `id`가 없으면 `<실행 id>-<번호>`) 실행을 검사한 뒤 덧붙인다.
 4. 같은 폴더의 임시 파일에 쓰고 이름을 바꿔 원자적으로 교체한다.
 5. 잠금 파일을 지운다.
@@ -705,7 +705,7 @@ CLI 렌더(`npm run render -- examples/samples/kit-launch/entry.tsx ...`)는 2.1
 | 결과 카드 | 미리보기(MP4는 `<video controls>`, 시트는 3.6절 보기), 경로와 복사, 검사 줄 다섯(5.1절. 시트는 글자 잘림 한 줄), 실패 줄의 이동 버튼. 이전 결과는 접힌 목록 |
 | 취소 | 2.1. `renderMedia`에 중단 신호가 없어서 프레임 반복문에 `AbortSignal` 검사를 더해야 한다 |
 
-`audio.json`이 있는 폴더의 MP4 렌더는 먼저 `python3 scripts/assets/score.py <audio.json>`으로 소리를 만든다(단계 "소리 만들기"). 진행 단계는 `renderMedia`가 알려 주는 것만 쓴다. `onProgress`는 프레임마다 온다. 인코딩 단계는 따로 알려 주지 않으므로 마지막 프레임이 끝난 시점부터 `renderMedia`가 돌아올 때까지를 "인코딩"으로 표시한다. 그 다음이 "검사"다.
+진행 단계는 `renderMedia`가 알려 주는 것만 쓴다. `onProgress`는 프레임마다 온다. 인코딩 단계는 따로 알려 주지 않으므로 마지막 프레임이 끝난 시점부터 `renderMedia`가 돌아올 때까지를 "인코딩"으로 표시한다. 그 다음이 "검사"다.
 
 ## 5. 품질 표시
 
@@ -763,9 +763,9 @@ G로 켜고 끈다. 무대 위에 겹치는 선이며 렌더에는 들어가지 
 `audio.json`에서 그린다.
 
 - 구간은 `from`–`to`(초)를 프레임으로 바꾸어 막대로 그린다. 높이는 `energy`에 비례, 라벨은 `label`.
-- 히트는 마름모. 마우스를 올리면 "히트 5.0초 (프레임 150)", 누르면 그 프레임으로 간다. `audio.json`의 히트가 `{at, weight, style}` 객체여도 `at`만 읽어 같은 마름모로 그린다. `weight`와 `style`은 소리 생성(`scripts/assets/score.py`)에만 쓰이고 레인에는 보이지 않는다.
+- 히트는 마름모. 마우스를 올리면 "히트 5.0초 (프레임 150)", 누르면 그 프레임으로 간다. `audio.json`의 히트가 `{at, weight, style}` 객체여도 `at`만 읽어 같은 마름모로 그린다. `weight`와 `style`은 레인에는 보이지 않는다.
 - 마지막 2초의 에너지가 0.15를 넘으면 소리 레인 끝에 노란 점과 "규칙 위반 가능. 마지막 2초 에너지 0.5"를 단다(`rules.md`의 소리 규칙).
-- 효과음의 실제 위치는 `audio.json`에 없고 `Spot.tsx`의 `<Sequence from>`에 있다. 소리 레인은 효과음을 그리지 않는다(미구현). 스튜디오는 이미 모든 프레임을 정적으로 그려 움직임 파생 효과음을 모으지만(아래) 그때 나오는 `collectAudio()` 결과는 버린다. 이 결과를 모으거나, 렌더가 모은 오디오 구간을 `render` 실행의 `metrics`에 남기면 효과음 눈금을 그릴 수 있다(나중).
+- 효과음의 실제 위치는 `audio.json`에 없고 `Spot.tsx`의 `<Sequence from>`에 있다. 소리 레인은 효과음을 그리지 않는다(미구현).
 
 미리듣기와 렌더의 소리는 같은 클립 목록에서 나온다. 무대가 그린 프레임의 `<Audio>`와 `<Video>` 클립이 기본이고, `<Video>`는 `playbackRate`(0.25–4)를 반영한다. https 원본 영상은 처음 쓸 때 `.cache/remote/`에 한 번 내려받는다. 여기에 움직임에서 파생된 효과음이 더해진다. 스튜디오는 컴포지션이 바뀔 때마다 모든 프레임을 60프레임씩 나누어 DOM 없이 그려 움직임을 모으고(`App.tsx`), 효과음 맵(`collectSoundMaps()`)을 선언한 컴포지션에서만 `mapSoundEvents(deriveSoundEvents(...))`로 클립을 만든다. 파생 효과음은 시작 프레임부터 3초 창 안에서만 재생하고 좌우 위치(`pan`)를 `StereoPanner`로 적용한다. 효과음이 울리는 동안은 시작 프레임이 0인 음악 클립을 0.6배로 낮춘다. 렌더의 사이드체인 ducking을 흉내 낸 값이다. 렌더(`scripts/render.mjs`)는 같은 파생 효과음을 전체 프레임에서 다시 모아, 직접 넣은 효과음과 0.5초 안에 겹치는 것은 버리고 나머지를 믹스에 더한다.
 
@@ -891,7 +891,7 @@ G로 켜고 끈다. 무대 위에 겹치는 선이며 렌더에는 들어가지 
       "id": "KitLaunch",
       "folder": "examples/samples/kit-launch",
       "title": "kit-launch",
-      "files": {"spot": "examples/samples/kit-launch/Spot.tsx", "brief": "examples/samples/kit-launch/prompt.md", "audio": "examples/samples/kit-launch/audio.json", "process": null, "overrides": null},
+      "files": {"spot": "examples/samples/kit-launch/Spot.tsx", "brief": "examples/samples/kit-launch/prompt.md", "audio": null, "process": null, "overrides": null},
       "brief": "# kit-launch\n...",
       "audio": {"value": {"slug": "kit-launch", "bpm": 120}},
       "process": {"value": null},

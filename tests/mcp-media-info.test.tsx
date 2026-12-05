@@ -23,7 +23,7 @@ type MediaInfoReport = {
     sampleRate: number | null;
     frames: number | null;
     durationSeconds: number | null;
-    loudness: {meanVolumeDb: number | null; maxVolumeDb: number | null; samples: number | null} | null;
+    loudness: {integratedLufs: number | null; truePeakDbtp: number | null; meanVolumeDb: number | null; maxVolumeDb: number | null; samples: number | null} | null;
     silence: {thresholdDb: number; minDurationSeconds: number; segments: {startSeconds: number; endSeconds: number | null; durationSeconds: number | null}[]} | null;
   };
   observation: string;
@@ -69,6 +69,10 @@ test('MCP media_info reports stream metadata, loudness, silence, and rejects esc
     const directMean = Number(/mean_volume:\s*([-+\d.]+)\s*dB/.exec(directVol)![1]);
     const directMax = Number(/max_volume:\s*([-+\d.]+)\s*dB/.exec(directVol)![1]);
 
+    const directEbu = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-i', withAudio, '-map', '0:a:0', '-vn', '-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'], {encoding: 'utf8'}).stderr;
+    const directLufs = Number(/Integrated loudness:\s*I:\s*([+-]?[\d.]+) LUFS/.exec(directEbu)![1]);
+    const directPeak = Number(/True peak:\s*Peak:\s*([+-]?[\d.]+) dBFS/.exec(directEbu)![1]);
+
     await client.connect(new StdioClientTransport({
       command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', project], cwd: scratch,
       env: {...process.env, TMPDIR: temporary} as Record<string, string>, stderr: 'pipe',
@@ -91,6 +95,8 @@ test('MCP media_info reports stream metadata, loudness, silence, and rejects esc
     assert.equal(audioInfo.audio.codec, directA.codec_name);
     assert.equal(audioInfo.audio.channels, directA.channels);
     assert.equal(audioInfo.audio.sampleRate, Number(directA.sample_rate));
+    assert.equal(audioInfo.audio.loudness?.integratedLufs, directLufs);
+    assert.equal(audioInfo.audio.loudness?.truePeakDbtp, directPeak);
     assert.equal(audioInfo.audio.loudness?.meanVolumeDb, directMean);
     assert.equal(audioInfo.audio.loudness?.maxVolumeDb, directMax);
     assert.ok((audioInfo.audio.loudness?.samples ?? 0) > 0);

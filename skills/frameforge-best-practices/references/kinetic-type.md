@@ -7,7 +7,7 @@ Type wins when the motion does what the sentence says. Type laid over an effect,
 1. Write the line, then underline its verb or its idea.
 2. Give that word a physical behaviour that does what it means, built in your own code (per-glyph transforms in DOM, glyph paths or `fillText` on a canvas, type as a texture or a signed-distance field in a shader, extruded or lit type in three.js).
 3. One behaviour per line, and every line gets its own. A film where every line enters the same way is a slideshow.
-4. Colour and field changes land on the beat (`beatsFromSpec`: `pulse`, `bars`, the spec's `hits`); the text colour is whichever palette colour reads on the field behind it at that frame.
+4. Colour and field changes land on the beat (use the film’s authored cue frames); the text colour is whichever palette colour reads on the field behind it at that frame.
 5. Words stay whole and legible at every frame they are meant to be read: no scramble, no half-erased swap, no long per-glyph fade. Fast glyph motion (a slam, a scatter, a shatter) is fine on the way in and out; the read itself is whole.
 
 ## Contracts

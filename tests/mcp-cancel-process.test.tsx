@@ -25,12 +25,12 @@ test('cancelling an MCP CLI call stops its ordinary descendants without signalli
     const film = join(project, 'films', 'cancel');
     mkdirSync(film, {recursive: true});
     writeFileSync(join(film, 'entry.tsx'), '');
-    writeFileSync(join(film, 'audio.json'), '{}');
+    writeFileSync(join(film, 'narration.json'), '{}');
     writeFileSync(python, `#!${process.execPath}\nconst {spawn} = require('node:child_process');\nconst {writeFileSync} = require('node:fs');\nspawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(late)}, 'survived'), 2000)`)}], {stdio:'ignore'});\nwriteFileSync(${JSON.stringify(marker)}, 'ready');\nsetTimeout(() => {}, 30000);\n`);
     chmodSync(python, 0o755);
     await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', project], cwd: scratch, env: {...process.env, PATH: `${scratch}:${process.env.PATH}`} as Record<string, string>, stderr: 'pipe'}));
     const controller = new AbortController();
-    const pending = client.callTool({name: 'score', arguments: {slug: 'cancel'}}, undefined, {signal: controller.signal});
+    const pending = client.callTool({name: 'voice', arguments: {slug: 'cancel'}}, undefined, {signal: controller.signal});
     for (let n = 0; n < 100 && !existsSync(marker); n++) await pause(50);
     assert.ok(existsSync(marker), 'child and grandchild are running before cancellation');
     controller.abort();

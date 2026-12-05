@@ -10,7 +10,6 @@ description: 'Find a named Frameforge look and apply its reusable kit to a new v
 3. Start a film with `frameforge new <slug> --style <id>` or `film_new` with `style`. Use `kit.importPath`, `kit.example` and the argument types and defaults in `kit.exports` to build the scene. The returned `sample.entry` and `sample.poster` are relative to the engine checkout.
 4. Read `frameforge-check` for the review workflow. Look at a full-size representative frame, then the key movement and the final rendered video. Check subject recognition, collisions, cropping, legibility and the start and end compositions. Use two renders of the same frame to check determinism.
 
-On a repository clone, run `npm run score -- styles/<id>/sample/style-<id>.audio.json` before rendering the sample entry. The score uses a unique name so each style writes its own music.
 
 Spring tokens from `frameforge` define physical response. Use `spring({frame, fps, config: springTokens.gentle})` and pick the token by motion character.
 

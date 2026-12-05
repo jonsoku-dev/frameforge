@@ -22,7 +22,7 @@ import {LowerThird, GlyphRise, StatCard} from '@/blocks';
 | `x`, `y` | px 위치. 없으면 `align`(`left`·`center`·`right`)으로 세이프 영역(좌우 5%) 안에 세로 가운데 놓는다. 로어서드와 티커는 기본이 아래 8% |
 | `id` | 모션 프로브 키. 기본 `<블록>-<at>`. 같은 프레임에 같은 블록을 둘 두면 다르게 준다 |
 
-모든 움직임은 `interpolate`·`spring`·`Easing`으로만 만듭니다. 블록마다 `<MotionProbe>` 하나가 움직임을 보고하므로 장면 루트에 `<MotionSound role families />`를 선언하면 효과음이 나옵니다(글자 블록은 `text`, 로어서드와 카드는 `card` 패밀리). 글자 마스크는 템플릿의 `Glyphs` 패턴(위 0.1em, 좌우 0.06em 여유)이라 글자 잘림 검사를 통과하고, 공백은 `' '`로 넣습니다.
+모든 움직임은 `interpolate`·`spring`·`Easing`으로만 만듭니다. 블록마다 `<MotionProbe>` 하나가 움직임을 보고하므로 이음새 검사에 쓸 수 있습니다(글자 블록은 `text`, 로어서드와 카드는 `card` 패밀리). 글자 마스크는 템플릿의 `Glyphs` 패턴(위 0.1em, 좌우 0.06em 여유)이라 글자 잘림 검사를 통과하고, 공백은 `' '`로 넣습니다.
 
 `text.tsx`가 내보내는 보조 함수도 쓸 수 있습니다. `blockRise(frame, from, dur, easing?)`은 0..1 이징, `blockSettle(frame, at, dur, fps, settle)`은 스프링, `blockPhase(props, enter, exit)`는 등장·퇴장을 합친 `{p, leave, end, hidden}`, `blockPlace(props, hidden)`는 배치 스타일, `blockMask`는 글자 마스크 스타일입니다.
 

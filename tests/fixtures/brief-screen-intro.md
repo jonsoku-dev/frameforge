@@ -24,5 +24,5 @@ Target rectangles (screen px), checked against the PNGs: search box 642,8,600,40
 | 675-840 | stage slides down, ink returns | line rises from 683, six icons spring in with their words from 712, settled by 760 | 이제 눌러 보세요; 검색 메뉴 구독 좋아요 공유 저장 |
 | 840-899 | hold | nothing moves | same |
 
-Audio: /audio/generated/screen-intro/music.wav at 0.9. click.wav at 95, 170, 245, 318, 375, 450, 525, 615 (every callout). whoosh.wav at 75, 225, 300, 675 (every screen slide).
+Audio: /audio/screen-intro/music.wav at 0.9. click.wav at 95, 170, 245, 318, 375, 450, 525, 615 (every callout). whoosh.wav at 75, 225, 300, 675 (every screen slide).
 Check frames: 40, 110, 200, 270, 340, 400, 480, 560, 640, 760, 880.

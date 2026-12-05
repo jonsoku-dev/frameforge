@@ -128,4 +128,4 @@ DOM을 재지 않는다. 자식을 `inline-block` span으로 감싸고 그 위�
 <Encircle progress={span(frame, 280, 26)} color={accent} seed="big" roughness={0.7} strokeWidth={10} padding={26}>큰 물결로</Encircle>
 ```
 
-주석 진행도를 `<MotionProbe family="text" axis="progress">`로 보고하면 `MotionSound role="appear"`가 펜 소리를 붙인다.
+주석 진행도를 `<MotionProbe family="text" axis="progress">`로 보고하면 움직임 측정에 진행도가 기록된다.

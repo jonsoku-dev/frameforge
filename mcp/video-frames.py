@@ -199,7 +199,11 @@ def parse_volumedetect(stderr):
     samples = re.findall(r'\bn_samples:\s*(\d+)', stderr)
     means = re.findall(r'\bmean_volume:\s*([-+\d.eE]+|[-+]?inf)\s*dB', stderr, flags=re.IGNORECASE)
     maxes = re.findall(r'\bmax_volume:\s*([-+\d.eE]+|[-+]?inf)\s*dB', stderr, flags=re.IGNORECASE)
+    integrated = re.search(r'Integrated loudness:\s*I:\s*(\S+)\s+LUFS', stderr)
+    true_peak = re.search(r'True peak:\s*Peak:\s*(\S+)\s+dBFS', stderr)
     return {
+        'integratedLufs': _opt_float(integrated[1]) if integrated else None,
+        'truePeakDbtp': _opt_float(true_peak[1]) if true_peak else None,
         'meanVolumeDb': _opt_float(means[-1]) if means else None,
         'maxVolumeDb': _opt_float(maxes[-1]) if maxes else None,
         'samples': int(samples[-1]) if samples else None,
@@ -259,7 +263,7 @@ def inspect_media_info(root, video, scratch):
             _, stderr = media_command([
                 ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', *input_options, '-i', descriptor_path,
                 '-map', '0:a:0', '-vn', '-sn', '-dn',
-                '-af', f'volumedetect,silencedetect=noise={SILENCE_THRESHOLD_DB}dB:d={SILENCE_MIN_DURATION_SECONDS}',
+                '-af', f'ebur128=peak=true:framelog=verbose,volumedetect,silencedetect=noise={SILENCE_THRESHOLD_DB}dB:d={SILENCE_MIN_DURATION_SECONDS}',
                 '-f', 'null', '-',
             ], fd, scratch)
             audio_info = {

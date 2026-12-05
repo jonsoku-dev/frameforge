@@ -25,7 +25,6 @@ test('MCP render checks the requested frames and reports its actual coverage', {
     for (const slug of ['stable', 'unstable']) {
       assert.ok(!(await call('film_new', {slug})).isError);
       const folder = join(project, 'films', slug);
-      rmSync(join(folder, 'audio.json'));
       writeFileSync(join(folder, 'entry.tsx'), `
 import {Composition, registerRoot, useCurrentFrame} from 'frameforge';
 let visits = 0;

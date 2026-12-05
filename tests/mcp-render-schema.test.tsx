@@ -36,7 +36,6 @@ test('MCP render exposes a portable two-integer range and validates it before re
     symlinkSync(join(ENGINE, 'node_modules'), join(project, 'node_modules'), 'dir');
     assert.ok(!(await call('film_new', {slug: 'range'})).isError);
     const folder = join(project, 'films', 'range');
-    rmSync(join(folder, 'audio.json'));
     writeFileSync(join(folder, 'entry.tsx'), `
 import {Composition, registerRoot, useCurrentFrame} from 'frameforge';
 function Spot() { const frame = useCurrentFrame(); return <div style={{width:128,height:128,background:'white',color:'black',fontSize:60}}>{frame}</div>; }

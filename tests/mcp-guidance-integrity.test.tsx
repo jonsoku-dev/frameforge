@@ -62,11 +62,6 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
   'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
   'u_seed', 'u_shape', 'u_slices', 'u_soft', 'u_speed', 'u_spin', 'u_style', 'u_tilt', 'u_time', 'u_zoom', 'u_c', 'u_x',
-  // FFmpeg option and loudnorm filter parameter in audio-score examples.
-  'map_metadata', 'print_format',
-  // Fields printed by score-report.py.
-  'crest_db', 'dip_db', 'loudest_second', 'over_before_db', 'over_rest_db', 'peak_db', 'peak_dbfs',
-  'pre_gap_ms', 'rms_db', 'rms_follows_energy', 'rms_per_second', 'transient_db',
   // Finding codes reported by caption/render, seam, and narration checks.
   'contrast_low', 'corner_hud', 'element_cropped', 'subject_overlaps_text', 'text_overlap',
   'seam_axis_swap', 'seam_dead_beat', 'seam_mirrored_vector', 'seam_no_motion_data', 'seam_pingpong',
@@ -77,9 +72,7 @@ const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bnpx\s+tsc\b/g, label: 'npx tsc'},
   {pattern: /\bnpm\s+test\b/g, label: 'npm test'},
   {pattern: /\bnpx\s+tsx\s+--test\b/g, label: 'npx tsx --test'},
-  {pattern: /\bscore-report\.py\b/g, label: 'score-report.py'},
   {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
-  {pattern: /\bnpm\s+run\s+beats\b/g, label: 'npm run beats'},
   {pattern: /\bnpm\s+run\s+geo\b/g, label: 'npm run geo'},
   {pattern: /\bgeo\.py\s+--self-check\b/g, label: 'geo.py --self-check'},
   {pattern: /\bblender\.py\s+--self-check\b/g, label: 'blender.py --self-check'},
@@ -365,7 +358,7 @@ test('all skill, reference, prompt, agent, and command references resolve via re
 
     // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
     const docNames = skillList.filter(name => name.startsWith('docs/'));
-    assert.ok(docNames.length >= 13, `expected at least 13 docs/* entries, got ${docNames.length}`);
+    assert.equal(docNames.length, 12);
     const entries: GuidanceEntry[] = [];
     for (const name of skillList) {
       const res = await call('read_skill', {name});
@@ -459,16 +452,16 @@ for (const [id, text] of Object.entries(workflowMutations)) {
 }
 
 test('film workflow only allows optional references in list items under their heading', () => {
-  const text = 'Read Frameforge-Create.\n## Optional references\n- frameforge-motion\n- docs/audio-score';
+  const text = 'Read Frameforge-Create.\n## Optional references\n- frameforge-motion\n- docs/samples-rules';
   assert.doesNotThrow(() => assertOptionalReferences({source: 'valid', text}));
   assert.throws(() => assertOptionalReferences({source: 'after list', text: `${text}\n## Next step\n- Read frameforge-motion`}), /Optional references must be the final section/);
   assert.throws(() => assertOptionalReferences({source: 'duplicate heading', text: `## Optional references\n## Workflow\n${text}`}), /Optional references must be the final section/);
   assert.throws(() => assertOptionalReferences({source: 'before steps', text: `${text}\n1. Make the film.`}), /Optional references must be the final section/);
-  assert.throws(() => assertOptionalReferences({source: 'prose', text: `${text}\nRead docs/audio-score`}), /must appear in the optional references list/);
+  assert.throws(() => assertOptionalReferences({source: 'prose', text: `${text}\nRead docs/samples-rules`}), /must appear in the optional references list/);
 });
 
 test('guidance validator fails on unresolved refs, nonexistent single-word or snake_case tools, same-line clone-only loopholes, and unmarked clone-only flags', () => {
-  const skillNames = new Set(['frameforge-check', 'frameforge-check/review', 'docs/audio-score']);
+  const skillNames = new Set(['frameforge-check', 'frameforge-check/review', 'docs/samples-rules']);
   const toolNames = new Set(['check', 'read_skill', 'video_frames', 'media_info', 'render', 'lint']);
 
   const badRefErrors = validateGuidanceTexts(

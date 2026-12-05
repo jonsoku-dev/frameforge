@@ -13,7 +13,7 @@
 | "be as creative and dynamic as possible" | taste | maximal density: a new technique on every beat, never twice in a row; one push-through camera move; one full-frame texture moment (`grainField`) | frame-check static share; contact sheet shows a different technique per beat |
 | "Avoid the frames and texts on the corners which are typical ai made giveaways!" | forbid | no corner readouts, no bezel or window frames, no `data-hud="allow"`; all copy centred inside the safe area | render audit has no `corner_hud`; contact sheet corners hold no text |
 | a name card at the end | implied | `WordBeat` lockup "Opus 5.5" arriving by frame 510, drifting and glowing to the end | rows 480-600; frame-check end hold |
-| a soundtrack | implied | `audio.json` 120 bpm, sections on bar lines, hits on the three biggest morphs | `score-report.py` transient_db |
+| a soundtrack | implied | authored soundtrack, effects on the three biggest morphs | saved audio stream and cue timing |
 
 ## Engine translation
 

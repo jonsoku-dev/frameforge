@@ -20,7 +20,6 @@
 node -v                                   # 성공: v24 이상
 ffmpeg -version | head -1                 # 성공: ffmpeg version ...
 ffprobe -version | head -1                # 성공: ffprobe version ...
-python3 -c "import numpy; print(numpy.__version__)"   # 성공: 버전 숫자
 ```
 
 Chrome 경로를 찾습니다. 렌더러는 아래 경로를 차례로 보고, 없으면 `CHROME_PATH`를 요구합니다.
@@ -58,7 +57,7 @@ npm test
 npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/samples/first.mp4 --frame-range 0-89
 ```
 
-성공: 마지막에 `"frames": 90`과 `"seconds"`가 든 JSON이 출력되고 `renders/samples/first.mp4`가 생깁니다. 음악과 효과음은 이 명령이 먼저 `public/audio/generated/cafe-morning/`에 만듭니다. 같은 파일이 이미 있으면 렌더러는 `Output already exists`로 멈추므로 다른 이름을 쓰거나 기존 파일을 지웁니다.
+성공: 마지막에 `"frames": 90`과 `"seconds"`가 든 JSON이 출력되고 `renders/samples/first.mp4`가 생깁니다. 같은 파일이 이미 있으면 렌더러는 `Output already exists`로 멈추므로 다른 이름을 쓰거나 기존 파일을 지웁니다.
 
 확인합니다.
 
@@ -66,7 +65,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/sa
 ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=p=0 renders/samples/first.mp4
 ```
 
-성공: `h264,1920,1080,90`과 `aac` 줄이 나옵니다.
+성공: `h264,1920,1080,90`줄이 나옵니다.
 
 ### 5. 화면 구성 검사
 
@@ -111,7 +110,6 @@ VIDEO_ENTRY=examples/samples/cafe-morning/entry.tsx npm run dev
 | `Set CHROME_PATH to your installed Chrome/Chromium executable.` | 기본 경로에 Chrome이 없음 | Chrome 실행 파일 경로를 찾아 `CHROME_PATH=<경로> npm run render -- ...`로 다시 실행 |
 | 렌더 중 `Port 4318 is already in use` | 다른 렌더나 스튜디오 출력 탭이 4318을 씀 | `FRAMEFORGE_PORT=4319 npm run render -- ...`처럼 다른 포트로 실행 |
 | 스튜디오에서 `Port 4317 is already in use` | 다른 스튜디오가 실행 중 | 그 서버를 쓰거나 `npm run dev -- --port 4330`으로 띄우고 그 URL을 알려 줌 |
-| `ModuleNotFoundError: No module named 'numpy'` | Python에 numpy 없음 | `python3 -m pip install --user numpy` 후 다시 실행. Homebrew Python이 이를 막으면 `brew install numpy` |
 | `ffmpeg`나 `ffprobe`를 찾지 못함 | PATH에 없음 | 설치하거나 `FFMPEG_PATH`, `FFPROBE_PATH`로 지정 |
 | 파일 작업에서 `EPERM`, `EBUSY` | 다른 프로세스(스튜디오, 편집기, 동기화 도구)가 파일을 잡고 있음 | 몇 초 기다렸다 같은 명령을 다시 실행. 계속되면 그 파일을 쓰는 프로세스를 사용자에게 알림 |
 | `Output already exists: ...` | 출력 파일이 이미 있음 | 다른 출력 이름을 쓰거나 기존 파일을 지움 |
@@ -122,6 +120,6 @@ VIDEO_ENTRY=examples/samples/cafe-morning/entry.tsx npm run dev
 ## 작업 규칙
 
 - 확인 명령. 타입은 `npx tsc --noEmit`, 테스트는 `npm test`(부하가 높거나 결과가 흔들릴 때는 `npm run test:serial`), 작품 결정성은 `npm run lint:video -- <entry.tsx>`입니다.
-- 렌더 결과는 `renders/`, 생성된 소리와 그림은 `public/audio/generated/`, `public/assets/generated/`에 쌓입니다. 모두 gitignore 대상이며 커밋하지 않습니다.
+- 렌더 결과는 `renders/`, 생성된 내레이션과 그림은 `public/audio/generated/`, `public/assets/generated/`에 쌓입니다. 모두 gitignore 대상이며 커밋하지 않습니다.
 - 비밀 값(토큰, 비밀번호)을 파일에 쓰지 않습니다. 환경 변수 목록은 [docs/install.md](docs/install.md#환경-변수)입니다.
 - 제거는 [docs/uninstall.md](docs/uninstall.md)의 순서를 따릅니다.

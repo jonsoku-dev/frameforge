@@ -70,5 +70,5 @@ Composition check: `npm run frame-check -- renders/samples/data-reel.mp4` prints
 
 ## Verified and not verified
 
-- Verified: contact sheet of the check frames above, `npx tsc --noEmit`, `npx tsx --test tests/blocks-data.test.tsx`, `npm run lint:video`, `npm run score`, the full 900-frame render (`--concurrency 3`, audit empty, ten derived effects), `frame-check` PASS, `flash-check` PASS (worst second 0 flashes).
+- Verified: contact sheet of the check frames above, `npx tsc --noEmit`, `npx tsx --test tests/blocks-data.test.tsx`, `npm run lint:video`, the full 900-frame render (`--concurrency 3`, audit empty, ten derived effects), `frame-check` PASS, `flash-check` PASS (worst second 0 flashes).
 - Not verified: `CodeBlock` highlight, diff and scroll modes in Chrome (node markup tests only).

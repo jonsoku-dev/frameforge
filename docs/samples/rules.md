@@ -6,7 +6,7 @@
 
 - `examples/samples/<slug>/Spot.tsx`: 컴포지션. `useCurrentFrame()`은 루트에서 한 번. 장면 컴포넌트는 `frame`을 props로 받는다. 예외는 `<CameraMotionBlur>` 하나다. 블러의 복사본은 정지된 하위 트리라서, 그 안의 그림 루트에서 한 번 더 불러 소수 프레임을 받는다(`examples/samples/morph-ui/Spot.tsx`의 `Picture`).
 - `examples/samples/<slug>/entry.tsx`: 이 컴포지션 하나만 `registerRoot`로 등록. 장면 ID는 PascalCase slug.
-- `examples/samples/<slug>/audio.json`: 소리 사양(아래 소리 절). `assets.json`(그림 에셋 해결 사양)과 `assets.tsx`(직접 그린 에셋)는 필요할 때만.
+- `assets.json`(그림 에셋 해결 사양)과 `assets.tsx`(직접 그린 에셋)는 필요할 때만.
 - `examples/samples/<slug>/brief.md`: 기획 전에 요청 원문과 빈틈을 적는다. 템플릿은 `examples/samples/_template/brief.md`.
 - `examples/samples/<slug>/prompt.md`: 기획. 아래 "기획 구조" 절의 칸(입력, 방향, 구조, 빌드, 두 번째 패스, 함정, 시작)을 채운다. 템플릿은 `examples/samples/_template/prompt.md`.
 
@@ -89,11 +89,7 @@
 
 ## 소리
 
-- 사용 권한이 있는 음원이나 작품의 로컬 음원을 쓴다. 엔진 샘플의 `audio.json` 생성 결과는 엔진의 `public/audio/generated/<slug>/`에, 외부 프로젝트의 생성 결과는 해당 프로젝트의 `public/audio/generated/<slug>/`에 남는다. 외부 프로젝트에서 엔진의 공용 생성 오디오를 읽거나 덮어쓰는 경로는 차단되며, 직접 준비한 프로젝트 로컬 음원이나 스냅샷도 함께 사용할 수 있다.
-- 소리의 섹션과 타격을 장면의 의도에 맞게 설계한다. `hits`를 화면 사건과 연결할 수 있지만, 조용한 도입이나 강한 엔딩도 브리프에 맞으면 가능하다.
-- 생성 음악은 `<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />`로 연결한다(엔진 샘플은 엔진 경로, 외부 프로젝트는 해당 프로젝트의 `public/audio/generated/<slug>/`에서 읽음). 외부 프로젝트의 명시적 로컬 음원은 프로젝트 `public/` 안의 경로로 연결한다.
-- 효과음은 사양의 `sfx[]`에 `name`과 `intent`(무슨 소리인지 한 문장)와 `length`로 적는다. 생성기가 CC0 라이브러리 → 합성 순으로 소스를 정하고 `sfx.json`에 고정한다(`docs/audio-score.md` 효과음 절). 프리셋 이름만 적는 옛 방식은 폴백이다.
-- 움직임에 맞는 효과음은 `useMotionSound`/`<MotionProbe>`와 `<MotionSound role>`로 유도하거나, 의도에 따라 `<Sequence><Audio/></Sequence>`로 직접 배치한다. 실제 동기화 판단에는 청취가 필요하다.
+- 작품에 맞게 합성한 WAV는 `public/audio/<slug>/`에 둔다. 음악은 루트의 `<Audio>`에 연결하고 효과음은 사건 프레임에서 시작하는 `<Sequence>`에 넣는다. 실제 동기화 판단에는 청취가 필요하다.
 - 직접 배치하는 효과음의 간격과 개수, 음량은 사건과 믹스에 맞춘다.
 - 음악의 섹션과 리듬은 의도에 맞춘다. 한 박짜리 섹션의 잦은 교체는 연결이 어색할 수 있으므로 사용 가능한 경우 최종 믹스를 듣고 판단한다.
 

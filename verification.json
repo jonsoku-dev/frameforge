@@ -252,13 +252,11 @@
   "audio": {
     "date": "2026-10-20",
     "engine": "Audio component registers absolute clips; render.mjs mixes with adelay/amix into AAC",
-    "assets": "scripts/assets/score.py: per-composition audio.json spec -> public/audio/generated/<slug>/ (gitignored, generated on demand by the dev server and before render)",
     "not_done": "nobody listened; numeric checks only",
     "studio_playback": "play button pressed via real click; music, whoosh and impact files fetched during playback; element state not DOM-visible (new Audio())",
     "generator_v2": {
       "date": "2026-10-20",
-      "moods": 13,
-      "provider_stub": "elevenlabs/suno fall back to synth without keys"
+      "moods": 13
     }
   },
   "color": {
@@ -305,7 +303,7 @@
       "timeline scene/audio/process lanes",
       "no console errors"
     ],
-    "audio_overlap_bug": "short SFX restarted by the sync loop after ending; fixed in syncAudio"
+    "audio_overlap_bug": "short authored effects restarted by the sync loop after ending; fixed in syncAudio"
   },
   "frame_check": {
     "script": "scripts/frame-check.mjs",
@@ -332,9 +330,6 @@
       "section edges off the bar grid (2.5, 12.4, 13 s at 120 BPM) switching layers mid-bar",
       "a drum fill at every section edge, 7 dB section level span, one-beat ramps"
     ],
-    "generator_changes": "scripts/assets/score.py: bar-line phase chosen from hits and edges, arrangement switches only on those bar lines, fills only before rises of 0.2 or more and two bars clear of hits, ramps of one bar, LEVEL_DB 4",
-    "sfx_guard": "scripts/render.mjs sfxFault: effects under 0.5 s apart or four inside 4 s refuse the MP4 render; test in tests/studio.test.tsx",
-    "metrics": "scripts/assets/score-report.py adds continuity (0.25 s level steps over 5 dB) and arrangement (per-beat activity jumps over 2x)",
     "not_verified": "no one listened; the user is the judge"
   },
   "engine_alias": {
@@ -344,39 +339,10 @@
     "environment_api": "getFrameforgeEnvironment / useFrameforgeEnvironment",
     "remaining_mentions": "docs/legal, docs/research, verification.json and compatibility-benchmark.json keep the reference name as evidence and attribution"
   },
-  "sfx_pipeline": {
-    "date": "2026-10-20",
-    "study": "docs/research/sfx-reference-study.md",
-    "resolver": "scripts/assets/sfx.py: generate (ElevenLabs, untested without key) -> library (Openverse CC0, no key) -> synth; conditioning onset trim/length cap/tail fade/70 Hz HP/-18 dBFS peak; sfx.json manifest; CREDITS.md for CC BY",
-    "mix": "scripts/render.mjs sidechaincompress music under the effects stem; studio dips root clips to 0.6 while an effect plays",
-    "evidence": {
-      "cafe-morning manifest": "pop=3 Popping Pops (cc0, trim 617.7 ms, 0.4 s), ding=Ding 1 (cc0), whoosh=Deep Whoosh #1 (cc0, trim 241.6 ms, 1.0 s)",
-      "onset_after_conditioning_ms": {
-        "pop": 3.0,
-        "ding": 0.0,
-        "whoosh": 75.4
-      },
-      "duck_db_in_render": {
-        "pop": 3.7,
-        "ding": 6.4,
-        "whoosh": 0.4
-      },
-      "offline_fallback": "OPENVERSE_URL pointed at a closed port: all three fell back to synth with the reason recorded"
-    },
-    "policy_note": "library tier fetches existing CC0 recordings, which the user policy discourages; kept on because it is the only working non-synth source without an API key; disable with source: synth or FRAMEFORGE_SFX_LICENSES"
-  },
-  "motion_sound": {
-    "date": "2026-10-20",
-    "module": "src/core/sound.ts (pure), core exports useMotionSound/MotionProbe/MotionSound/collectMotion/collectSoundMaps/setSampling, bridge soundClips(), renderer derived segments with pan, studio DOM-less sampling pass",
-    "rules": "move at motion start (>=4 frames, travel >=15% of range), land at first reach of the target (overshoot +0.3), appear at the halfway crossing of a progress; 0.5 s gap, 3 per 4 s, quiet frames around music hits",
-    "evidence": "cafe-morning render log motionSounds: whoosh@110 (field wipe, 0.3), pop@167 (cards land, 1.0), whoosh@350 (promise wipe, 0.99), ding@394 (cup drawn, 1.0), whoosh@480 (name slide, pan +0.6)",
-    "tests": "tests/sound.test.tsx (4 tests)",
-    "density_fix": "the 3-per-4-s cap is a forward pass (keep a clip only when fewer than three played in the previous 4 s); tests/sound.test.tsx covers eight equal landings → [100,115,130]"
-  },
   "haiku_feature_films": {
     "date": "2026-10-20",
     "films": {
-      "transitions-reel": "TransitionSeries fade/slide/wipe/clockWipe/iris, motion sounds",
+      "transitions-reel": "TransitionSeries fade/slide/wipe/clockWipe/iris",
       "shape-noise": "makeStar/makePolygon, noise field, interpolatePath morph, Trail motion blur",
       "caption-explainer": "parseSrt + createTikTokStyleCaptions + fitText",
       "video-collage": "Video (two ffmpeg-generated clips) + AnimatedImage GIF",
@@ -407,7 +373,6 @@
     "date": "2026-10-20",
     "script": "scripts/assets/art.py (host → image-command → generate(Recraft) → library(Openverse CC0 SVG) → kit), sanitizer, palette recolor with data-palette-* marks on the root, assets.json manifest, CREDITS.md; self-check with mock servers",
     "component": "src/core/art.tsx <Art src size draw ink accent soft paper>; src/packages/lottie.tsx <Lottie> (lottie-web, goToAndStop per frame)",
-    "wiring": "npm run art, vite artOnDemand middleware for /assets/generated/<slug>/<name>.svg, renderer runs art.py after score.py",
     "evidence": ".scratch/art-demo/assets.json (local, not committed): cup and bike resolved to Openverse CC0 SVGs, rocket fell through to kit Rocket"
   },
   "motif_kit": {
@@ -425,7 +390,7 @@
       "scripts/assets/voice.py + src/packages/narration.tsx + formula.tsx + scripts/narration-check.mjs",
       "scripts/assets/blender.py + blender_scene.py + models.py + image-sequence.tsx + model.tsx",
       "src/core/effects.tsx (colorCorrection, lut, lightLeak, vignette, grain) + generative.tsx (9 systems) + annotations.tsx (6)",
-      "render.mjs containers webm/mov/gif/png + --transparent --scale; src/studio/audit.ts; beats.ts + beats.py; silence-detect.mjs; frameforge check"
+      "render.mjs containers webm/mov/gif/png + --transparent --scale; src/studio/audit.ts; beats.ts; silence-detect.mjs; frameforge check"
     ],
     "skills": [
       "frameforge-blocks",
@@ -547,9 +512,8 @@
     "paid_services_removed": {
       "date": "2026-10-24",
       "removed": [
-        "ElevenLabs (sfx generate tier, voice provider, score stub)",
-        "Recraft (art generate tier)",
-        "Suno (score stub)"
+        "ElevenLabs (voice provider)",
+        "Recraft (art generate tier)"
       ],
       "kept_free": [
         "Openverse",

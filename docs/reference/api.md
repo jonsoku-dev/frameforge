@@ -16,7 +16,7 @@
 - 레이아웃 기본값은 기준 엔진 관측값과 같습니다. 모든 요소 `box-sizing: border-box`, 컴포지션 기본 글꼴은 브라우저 기본(세리프), `Sequence`의 `absolute-fill` 래퍼는 flex row. 실제 기준 엔진 4.0.537 렌더와의 픽셀 비교는 `docs/research/`의 패리티 기록.
 - 환경: `getFrameforgeEnvironment`, `useFrameforgeEnvironment`(`isRendering`은 `?render` 쿼리로 결정). `Still`은 fps 1, 1프레임짜리 `Composition`입니다.
 - 입력값: `getInputProps`; 장면 탐색 전에 입력값을 주입하고 최종 메타데이터로 렌더링
-- 오디오: `<Audio src="/audio/music.wav" volume={0.8} />`는 `public/` 아래 파일을 렌더 MP4에 섞고(AAC 48kHz 스테레오) 스튜디오 재생에서도 들려줍니다. 예제 작품의 오디오는 저장소에 없고 사양에서 생성됩니다(`docs/audio-score.md`). 오디오는 놓인 `Sequence`가 시작하는 프레임부터 나오고, `trimBefore`/`trimAfter`(오디오 파일 기준 프레임)로 앞뒤를 자르며, `volume`은 0~1 상수입니다. `src`는 `/`로 시작해야 합니다. `loop`, `playbackRate`, `muted`, `startFrom`, `endAt`, 함수형 `volume`, 1이 아닌 `playbackRate`의 `Sequence` 안, `Freeze` 안에서는 지원하지 않는다는 오류를 냅니다. `--frames` 콘택트 시트에는 소리가 없습니다.
+- 오디오: `<Audio src="/audio/music.wav" volume={0.8} />`는 `public/` 아래 파일을 렌더 MP4에 섞고(AAC 48kHz 스테레오) 스튜디오 재생에서도 들려줍니다. 오디오는 놓인 `Sequence`가 시작하는 프레임부터 나오고, `trimBefore`/`trimAfter`(오디오 파일 기준 프레임)로 앞뒤를 자르며, `volume`은 0~1 상수입니다. `src`는 `/`로 시작해야 합니다. `loop`, `playbackRate`, `muted`, `startFrom`, `endAt`, 함수형 `volume`, 1이 아닌 `playbackRate`의 `Sequence` 안, `Freeze` 안에서는 지원하지 않는다는 오류를 냅니다. `--frames` 콘택트 시트에는 소리가 없습니다.
 - `interpolateColors(input, inputRange, outputRange, {easing, posterize})`: hex(3/4/6/8자리), `rgb()`/`rgba()`, `hsl()`/`hsla()`, CSS 색 이름, `transparent`, `oklch()`/`oklab()`/`lab()`/`lch()`/`hwb()`를 받아 항상 양끝을 고정(clamp)하고 `rgba(r, g, b, a)` 문자열을 돌려줍니다. 색 하나짜리 범위도 됩니다.
 - `interpolate` 옵션 `posterize`(입력을 그 간격으로 내림)와 구간별 `easing` 배열(길이 `inputRange.length - 1`)
 - `assertValidInterpolateEasingOption(easing, inputRangeLength)`: `easing`이 함수도 아니고 구간 수만큼의 함수 배열도 아니면 오류를 냅니다.
@@ -115,7 +115,7 @@
 ## 이음새, 박자, 나레이션, 3D, 생성 배경
 
 - 이음새(`frameforge`): `cutTheCurve`, `zoomThrough`, `inverseZoom`, `rackFocus`, `waterfallCut`, `waterfallEntry`, `nudge`, `<Seam at duration technique axis direction from to>`. 검사는 `npm run seam-check -- <out>.motion.json --prompt prompt.md`. [seams.md](seams.md).
-- 박자: `beatGrid({bpm, fps})`, `beatsFromSpec(audioSpec, fps)`, `loadBeats(beatsJson, fps)`가 `beatAt`, `barAt`, `phase`, `pulse`, `onBeat`, `bars`를 돌려줍니다. 외부 음원은 `npm run beats -- <audio>`. [tooling.md](tooling.md).
+- 박자: `beatGrid({bpm, fps})`와 `loadBeats(beats, fps)`가 `beatAt`, `barAt`, `phase`, `pulse`, `onBeat`, `bars`를 돌려줍니다. [tooling.md](tooling.md).
 - 나레이션: `narrationFrames`, `useNarration(timing)`, `<Voiceover src>`, `<Subtitles timing style="rail"|"embed">`, `<SubtitleLine>`, `captionsFromTiming`, `<Formula tex draw highlight>`. 생성은 `npm run voice -- narration.json`, 검사는 `npm run narration-check -- <film>`. [voice.md](voice.md).
 - 3D: `<ImageSequence src frames fps loop pad startFrame fit>`, `sequenceIndex(frame, fps, seqFps, frames, loop?, startFrame?)`, `sequenceFile(src, index, pad?)`, `<Model src scale position rotation color>`(색을 주면 질감 맵 대신 팔레트 색), `loadModel(src)`, `<Turntable speed phase>`, `<StudioLights intensity color>`(키 라이트가 그림자를 드리움). 렌더는 `npm run blender -- 3d.json`, 모델은 `npm run models -- models.json`. [three-d.md](three-d.md).
 - 생성 배경과 주석: `<Generative system seed width height palette params>`, `GENERATIVE_SYSTEMS`(flowField, particles, starfield, meshGradient, halftone, ripples, voronoi, noiseLines, aurora), `Highlight`, `Encircle`, `Underline`, `StrikeThrough`, `Box`, `Bracket`. [generative.md](generative.md).
@@ -124,13 +124,9 @@
 - 외부 애니메이션: `<Seekable animate>`, `useSeekable(ref, factory, deps)`, `seekableFrame`. [seekable.md](seekable.md).
 - 효과(`effects` prop): `blurEffect`, `colorMatrixEffect`, `colorCorrectionEffect`, `lutEffect`+`parseCubeLut`, `lightLeakEffect`, `vignetteEffect`, `grainEffect`. [effects.md](effects.md).
 
-## 움직임에서 나오는 소리
+## 움직임 측정
 
-`useMotionSound(key, value, {family, axis})`(루프 안에서는 `<MotionProbe>`)로 움직이는 값을 보고하고 `<MotionSound src role families quiet />`로 역할별 파일을 선언하면, 엔진이 모든 프레임을 본 뒤 시작(`move`)·착지(`land`, 오버슈트면 처음 닿는 순간)·등장(`appear`) 사건을 찾아 세기와 팬을 붙여 믹스에 넣습니다. 반 초에 하나, 4초에 셋, 음악 타격 근처는 비웁니다. 렌더 로그의 `motionSounds`에 결과가 찍히고 스튜디오도 같은 소리를 재생합니다. `docs/audio-score.md` 움직임에서 나오는 소리.
-
-## 효과음 소스
-
-사양의 `sfx[]`는 `intent` 한 문장으로 소리를 정하고, 생성기가 Openverse CC0 녹음 → 합성 프리셋 순으로 소스를 해결해 `public/audio/generated/<slug>/sfx.json`에 고정합니다. 렌더러는 효과음 아래서 음악을 사이드체인으로 낮춥니다. 자세한 내용은 `docs/audio-score.md`, 조사 근거는 `docs/research/sfx-reference-study.md`.
+`<MotionProbe id value family axis />`는 프레임마다 움직이는 값 하나를 기록합니다. 렌더가 남기는 `.motion.json`의 샘플을 `seam-check`가 읽습니다.
 
 ## 에셋 해결과 Lottie
 

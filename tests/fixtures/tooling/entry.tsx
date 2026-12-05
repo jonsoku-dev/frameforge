@@ -1,4 +1,4 @@
-import {AbsoluteFill, Composition, registerRoot, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Audio, Composition, registerRoot, useCurrentFrame} from 'frameforge';
 import {Translucent} from './Spot';
 
 function Clipping({mode = 'moving'}: {mode?: string}) {
@@ -15,7 +15,12 @@ function Clipping({mode = 'moving'}: {mode?: string}) {
   </AbsoluteFill>;
 }
 
+function WithAudio({src}: {src: string}) {
+  return <AbsoluteFill style={{background: '#254'}}><Audio src={src} /></AbsoluteFill>;
+}
+
 registerRoot(() => <>
+  <Composition id="WithAudio" component={WithAudio} defaultProps={{src: '/tone.wav'}} durationInFrames={30} fps={30} width={128} height={128} />
   <Composition id="Translucent" component={Translucent} durationInFrames={60} fps={30} width={640} height={360} />
   <Composition id="Clipping" component={Clipping} durationInFrames={12} fps={30} width={400} height={240} />
 </>);

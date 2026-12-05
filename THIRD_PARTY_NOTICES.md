@@ -69,7 +69,7 @@ Chrome과 FFmpeg는 저장소에 들어 있지 않습니다. 사용자가 설치
 | 서비스 | 언제 쓰나 | 결과물의 라이선스 |
 | --- | --- | --- |
 | Google Fonts (`fonts.googleapis.com`) | 작품이 `googleFont()`를 부를 때 | 글꼴마다 다릅니다. 대부분 SIL OFL 1.1이고 일부는 Apache-2.0입니다. 글꼴 파일은 렌더 중 브라우저가 받을 뿐 저장소나 출력 폴더에 저장하지 않습니다. 영상에 쓴 글자에는 OFL 조건이 적용되지 않습니다. |
-| Openverse (`api.openverse.org`) | 효과음 해결(`sfx.py`), 그림 해결(`art.py`)에서 키 없이 | 효과음은 기본으로 CC0만 고릅니다. `FRAMEFORGE_SFX_LICENSES=cc0,by`로 CC BY를 허용하면 생성기가 `CREDITS.md`를 쓰고, 영상을 배포할 때 그 저작자 표시를 함께 실어야 합니다. 그림은 CC0 SVG만 고르며 Wikimedia Commons를 먼저 봅니다. |
+| Openverse (`api.openverse.org`) | 그림 해결(`art.py`)에서 키 없이 | CC0 SVG를 고르며 Wikimedia Commons를 먼저 봅니다. |
 | `FRAMEFORGE_IMAGE_COMMAND` | 호스트의 이미지 도구를 연결했을 때 | 그 도구의 약관을 따릅니다. |
 | Poly Haven (`api.polyhaven.com`) | `models.py`가 3D 모델과 HDRI를 받을 때, 키 없이 | CC0입니다. 받은 파일과 출처는 `models.lock.json`에 고정합니다. |
 | Blender (`blender` 실행 파일) | `blender.py`가 `3d.json`의 샷을 헤드리스로 렌더할 때 | Blender는 GPL이지만 별도 프로세스로 실행만 하므로 Frameforge 코드에 영향이 없고, 렌더한 이미지는 사용자의 것입니다. |

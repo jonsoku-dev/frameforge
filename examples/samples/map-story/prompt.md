@@ -61,5 +61,5 @@ One continuous camera carries the film: the zoom is the only large move, and eve
 
 ## Verified and not verified
 
-- Verified: see the report of the map-blocks workstream (contact sheet of the check frames, `npx tsc --noEmit`, `npx tsx --test tests/blocks-maps.test.tsx`, `python3 scripts/assets/geo.py --self-check`, `npm run lint:video`, `npm run score`, the full render and `node bin/frameforge.mjs check`).
+- Verified: see the report of the map-blocks workstream (contact sheet of the check frames, `npx tsc --noEmit`, `npx tsx --test tests/blocks-maps.test.tsx`, `python3 scripts/assets/geo.py --self-check`, `npm run lint:video`, the full render and `node bin/frameforge.mjs check`).
 - Not verified: the 110m scale and the land, coastline and lakes layers in a film (fetched by URL check and the self-check only); the equirectangular projection in Chrome (node markup tests only).

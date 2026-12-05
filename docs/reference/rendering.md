@@ -4,7 +4,7 @@ README에서 옮긴 렌더러 레퍼런스입니다. 측정값과 실행 결과�
 
 ## MP4
 
-독립 CLI `scripts/render.mjs`는 설치 의존성 없이 동작합니다. Node 24의 내장 `WebSocket`으로 Chrome DevTools Protocol에 직접 붙어 프레임마다 `renderFrame`을 호출하고 PNG를 캡처한 뒤 시스템 FFmpeg로 H.264를 만듭니다. `puppeteer-core`는 더 이상 필요 없습니다. Chrome/Chromium과 FFmpeg만 있으면 됩니다. 소리가 있는 작품은 렌더 전에 진입 파일 폴더의 `audio.json`에서 오디오를 생성하므로 Python 3와 numpy도 필요합니다. 저장소에 커밋된 오디오는 없습니다.
+독립 CLI `scripts/render.mjs`는 설치 의존성 없이 동작합니다. Node 24의 내장 `WebSocket`으로 Chrome DevTools Protocol에 직접 붙어 프레임마다 `renderFrame`을 호출하고 PNG를 캡처한 뒤 시스템 FFmpeg로 H.264를 만듭니다. `puppeteer-core`는 더 이상 필요 없습니다. Chrome/Chromium과 FFmpeg만 있으면 됩니다. 작품이 참조한 오디오 파일은 렌더 전에 프로젝트에 준비합니다.
 
 ```sh
 npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/cafe-morning.mp4
@@ -29,9 +29,9 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 
 외부 프로젝트의 `public/`에 준비한 PNG·JPEG·WebP·AVIF도 `/assets/hero.png`처럼 해당 폴더 기준 URL로 사용할 수 있습니다. 실제 파일이 `public/assets/hero.png`에 있으면 같은 URL의 엔진 파일보다 우선하며 MIME 형식과 HEAD/Range 응답을 보존합니다. 심볼릭 링크·경로 이탈은 거부합니다. 이 경로는 임의 HTML·스크립트·SVG 파일을 서빙하는 기능이 아니며, 자산 자동 생성이나 전체 파일 시스템 격리를 제공하지 않습니다.
 
-외부 프로젝트의 `score`·`voice`와 일반 렌더의 자동 생성 오디오는 `<프로젝트>/public/audio/generated/<slug>/`에 저장되며, 스튜디오·렌더·검사도 그 프로젝트 경로에서 읽습니다. 사용자가 직접 준비한 `<프로젝트>/public/music.wav`도 `<Audio src="/music.wav" />`로 지정할 수 있으며 같은 이름의 엔진 파일보다 우선합니다. 명시적으로 준비한 전체 믹스 스냅샷을 쓰는 부분 렌더는 자동 생성을 실행하지 않습니다. 이 오디오 격리의 위협 모형은 다음과 같습니다.
+외부 프로젝트의 자동 생성 내레이션은 `<프로젝트>/public/audio/generated/<slug>/`에 저장되며, 스튜디오·렌더·검사도 그 프로젝트 경로에서 읽습니다. 사용자가 직접 준비한 `<프로젝트>/public/music.wav`도 `<Audio src="/music.wav" />`로 지정할 수 있으며 같은 이름의 엔진 파일보다 우선합니다. 명시적으로 준비한 전체 믹스 스냅샷을 쓰는 부분 렌더는 자동 생성을 실행하지 않습니다. 이 오디오 격리의 위협 모형은 다음과 같습니다.
 
-- 쓰기(W): 생성기(`score`, `voice`, 효과음; CLI·MCP·Python 직접 실행, `FRAMEFORGE_PROJECT` 유무, `--out` 포함)는 사양의 소유자에게 허용된 대상 밖에 파일을 만들거나 고치거나 지우지 않습니다. 엔진 공용 생성 폴더(`public/audio/generated`)는 엔진 자신의 프로젝트만 쓰고, 다른 Frameforge 프로젝트 안에는 쓰지 않습니다. 프로젝트 내용이 악의적이어도(어느 단계의 심볼릭 링크, 깨진 링크, 서로를 가리키는 링크, 대소문자·유니코드 변형, 생성 폴더 안의 하드 링크(`st_nlink > 1`)) 성립합니다.
+- 쓰기(W): 생성기(`voice`; CLI·MCP·Python 직접 실행, `FRAMEFORGE_PROJECT` 유무, `--out` 포함)는 사양의 소유자에게 허용된 대상 밖에 파일을 만들거나 고치거나 지우지 않습니다. 엔진 공용 생성 폴더(`public/audio/generated`)는 엔진 자신의 프로젝트만 쓰고, 다른 Frameforge 프로젝트 안에는 쓰지 않습니다. 프로젝트 내용이 악의적이어도(어느 단계의 심볼릭 링크, 깨진 링크, 서로를 가리키는 링크, 대소문자·유니코드 변형, 생성 폴더 안의 하드 링크(`st_nlink > 1`)) 성립합니다.
 - 읽기(R):
   - (a) 엔진 밖에서 실행된 스튜디오·렌더·검사에서 생성 음향의 표준 주소(`/audio/generated/<slug>/<file>` URL, 클립의 같은 `src`, `narration-check`가 찾는 `voice.wav`)는 그 실행의 프로젝트 `public/audio/generated` 안의 파일로만 풀립니다. 거기에 없다고 엔진이나 다른 프로젝트의 같은 이름 파일로 대신 풀리지 않습니다.
   - (b) 엔진 공용 생성 폴더(`<engine>/public/audio/generated`)의 파일은 외부 실행의 스튜디오 HTTP 응답(정적 경로, `/@fs/`, `/api/media`, `/api/file`, `/api/project`)과 렌더의 음향 입력으로 나가지 않습니다. 경로 표기(대소문자·유니코드 변형, `..`, `//`, `/public/...`, URL 인코딩, API의 경로 인자)나 프로젝트 안의 심볼릭 링크를 써도 같습니다. 프로젝트 루트를 정할 수 없는 외부 실행도 외부로 취급합니다.
@@ -60,7 +60,7 @@ frameforge render demo Demo renders/part.mov --frame-range 31-46 --audio-snapsho
 
 두 경로는 프로젝트 기준 상대경로여야 하며 심볼릭 링크나 프로젝트 밖 경로는 거부합니다. POSIX `openat`/`/dev/fd`, Python 3, FFmpeg와 FFprobe가 필요하고 Windows는 지원하지 않습니다. 단일 PCM WAV 스트림, 정확한 구성 ID·fps·전체 길이와 포함 구간을 검사하며 불일치하거나 확인할 수 없으면 실패합니다. WAV 크기는 헤더를 포함하여 512 MiB 이하여야 합니다(48 kHz 스테레오 16비트에서 대략 46.6분). WAV 전체를 읽어 SHA를 확인하고 임시 복사본을 만드므로 시간과 디스크 공간이 필요합니다. 스테이징과 probe에는 각각 120초와 30초 제한이 있습니다. probe는 전체 디코딩 검사가 아닙니다. 스냅샷 mux는 FFmpeg의 error 진단 또는 오류 종료를 실패로 처리하지만, 선택 구간에서도 디코더가 진단하지 않는 손상은 검출한다고 보장하지 않습니다.
 
-이 옵션은 오디오 복구를 위해 출력 범위 밖 React 프레임을 추가 평가하지 않으며 score·voice·art의 자동 생성과 Vite의 요청 시 자동 생성을 끕니다. 범위 안에 필요한 자산은 미리 준비해야 합니다. 일반 렌더에서 실행하는 범위 내 사용자 코드가 수행하는 파일·네트워크 요청과 기존 비디오 프레임 선추출은 통제하거나 검사하지 않습니다. WAV 전체 바이트는 해시와 복사를 위해 읽습니다. 같은 사용자 권한의 다른 프로세스가 스테이징된 열린 파일의 내용을 인코딩 도중 바꾸고 검사 전 복원하는 경우까지 차단하지 못합니다. snapshot 렌더가 SIGTERM을 받으면 열린 디렉터리에서 확인된 스냅샷 파일을 지우고 빈 디렉터리만 제거합니다. 신원을 확인할 수 없거나 경로가 바뀐 경우에는 남기고 오류를 보고합니다. 같은 사용자에 의한 inode 확인과 unlink 사이의 극단적인 경쟁까지 원자적으로 막지는 못합니다. SIGKILL·시스템 종료 또는 정리 실패 시 임시 사본이 남을 수 있습니다.
+이 옵션은 출력 범위 안의 React 프레임만 평가하며 voice·art의 자동 생성과 Vite의 요청 시 자동 생성을 끕니다. 범위 안에 필요한 자산은 미리 준비해야 합니다. 일반 렌더에서 실행하는 범위 내 사용자 코드가 수행하는 파일·네트워크 요청과 기존 비디오 프레임 선추출은 통제하거나 검사하지 않습니다. WAV 전체 바이트는 해시와 복사를 위해 읽습니다. 같은 사용자 권한의 다른 프로세스가 스테이징된 열린 파일의 내용을 인코딩 도중 바꾸고 검사 전 복원하는 경우까지 차단하지 못합니다. snapshot 렌더가 SIGTERM을 받으면 열린 디렉터리에서 확인된 스냅샷 파일을 지우고 빈 디렉터리만 제거합니다. 신원을 확인할 수 없거나 경로가 바뀐 경우에는 남기고 오류를 보고합니다. 같은 사용자에 의한 inode 확인과 unlink 사이의 극단적인 경쟁까지 원자적으로 막지는 못합니다. SIGKILL·시스템 종료 또는 정리 실패 시 임시 사본이 남을 수 있습니다.
 
 CLI 렌더러는 SIGTERM을 받으면 종료 전에 자신이 시작해 아직 추적 중인 Chrome 프로세스에 종료 신호를 보냅니다. MCP 취소는 요청별 프로세스 그룹에도 SIGTERM을 보냅니다. 이는 렌더러 자체가 SIGKILL을 받거나 갑자기 중단된 경우, 별도 세션으로 이동한 자손, Chrome 보조 프로세스, 일반 렌더 임시 디렉터리까지 모두 정리된다는 보장이 아닙니다.
 

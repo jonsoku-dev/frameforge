@@ -114,25 +114,21 @@ test('scripts/build-mcp.mjs --check executes and detects drift even when invoked
   }
 });
 
-test('score and doctor identify the Python without NumPy and explain how to select another', {
+test('doctor explains how to select NumPy for optional narration', {
   skip: process.platform === 'win32' ? 'POSIX PATH and shell stub are used' : false,
 }, t => {
-  const folder = mkdtempSync(join(tmpdir(), 'ff-score-python-'));
+  const folder = mkdtempSync(join(tmpdir(), 'ff-voice-python-'));
   t.after(() => rmSync(folder, {recursive: true, force: true}));
   const probe = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], {encoding: 'utf8'});
   assert.equal(probe.status, 0, probe.stderr);
   const python = probe.stdout.trim();
   writeFileSync(join(folder, 'python3'), '#!/bin/sh\nexec "$FF_TEST_PYTHON" -I -S "$@"\n', {mode: 0o755});
   const env = {...process.env, PATH: folder + ':' + process.env.PATH, FF_TEST_PYTHON: python};
-  const result = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'score', 'cafe-morning'], {cwd: ENGINE, env, encoding: 'utf8'});
-  assert.equal(result.status, 1);
-  assert.ok(result.stderr.includes(`Cannot import NumPy with Python ${python}`), result.stderr);
   const report = runDoctor({engine: ENGINE, project: {root: ENGINE, films: join(ENGINE, 'examples/samples')}, env});
-  assert.equal(report.required.numpy.ok, false);
-  assert.ok(report.required.numpy.detail.includes(python), report.required.numpy.detail);
-  for (const message of [result.stderr, report.required.numpy.fix]) {
-    assert.match(message ?? '', /PATH="\/path\/to\/python-env\/bin:\$PATH" frameforge score/);
-  }
+  assert.equal(report.optional.numpy.ok, false);
+  assert.ok(report.optional.numpy.detail.includes(python), report.optional.numpy.detail);
+  assert.match(report.optional.numpy.fix ?? '', /frameforge voice/);
+  assert.equal(Object.hasOwn(report.required, 'numpy'), false);
 });
 
 test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never writes __pycache__, and never mutates workspace', {
@@ -307,18 +303,6 @@ test('doctor matches audio-guard project marker validation and reports symlinked
 
     mkdirSync(join(symlinkProject, 'films'), {recursive: true});
     cpSync(join(realProject, 'films', filmSlug), join(symlinkProject, 'films', filmSlug), {recursive: true});
-    writeFileSync(join(symlinkProject, 'films', filmSlug, 'audio.json'), JSON.stringify({
-      slug: filmSlug,
-      durationSeconds: 2,
-      bpm: 120,
-      key: 'C major',
-      mood: 'warm',
-      seed: 7,
-      loudness: {I: -16, TP: -1},
-      sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
-      hits: [1],
-      sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
-    }));
     symlinkSync(join(realProject, 'frameforge.json'), join(symlinkProject, 'frameforge.json'));
 
     mkdirSync(join(dirMarkerProject, 'frameforge.json'), {recursive: true});
@@ -364,11 +348,6 @@ test('doctor matches audio-guard project marker validation and reports symlinked
       assert.match(report.project.detail ?? '', /symbolic link/i);
       assert.match(report.project.fix ?? '', /regular frameforge\.json/i);
 
-      const scoreRes = await client.callTool({name: 'score', arguments: {slug: filmSlug}}) as Result;
-      assert.equal(scoreRes.isError, true, 'score rejects symlinked frameforge.json just like doctor');
-      assert.match(body(scoreRes), /non-symlink frameforge\.json/);
-      assert.equal(existsSync(join(ENGINE, 'public/audio/generated', filmSlug)), false, 'score writes nothing to engine');
-      assert.equal(existsSync(join(symlinkProject, 'public/audio/generated', filmSlug)), false, 'score writes nothing to invalid project');
     } finally {
       await client.close();
     }
@@ -405,7 +384,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 24, item.label);
+        assert.equal((await client.listTools()).tools.length, 23, item.label);
       } finally {
         await client.close();
       }
@@ -430,7 +409,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'broken-entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 24, item.label);
+        assert.equal((await client.listTools()).tools.length, 23, item.label);
         const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
         assert.equal(doc.required.node_modules.ok, false);
         assert.equal(doc.required.node_modules.status, 'incomplete');
@@ -509,7 +488,7 @@ console.log('simulated npm ci ok in ' + cwd);
   try {
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 24);
+    assert.equal(tools.length, 23);
     const setupTool = tools.find(t => t.name === 'setup');
     assert.deepEqual(setupTool?.inputSchema?.properties ?? {}, {}, 'setup keeps empty input schema {}');
     assert.match(setupTool?.description ?? '', /npm ci/);
@@ -874,8 +853,8 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
 
 test('docs align on 24 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
   const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
-  assert.match(readme, /24개 도구/);
-  assert.doesNotMatch(readme, /23개 도구/);
+  assert.match(readme, /23개 도구/);
+  assert.doesNotMatch(readme, /24개 도구/);
   assert.doesNotMatch(readme, /22개 도구|25개 도구/);
   assert.doesNotMatch(readme, /20개 도구/);
   assert.doesNotMatch(readme, /art\.py가 `pip install/);

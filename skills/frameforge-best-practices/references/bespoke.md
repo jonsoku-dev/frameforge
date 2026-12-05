@@ -27,9 +27,8 @@ Not provided: uploading a canvas as a shader texture. Layer the canvas over the 
 ## Time and the beat
 
 - `useCurrentFrame()`, `useVideoConfig()` at the root; pass `frame` down.
-- `beatsFromSpec(spec, fps)` from the film's `audio.json`: `beatAt`, `nextBeat`, `barAt`, `bars(from, to)`, `phase(frame)` (0 to 1 across a beat) and `pulse(frame, decay)` (1 on the beat, falling to 0). Cuts on bar lines; accents on beats and on the spec's `hits`.
 - Easing: `interpolate(frame, [a, b], [x, y], {easing: Easing.bezier(...), extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})`, `spring({frame, fps, delay, durationInFrames})`, `springTrack` for a value retargeted on many beats. Your own curves are fine when they are pure functions of the frame.
-- Report the big moves with `<MotionProbe id value family axis />` at the root (outside any motion blur) so the engine derives the sound effects, and declare `<MotionSound role src quiet />` (`frameforge-best-practices/sound`).
+- Report motion with `<MotionProbe id value family axis />` outside motion blur for the seam check.
 
 ## Fonts
 

@@ -110,5 +110,5 @@ const at = {define: n.at('define'), formula: n.at('formula')};
 
 ## 아직 없는 것
 
-- 렌더러(`scripts/render.mjs`)와 개발 서버는 `audio.json`만 자동 생성한다. `voice.wav`는 렌더와 스튜디오 전에 `npm run voice`로 만들어야 한다.
+- 렌더러는 `narration.json`이 있으면 내레이션을 준비한다. 개발 서버는 `voice.wav`가 없을 때 내레이션 요청을 받으면 생성한다.
 - 렌더러는 0프레임에 시작하는 모든 클립을 음악으로 묶어 효과음 아래로 덕킹한다. 목소리 아래로 음악을 줄이는 덕킹은 아직 없어, 샘플은 음악 `<Audio volume={0.45}>`로 낮춰 둔다.

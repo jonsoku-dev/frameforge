@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'blender', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'style_get', 'style_list', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 24);
+      ['art', 'audio_snapshot_prepare', 'blender', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'setup', 'still', 'studio_start', 'studio_stop', 'style_get', 'style_list', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 23);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -44,11 +44,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(names.includes('frameforge-motion/visual-development'));
     assert.ok(names.includes('frameforge-check/review'));
     assert.ok(names.includes('frameforge-blocks/data') && names.includes('frameforge-blocks/maps'));
-    assert.ok(names.includes('docs/audio-score') && names.includes('docs/samples-rules'));
+    assert.ok(names.includes('docs/samples-rules'));
     assert.equal(body(await call('read_skill', {name: 'frameforge-check/review'})), readFileSync(join(ENGINE, 'skills/frameforge-check/references/review.md'), 'utf8'));
-    const audioScoreDoc = body(await call('read_skill', {name: 'docs/audio-score'}));
-    assert.match(audioScoreDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
-    assert.ok(audioScoreDoc.endsWith(readFileSync(join(ENGINE, 'docs/audio-score.md'), 'utf8')));
     const samplesRulesDoc = body(await call('read_skill', {name: 'docs/samples-rules'}));
     assert.match(samplesRulesDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
     assert.ok(samplesRulesDoc.endsWith(readFileSync(join(ENGINE, 'docs/samples/rules.md'), 'utf8')));
@@ -81,16 +78,10 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       'project_init made the new project the default');
     const styled = await call('film_new', {slug: 'style-canvas', style: 2});
     assert.ok(!styled.isError, body(styled));
-    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'audio.json', 'brief.md', 'entry.tsx']);
+    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'brief.md', 'entry.tsx']);
     const styledFolder = join(project, 'films/style-canvas');
     assert.match(readFileSync(join(styledFolder, 'entry.tsx'), 'utf8'), /durationInFrames=\{240\}/);
     assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /from 'frameforge\/styles\/glow-sketch\/kit'/);
-    assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /<Audio src="\/audio\/generated\/style-canvas\/music\.wav"/);
-    assert.deepEqual(JSON.parse(readFileSync(join(styledFolder, 'audio.json'), 'utf8')), {
-      slug: 'style-canvas', fps: 30, durationSeconds: 8, mood: 'lofi', bpm: 90, key: 'D minor',
-      sections: [{from: 0, to: 8, energy: .58}], seed: 2, loudness: {I: -24, TP: -2},
-    });
-
     const tools = (await client.listTools()).tools;
     const filmFilesTool = tools.find(item => item.name === 'film_files');
     assert.equal(filmFilesTool?.annotations?.readOnlyHint, false);
@@ -106,9 +97,7 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.match(tools.find(item => item.name === 'media_info')?.description ?? '', /does not establish musical mood, rhythm/i);
     assert.match(tools.find(item => item.name === 'check')?.description ?? '', /narration-check returns SKIP.*noFailures/i);
     assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, 'setup annotations');
-    for (const name of ['score', 'voice']) {
-      assert.match(tools.find(item => item.name === name)?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);
-    }
+    assert.match(tools.find(item => item.name === 'voice')?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);
     assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);
@@ -148,11 +137,6 @@ test('film_files delete removes only single files inside a film folder and refus
     assert.ok(!(await call('project_init', {dir: project})).isError);
     assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
     assert.ok(!(await call('film_files', {slug: 'demo-spot', action: 'write', path: 'notes/a.md', content: 'hi'})).isError);
-
-    const delAudio = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'audio.json'});
-    assert.ok(!delAudio.isError, body(delAudio));
-    assert.ok(!existsSync(join(project, 'films/demo-spot/audio.json')));
-    assert.ok(!JSON.parse(body(await call('film_files', {slug: 'demo-spot', action: 'list'}))).includes('audio.json'));
 
     const delNested = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes/a.md'});
     assert.ok(!delNested.isError, body(delNested));
@@ -226,33 +210,6 @@ test('MCP art, voice, blender and models propagate missing-spec and script failu
     assert.ok(existsSync(join(project, 'public/audio/generated', voiceSlug, 'voice.wav')), 'voice writes voice.wav into the external project');
     assert.ok(existsSync(join(project, 'films', voiceSlug, 'narration.timing.json')), 'voice writes narration.timing.json into the external film folder');
     assert.equal(existsSync(engineVoiceDir), false, 'voice does not write into engine public/audio/generated');
-
-    const scoreSlug = `score-ext-${process.pid}`;
-    const engineScoreDir = join(ENGINE, 'public/audio/generated', scoreSlug);
-    assert.equal(existsSync(engineScoreDir), false, 'engine generated audio folder starts absent for score');
-    assert.ok(!(await call('film_new', {slug: scoreSlug})).isError);
-    await call('film_files', {
-      slug: scoreSlug,
-      action: 'write',
-      path: 'audio.json',
-      content: JSON.stringify({
-        slug: scoreSlug,
-        durationSeconds: 2,
-        bpm: 120,
-        key: 'C major',
-        mood: 'warm',
-        seed: 7,
-        loudness: {I: -16, TP: -1},
-        sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
-        hits: [1],
-        sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
-      }),
-    });
-    const goodScore = await call('score', {slug: scoreSlug});
-    assert.ok(!goodScore.isError, body(goodScore));
-    assert.ok(existsSync(join(project, 'public/audio/generated', scoreSlug, 'music.wav')), 'score writes music.wav into the external project');
-    assert.ok(existsSync(join(project, 'public/audio/generated', scoreSlug, 'pop.wav')), 'score writes synth sfx into the external project');
-    assert.equal(existsSync(engineScoreDir), false, 'score does not write into engine public/audio/generated');
 
     await call('film_files', {slug: 'demo-spot', action: 'write', path: '3d.json', content: '{"slug":"BadSlug","shots":[]}'});
     const badBlender = await call('blender', {slug: 'demo-spot', frames: '0-1'});

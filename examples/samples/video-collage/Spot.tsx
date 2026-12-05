@@ -10,7 +10,6 @@ const accent = '#22C55E';
 const soft = '#BBF7D0';
 const ease = Easing.bezier(0.16, 1, 0.3, 1);
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} satisfies {extrapolateLeft: 'clamp'; extrapolateRight: 'clamp'};
-// Music hits at 3 s and 15 s; the engine keeps motion sounds out of their half-second.
 const center: CSSProperties = {display: 'flex', alignItems: 'center', justifyContent: 'center'};
 
 function span(frame: number, from: number, dur: number): number {

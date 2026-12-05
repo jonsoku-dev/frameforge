@@ -35,7 +35,7 @@ Every block takes the same props, so a scene can place any of them the same way.
 | `x`, `y` | px placement; without them `align` (`left`, `center`, `right`) places the block inside the 5 % safe area, vertically centred; lower thirds and tickers default to the bottom 8 % |
 | `id` | motion-probe key, default `<block>-<at>`; set it when two instances of one block start on the same frame |
 
-Every motion is `interpolate`, `spring` or `Easing` of `frame`. Each block reports one `<MotionProbe>` (family `text` for text blocks, `card` for lower thirds and cards), so declaring `<MotionSound role="move|land|appear" families={['card', 'text']} />` at the root gives the film its derived sound. Glyph masks follow the template (`0.1em` top, `0.06em` side allowance), so the text-clip guard passes; the ticker carries `data-clip="allow"`.
+Every motion is `interpolate`, `spring` or `Easing` of `frame`. Each block reports one `<MotionProbe>` (family `text` for text blocks, `card` for lower thirds and cards) for motion checks. Glyph masks follow the template (`0.1em` top, `0.06em` side allowance), so the text-clip guard passes; the ticker carries `data-clip="allow"`.
 
 Helpers exported from `@/blocks` for your own scene code: `blockRise(frame, from, dur, easing?)`, `blockSettle(frame, at, dur, fps, settle)`, `blockPhase(props, enter, exit)`, `blockPlace(props, hidden)`, `blockMask`.
 

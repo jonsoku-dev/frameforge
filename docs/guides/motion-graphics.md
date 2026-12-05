@@ -190,12 +190,12 @@ const camera = push(frame, AT.beat2 + 36, 30, 0.04) * push(frame, AT.name, 30, 0
 
 **`Glyphs`.** 글자마다 `span`으로 0에서 1이 되는 값 `rise`를 구한다. 안쪽 span을 `translateY((1 - rise) * 120%)`로 올린다. `rise`가 0인 동안은 `visibility: hidden`이다. 바깥 span이 6절의 마스크다. `stagger`가 글자 간격(프레임)이다. 퇴장이 필요하면 `out` 프레임에서 `rise`를 다시 빼면 된다.
 
-**`Sequence`와 `Audio`.** 음악은 루트에 `Audio` 하나다. 효과음은 움직임에서 나온다. 움직이는 요소에 `<MotionProbe>`를 달고 루트에서 `<MotionSound>`로 소리 파일을 매핑하면 엔진이 움직임의 시작·착지·등장 프레임에 소리를 놓는다(`examples/samples/explainer-patterns/Spot.tsx`). 움직임이 없는 사건만 사건과 같은 프레임의 `Sequence` 안에 `Audio`를 손으로 둔다. `layout="none"`이라 화면 배치에 영향이 없다. 아래는 카운트가 끝나는 프레임에 손으로 놓는 형태다.
+**`Sequence`와 `Audio`.** 작품 폴더의 합성 스크립트로 만든 WAV를 프로젝트의 `public/audio/<slug>/`에 저장합니다. 음악은 루트의 `<Audio>`로, 효과음은 화면 사건과 같은 프레임에 시작하는 `<Sequence>` 안의 `<Audio>`로 재생합니다. `frameforge-create`의 소리 단계를 따릅니다. `layout="none"`으로 설정하면 화면 배치에 영향이 없다.
 
 ```tsx
-<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />
+<Audio src="/audio/<slug>/music.wav" volume={0.9} />
 <Sequence from={COUNT_END} durationInFrames={30} layout="none">
-  <Audio src="/audio/generated/<slug>/ding.wav" volume={0.6} />
+  <Audio src="/audio/<slug>/ding.wav" volume={0.6} />
 </Sequence>
 ```
 
@@ -286,7 +286,6 @@ ffmpeg -i renders/samples/<slug>.mp4 -vf "select='not(mod(n\,15))',scale=320:-1,
 - [ ] `useCurrentFrame()`이 루트에 한 번만 있다.
 - [ ] `Math.random`, `Date`, state, effect, CSS 애니메이션이 없다.
 - [ ] 의도한 잘림에만 `data-clip="allow"`가 붙었다. 감사에서 구간과 마지막 프레임을 확인했다.
-- [ ] 효과음은 모션 프로브와 `MotionSound`에서 나온다. 손으로 놓은 것은 움직임 없는 사건뿐이고, 렌더 로그 `motionSounds`의 프레임이 화면 사건과 맞는다.
 
 **검사**
 - [ ] `--frames` 컨택트 시트가 가드 오류 없이 나왔고 모든 칸을 봤다.

@@ -41,8 +41,7 @@
 
 ## 소리
 
-- 스펙 `audio.json`: upbeat, 120 bpm, C major, seed 10. 구간 problem 0-5s (0.25), pin 5-8.3s (0.5), cards 8.3-22s (0.85), promise 22-28s (0.5), hold 28-30s (0.1). 히트 5, 22초.
-- 음악 `/audio/generated/saas-launch/music.wav` 루트, volume 0.9. 효과음은 `/audio/generated/saas-launch/<이름>.wav` volume 0.8: 프레임 whoosh.wav 150; click.wav 266, 404, 542.
+- 음악 `/audio/saas-launch/music.wav` 루트, volume 0.9. 효과음은 `/audio/saas-launch/<이름>.wav` volume 0.8: 프레임 whoosh.wav 150; click.wav 266, 404, 542.
 
 ## 참고와 이유
 

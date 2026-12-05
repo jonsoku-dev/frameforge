@@ -9,7 +9,7 @@
 ## 형식
 
 - 1920×1080, 30fps, 450프레임(15초). 컴포지션 id `PodcastPromo`.
-- 루트에 트랙 하나. `/audio/generated/podcast-promo/music.wav`, 볼륨 0.9 (스펙은 `audio.json`).
+- 루트에 트랙 하나. `/audio/podcast-promo/music.wav`, 볼륨 0.9.
 
 ## 색과 글꼴
 
@@ -44,8 +44,7 @@
 
 ## 소리
 
-- 스펙 `audio.json`: warm, 84 bpm, G major, seed 16. 구간 bars 0-1.6s (0.2), quotes 1.6-8.6s (0.45), close 8.6-10.7s (0.6), title 10.7-13s (0.4), hold 13-15s (0.1). 히트 10.73초.
-- 음악 `/audio/generated/podcast-promo/music.wav` 루트, volume 0.9. 효과음은 `/audio/generated/podcast-promo/<이름>.wav` volume 0.8: 프레임 pop.wav 48, 96, 144; ding.wav 322.
+- 음악 `/audio/podcast-promo/music.wav` 루트, volume 0.9. 효과음은 `/audio/podcast-promo/<이름>.wav` volume 0.8: 프레임 pop.wav 48, 96, 144; ding.wav 322.
 
 같은 트랙을 쓰는 kinetic-typo 샘플과 효과음 패턴이 다르다. 여기는 팝 셋과 딩 하나다.
 

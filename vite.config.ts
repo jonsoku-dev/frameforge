@@ -190,7 +190,7 @@ function voiceOnDemand(): Plugin {
     configureServer(server) {
       server.middlewares.use('/audio/generated', (req, res, next) => {
         if (!['GET', 'HEAD'].includes(req.method ?? '')) return next();
-        const match = /^\/([a-z0-9][a-z0-9-]*)\/(voice\.wav)$/.exec((req.url ?? '').split('?')[0] ?? '');
+        const match = /^\/([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*\.wav)$/.exec((req.url ?? '').split('?')[0] ?? '');
         if (!match) return next();
         const [, slug = '', file = ''] = match;
         const isExternal = externalProject(directory);
@@ -207,8 +207,9 @@ function voiceOnDemand(): Plugin {
         }
         if (existsSync(target)) return next();
         if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing audio: ${slug}/${file}`); return; }
-        const spec = [resolve(films, slug, 'narration.json')].find(existsSync);
-        if (!spec) return next();
+        if (file !== 'voice.wav') return next();
+        const spec = resolve(films, slug, 'narration.json');
+        if (!existsSync(spec)) return next();
         if (project && hasSymlinkEscape(project, spec)) { res.statusCode = 403; res.end('Project audio spec must stay within the project and contain no symlinks.'); return; }
         const result = spawnSync('python3', [resolve(directory, 'scripts/assets/voice.py'), spec], {cwd: directory, env: {...process.env, ...(project ? {FRAMEFORGE_PROJECT: project} : {})}, encoding: 'utf8'});
         console.log(`[voice] ${slug}: ${result.status === 0 ? result.stdout.trim() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);

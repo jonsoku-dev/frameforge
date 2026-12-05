@@ -33,7 +33,6 @@ test('MCP inspects the saved MP4 rather than a later source revision', {timeout:
     symlinkSync(join(ENGINE, 'node_modules'), join(project, 'node_modules'), 'dir');
     assert.ok(!(await call('film_new', {slug: 'example'})).isError);
     const folder = join(project, 'films', 'example');
-    rmSync(join(folder, 'audio.json'));
     writeFileSync(join(folder, 'entry.tsx'), `
 import {Composition, registerRoot} from 'frameforge';
 const Spot = () => <div style={{width:128,height:128,background:'blue'}}/>;

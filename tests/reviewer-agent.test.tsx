@@ -60,7 +60,7 @@ test('frameforge-reviewer exposes only Read and registered readOnlyHint: true MC
     }
 
     const forbidden = [
-      'film_files', 'render', 'still', 'contact_sheet', 'score', 'art', 'voice',
+      'film_files', 'render', 'still', 'contact_sheet', 'art', 'voice',
       'blender', 'models', 'studio_start', 'studio_stop', 'project_init', 'film_new',
       'audio_snapshot_prepare',
     ];

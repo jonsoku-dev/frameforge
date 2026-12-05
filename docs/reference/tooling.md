@@ -2,41 +2,9 @@
 
 세 도구의 레퍼런스입니다. 출력 형식(webm, mov, gif, PNG 시퀀스, 알파, 배율)은 [rendering.md](rendering.md), `frameforge check` 표는 [cli.md](cli.md)에 있습니다.
 
-## 박자 격자 (`beatGrid`, `beatsFromSpec`, `loadBeats`)
+## 박자 격자 (`beatGrid`, `loadBeats`)
 
-`src/packages/beats.ts`, `frameforge`에서 가져옵니다. 프레임 값은 정확한 실수입니다(110 BPM의 한 박은 16.36프레임). 컷처럼 정수가 필요한 곳에서 반올림합니다.
-
-```ts
-import {beatsFromSpec, useCurrentFrame, useVideoConfig} from 'frameforge';
-import spec from './audio.json';
-
-const grid = beatsFromSpec(spec, 30);           // 모듈 수준에서 한 번
-const cuts = grid.bars(0, 599).map(Math.round);  // 마디선에 컷
-export function Spot() {
-  const frame = useCurrentFrame();
-  const kick = grid.pulse(frame, 8);             // 박마다 1에서 8프레임에 걸쳐 0으로
-  const bar = grid.barAt(frame);                 // 몇 번째 마디인가
-  return <div style={{transform: `scale(${1 + 0.04 * kick})`}}>…</div>;
-}
-```
-
-| 함수 | 뜻 |
-| --- | --- |
-| `beatGrid({bpm, fps, offsetFrames = 0, beatsPerBar = 4})` | 규칙 격자. `framesPerBeat = fps × 60 / bpm` |
-| `beatAt(frame)` / `nextBeat(frame)` | 직전(같은 프레임 포함) 박과 다음 박의 프레임 |
-| `beatIndex(frame)` / `barAt(frame)` | 직전 박의 번호(첫 박이 0, 그 앞은 음수)와 그 박이 든 마디 번호 |
-| `phase(frame)` | 박 안의 위치 0..1 |
-| `pulse(frame, decayFrames)` | 박에서 1, `decayFrames` 뒤 0까지 직선으로 |
-| `onBeat(frame, toleranceFrames = 0)` | 박에서 허용 프레임 안인가 |
-| `bars(fromFrame, toFrame)` | 구간 안의 마디선 프레임 목록 |
-| `beatsFromSpec(audioSpec, fps, beatsPerBar = 4)` | `audio.json` 객체의 `bpm`으로 격자를 만든다. `offsetMs`가 있으면 그 위상, 없으면 아래 "마디선 위상" |
-| `loadBeats(json, fps, beatsPerBar = 4)` | `beats.py`가 쓴 `{bpm, offsetMs, beats: ms[]}`. 박 목록을 그대로 쓰고(불규칙해도 됨) 앞뒤는 평균 간격으로 늘린다. 목록이 없으면 규칙 격자 |
-
-마디선 위상. `scripts/assets/score.py`는 편성(어느 악기가 연주하는가)을 마디선에서만 바꾸고, 그 마디선의 위상은 `hits`(가중치 2)와 섹션 시작(가중치 1)이 마디선에 가장 가깝게 오도록 고릅니다. `beatsFromSpec`은 같은 규칙(`barPhaseSeconds`)으로 위상을 계산하므로 Spot의 `bars()`가 음악의 편성 변화와 같은 프레임에 떨어집니다. 예를 들어 120 BPM에 `hits: [2.5, 12.5]`면 마디선은 0.5초부터이고 30 fps에서 `bars(0, 120)`은 `[15, 75]`입니다. kit-launch(`hits: [3, 14]`)는 위상 0이라 `[0, 60, 120, …]`입니다. `audio.json`의 `offsetMs`를 적으면 그 값이 이깁니다.
-
-`hits`와의 관계. `hits`는 음악이 스스로 치는 타격의 초 단위 시각이고 `audio.json`에 적습니다. 타격 자체는 마디선으로 당겨지지 않고 적힌 자리에서 납니다. 그래서 큰 등장은 `hits`의 프레임(`Math.round(hit × fps)`)에 두고, 그 앞뒤 반 초에는 `MotionSound`의 `quiet`로 도출 효과음을 비웁니다([audio-score.md](../audio-score.md)). 박마다 되풀이되는 작은 움직임(살짝 커짐, 밝아짐, 흔들림)은 `pulse`로, 장면 전환은 `bars()`로 맞추면 컷이 음악의 편성 변화와 함께 옵니다. 템포가 바뀌는 음악이나 외부 음원은 `npm run beats -- <파일> --out beats.json`으로 박을 검출해 `loadBeats`로 읽습니다.
-
-`scripts/assets/beats.py <파일> [--out beats.json]`. numpy만 씁니다(파일 디코딩은 ffmpeg). 1024 창·256 홉의 STFT에서 로그 스펙트럼 플럭스를 구하고, 1초 창의 평균과 편차를 넘는 봉우리를 온셋으로 고르며(50 ms 간격), 자기상관에서 60–200 BPM 사이의 주기를 고릅니다(120 BPM 쪽으로 약하게 가중, 반 주기의 증거가 80% 이상이면 빠른 쪽, 포물선 보간). 첫 박 위상은 빗 모양 필터로 온셋 에너지를 가장 많이 모으는 자리이고, 각 박은 박의 1/8 안에 검출된 온셋이 있으면 그리로 붙습니다. 출력은 `{"bpm", "offsetMs", "beats": [ms], "onsets": [ms]}`. `--self-check`는 120·93·150 BPM 클릭 트랙을 합성해 BPM 1 안, 오프셋 25 ms 안, 박 30 ms 안을 확인합니다. 한계: 4/4 고정, 스윙과 박자 변화는 온셋 스냅으로만 따라갑니다.
+작품이 정한 박자에 맞춰 화면을 움직일 때 `beatGrid({bpm, fps, offsetFrames, beatsPerBar})`로 일정한 격자를 만듭니다. 직접 준비한 밀리초 단위 시점은 `loadBeats({bpm, offsetMs, beats}, fps, beatsPerBar)`로 읽습니다. 결과의 `beatAt`, `nextBeat`, `barAt`, `phase`, `pulse`, `onBeat`, `bars`는 프레임 기준으로 동작합니다.
 
 ## 레이아웃 감사 (`findLayoutFaults`)
 
