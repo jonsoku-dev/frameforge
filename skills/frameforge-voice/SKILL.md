@@ -1,6 +1,6 @@
 ---
 name: frameforge-voice
-description: Narration-first films with the Frameforge engine: write the spoken lines, synthesise and measure them (npm run voice), derive scene timing from the measured voice (useNarration), overlay rail and embed subtitles, draw KaTeX formulas, and run narration-check. Use when a film needs a voice-over, subtitles, captions or a spoken explainer, or when visuals overrun their lines.
+description: "Narration-first films with the Frameforge engine: write the spoken lines, synthesise and measure them (npm run voice), derive scene timing from the measured voice (useNarration), overlay rail and embed subtitles, draw KaTeX formulas, and run narration-check. Use when a film needs a voice-over, subtitles, captions or a spoken explainer, or when visuals overrun their lines."
 ---
 
 # Frameforge voice

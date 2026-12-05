@@ -21,4 +21,10 @@ Frameforge는 MIT 라이선스로 공개된 React 영상 엔진입니다. React�
 
 저장소의 스킬에는 Grok Build가 브리프를 읽고 컴포지션을 편집한 뒤 결과를 검사하는 절차가 담겨 있습니다. [Grok Build 가이드](./grok-build.md)에서 연결 방법과 샘플 영상 렌더 프롬프트를 확인할 수 있습니다.
 
+## 전체 문서 읽기
+
+[문서 목록](https://github.com/jonsoku-dev/frameforge/blob/main/docs/README.md)에서 설치, API, 샘플, 스킬, 조사 기록을 찾을 수 있습니다. 개요, 빠른 시작, Grok Build 가이드는 세 언어로 제공하며 상세 문서는 원문 언어로 표시합니다.
+
+Frameforge는 독립 구현 엔진입니다. 부분 호환 프로토타입의 검증 범위는 [호환성과 검증 기록](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/verification.md)에 있습니다.
+
 [소스 코드](https://github.com/jonsoku-dev/frameforge) · [라이선스](https://github.com/jonsoku-dev/frameforge/blob/main/LICENSE) · [API 레퍼런스](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/api.md)

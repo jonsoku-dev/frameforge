@@ -4,10 +4,16 @@ on:
   push:
     branches: [main]
     paths:
+      - '**/*.md'
+      - '**/_category_.json'
+      - 'LICENSE'
       - 'website/**'
       - '.github/workflows/docs-pages.yml'
   pull_request:
     paths:
+      - '**/*.md'
+      - '**/_category_.json'
+      - 'LICENSE'
       - 'website/**'
       - '.github/workflows/docs-pages.yml'
   workflow_dispatch:
@@ -28,6 +34,8 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci
+        working-directory: website
+      - run: npm test
         working-directory: website
       - run: npm run build
         working-directory: website

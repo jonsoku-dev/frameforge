@@ -10,6 +10,10 @@ npm run serve
 
 Open `http://localhost:3000/frameforge/` to preview the production build and switch among English, Korean, and Japanese. For live editing, run `npm start -- --locale ko` or replace `ko` with the locale you want to edit.
 
-The English pages are in `docs/`. Korean and Japanese pages are in `i18n/<locale>/docusaurus-plugin-content-docs/current/`. Keep their filenames aligned and update the corresponding translations when you change a page.
+## Edit documentation
 
-GitHub Actions builds the site on pull requests that touch `website/` and publishes the production build to GitHub Pages on pushes to `main`. The repository's Pages source is GitHub Actions.
+Edit the source Markdown in its repository location. The site reads the tracked documentation directly, including `docs/`, `skills/`, `examples/`, and the top-level project policies. The English overview, quickstart, and Grok Build guide are in `website/docs/`. Korean and Japanese versions of those pages are in `website/i18n/<locale>/docusaurus-plugin-content-docs/current/website/docs/`. Keep their filenames and slugs aligned. Other pages display their original language in every locale.
+
+Use relative Markdown links between repository files. The site resolves links to published documents and links to GitHub for code, license files, and sample directories. Update `repository-docs.mjs` and the sidebar if you add a new documentation directory.
+
+GitHub Actions builds the site on pull requests that change Markdown or the site source. It publishes the production build to GitHub Pages on matching pushes to `main`.

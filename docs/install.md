@@ -2,7 +2,7 @@
 
 이 문서는 Frameforge를 설치하는 모든 경로를 다룹니다. 각 단계에는 설치가 됐는지 확인하는 명령이 붙어 있습니다. 지우는 방법은 [uninstall.md](uninstall.md)에 있습니다.
 
-필요한 프로그램(Node, Chrome, FFmpeg, Python과 numpy)은 [README의 요구 사항](../README.md#요구-사항)을 먼저 확인합니다.
+설치 전에 [요구 사항](#요구-사항)을 확인합니다. 운영체제별 설치 명령은 [처음부터 따라 하기](manual.md#1-필요한-프로그램-설치)에 있습니다.
 
 | 경로 | 언제 쓰나 |
 | --- | --- |
@@ -13,6 +13,19 @@
 | [5. Cursor](#5-cursor) | Cursor에서 쓸 때 |
 | [6. 스킬 폴더만 읽는 호스트](#6-스킬-폴더만-읽는-호스트) | Grok Build처럼 플러그인 없이 스킬 폴더를 읽는 호스트 |
 | [7. MCP 서버](#7-mcp-서버) | Claude Desktop, claude.ai, ChatGPT, OpenAI Responses·Agents SDK처럼 스킬 대신 MCP 도구로 엔진을 부를 때. Claude Code와 Codex 플러그인도 이 서버를 함께 띄웁니다. |
+
+## 요구 사항
+
+| 항목 | 필요한 경우 | 내용 |
+| --- | --- | --- |
+| Node.js | 항상 | 24 이상. 렌더러가 Node 내장 `WebSocket`으로 Chrome에 붙습니다. `package.json`에 `engines` 필드는 없습니다. Node 24.20.0, npm 11.19.0에서 확인했습니다. |
+| Chrome 또는 Chromium | 렌더 | 이 경로를 차례로 찾습니다. `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, `/Applications/Chromium.app/Contents/MacOS/Chromium`, `/usr/bin/chromium`, `/usr/bin/chromium-browser`, `/usr/bin/google-chrome`. 다른 곳에 있으면 `CHROME_PATH`를 지정합니다. Chrome 155에서 확인했습니다. |
+| FFmpeg, ffprobe | 렌더, 검사, `<Video>` | `PATH`에 있거나 `FFMPEG_PATH`, `FFPROBE_PATH`로 지정합니다. FFmpeg 7.1.1에서 확인했습니다. |
+| Python 3, numpy | 소리가 있는 작품, 에셋 해결 | `scripts/assets/score.py`가 numpy로 음악과 효과음을 합성합니다. Python 3.14.4, numpy 2.4.4에서 확인했습니다. |
+| vtracer | 선택 | `FRAMEFORGE_IMAGE_COMMAND`로 만든 PNG를 SVG로 바꿀 때만 씁니다. 없으면 `art.py`가 `pip install --user vtracer==0.6.15`를 한 번 시도하고, 실패하면 PNG를 그대로 씁니다. |
+| 네트워크 | 선택 | `googleFont()`는 Google Fonts에서 글꼴을 받습니다. Openverse 검색과 https 미디어 다운로드도 네트워크를 씁니다. |
+
+환경 변수 전체 목록과 기본값은 [환경 변수](#환경-변수)에 있습니다.
 
 ## 1. 저장소 받기
 

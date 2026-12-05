@@ -1,6 +1,7 @@
 ---
 title: 最初の動画をレンダリングする
 sidebar_label: クイックスタート
+slug: /quickstart
 ---
 
 `CafeMorning` の冒頭3秒をレンダリングし、映像と音声のストリームを確認します。

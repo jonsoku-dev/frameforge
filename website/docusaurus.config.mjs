@@ -1,4 +1,4 @@
-const repository = 'https://github.com/jonsoku-dev/frameforge';
+import {docsInclude, repository, repositoryLinks} from './repository-docs.mjs';
 
 /** @type {import('@docusaurus/types').Config} */
 export default {
@@ -9,6 +9,12 @@ export default {
   projectName: 'frameforge',
   trailingSlash: true,
   onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
+  onDuplicateRoutes: 'throw',
+  markdown: {
+    format: 'detect',
+    hooks: {onBrokenMarkdownLinks: 'throw'},
+  },
   i18n: {
     defaultLocale: 'en',
     locales: ['en', 'ko', 'ja'],
@@ -16,7 +22,11 @@ export default {
   presets: [
     ['classic', {
       docs: {
+        path: '..',
         routeBasePath: '/',
+        include: docsInclude,
+        exclude: [],
+        beforeDefaultRemarkPlugins: [repositoryLinks],
         sidebarPath: './sidebars.mjs',
       },
       blog: false,
@@ -28,7 +38,7 @@ export default {
     navbar: {
       title: 'Frameforge',
       items: [
-        {type: 'docSidebar', sidebarId: 'guide', label: 'Guide'},
+        {type: 'doc', docId: 'docs/README', label: 'Documentation'},
         {type: 'localeDropdown', position: 'right'},
         {href: repository, label: 'GitHub', position: 'right'},
       ],

@@ -1,0 +1,29 @@
+{
+  "sidebar.guide.category.Install and configure": {
+    "message": "インストールと設定"
+  },
+  "sidebar.guide.category.Production guides": {
+    "message": "制作ガイド"
+  },
+  "sidebar.guide.category.Reference": {
+    "message": "リファレンス"
+  },
+  "sidebar.guide.category.Samples": {
+    "message": "サンプル"
+  },
+  "sidebar.guide.category.Agent skills": {
+    "message": "エージェントスキル"
+  },
+  "sidebar.guide.category.Research and compatibility": {
+    "message": "調査と互換性"
+  },
+  "sidebar.guide.category.Project and licenses": {
+    "message": "プロジェクトとライセンス"
+  },
+  "sidebar.guide.category.Best practices references": {
+    "message": "ベストプラクティスの資料"
+  },
+  "sidebar.guide.category.Motion design references": {
+    "message": "モーションデザインの資料"
+  }
+}

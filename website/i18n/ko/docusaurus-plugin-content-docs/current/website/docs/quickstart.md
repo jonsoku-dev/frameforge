@@ -1,6 +1,7 @@
 ---
 title: 첫 영상 렌더하기
 sidebar_label: 빠른 시작
+slug: /quickstart
 ---
 
 `CafeMorning`의 처음 3초를 렌더하고 영상과 오디오 스트림을 확인합니다.

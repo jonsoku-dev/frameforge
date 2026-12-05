@@ -21,4 +21,10 @@ FrameforgeはMITライセンスのReact動画エンジンです。ReactとTypeSc
 
 リポジトリには、Grok Buildが制作ブリーフを読み、コンポジションを編集し、出力を検査する手順を記したスキルがあります。[Grok Buildガイド](./grok-build.md)には、設定手順とサンプル動画をレンダリングするプロンプトがあります。
 
+## ドキュメントを探す
+
+[ドキュメント一覧](https://github.com/jonsoku-dev/frameforge/blob/main/docs/README.md)から、インストール、API、サンプル、スキル、調査記録を参照できます。概要、クイックスタート、Grok Buildガイドは3言語に対応しています。詳細資料は原文で表示され、主に韓国語です。
+
+Frameforgeは独自実装のエンジンです。部分互換プロトタイプの検証範囲は[互換性と検証の記録](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/verification.md)を参照してください。
+
 [ソースコード](https://github.com/jonsoku-dev/frameforge) · [ライセンス](https://github.com/jonsoku-dev/frameforge/blob/main/LICENSE) · [APIリファレンス（韓国語）](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/api.md)

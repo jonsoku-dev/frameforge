@@ -1,6 +1,7 @@
 ---
 title: Use Frameforge with Grok Build
 sidebar_label: Grok Build
+slug: /grok-build
 ---
 
 Frameforge ships skills that Grok Build can use for local video work. The skills describe how to turn a brief into a React composition, render it with Frameforge, and review the output. Frameforge performs the render locally.

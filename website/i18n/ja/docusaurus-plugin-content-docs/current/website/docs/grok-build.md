@@ -1,6 +1,7 @@
 ---
 title: Grok BuildでFrameforgeを使う
 sidebar_label: Grok Build
+slug: /grok-build
 ---
 
 Frameforgeのスキルには、Grok Buildが制作ブリーフをReactコンポジションに落とし込み、レンダリングして出力を確認する手順が記されています。レンダリングはFrameforgeがローカルで実行します。

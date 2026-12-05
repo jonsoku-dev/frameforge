@@ -1,6 +1,7 @@
 ---
 title: Grok Build에서 Frameforge 사용하기
 sidebar_label: Grok Build
+slug: /grok-build
 ---
 
 Frameforge의 스킬에는 Grok Build가 제작 브리프를 React 컴포지션으로 만들고, 렌더하고, 결과를 검토하는 절차가 담겨 있습니다. 실제 렌더는 Frameforge가 로컬에서 실행합니다.

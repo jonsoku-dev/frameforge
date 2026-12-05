@@ -30,21 +30,7 @@ Frameforge는 저장소 자체가 포터블 에이전트 플러그인이다. 기
 
 ## 설치
 
-Claude Code (터미널):
-```bash
-claude plugin marketplace add jonsoku-dev/frameforge   # 또는 로컬 경로
-claude plugin install frameforge@frameforge
-```
-개발 중에는 `claude --plugin-dir /path/to/frameforge`. 검증은 `claude plugin validate /path/to/frameforge`.
-
-Codex (CLI·ChatGPT 데스크톱):
-```bash
-codex plugin marketplace add jonsoku-dev/frameforge   # 또는 로컬 경로
-codex   # 세션에서 /plugins 로 설치, 새 세션에서 $frameforge-create
-```
-Codex는 저장소의 `.agents/skills`와 `$HOME/.agents/skills`에서도 스킬을 찾는다.
-
-Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugins/local/frameforge` 후 재시작(기준 엔진의 Cursor 안내와 같은 방식). Grok Build·스킬만 쓰는 호스트: `npm run skill:install`이 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에 스킬 11개를 심볼릭 링크한다(없는 폴더는 건너뛴다).
+[호스트별 설치 문서](install.md)와 [Grok Build 가이드](../website/docs/grok-build.md)에서 설치와 검증 명령을 확인합니다. 로컬에서 Claude Code 플러그인을 개발할 때는 `claude --plugin-dir /path/to/frameforge`로 열고 `claude plugin validate /path/to/frameforge`로 검사합니다.
 
 ## MCP 서버와 호스트별 연결
 

@@ -1,6 +1,6 @@
 ---
 name: frameforge-audio
-description: Music and sound for a Frameforge film: audio.json spec (mood, bpm, sections, hits, sfx intents), generation, measurement, motion-derived sound effects, ducking. Use when sound is missing, stitched, too dense or needs tuning.
+description: "Music and sound for a Frameforge film: audio.json spec (mood, bpm, sections, hits, sfx intents), generation, measurement, motion-derived sound effects, ducking. Use when sound is missing, stitched, too dense or needs tuning."
 ---
 
 # Audio

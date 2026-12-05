@@ -21,4 +21,10 @@ Frameforge is an MIT-licensed React video engine. Write motion graphics in React
 
 The repository includes skills that give Grok Build instructions for reading a brief, editing a composition, and checking the output. The [Grok Build guide](./grok-build.md) covers setup and includes a sample prompt for rendering and checking an existing video.
 
+## Explore the documentation
+
+The [document index](https://github.com/jonsoku-dev/frameforge/blob/main/docs/README.md) links to installation, the API, samples, skills, and research. The overview, quickstart, and Grok Build guide are available in English, Korean, and Japanese. Detailed documents appear in their original language, mostly Korean.
+
+Frameforge is an independent implementation. See the [compatibility and verification record](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/verification.md) for the prototype’s tested scope.
+
 [Source code](https://github.com/jonsoku-dev/frameforge) · [License](https://github.com/jonsoku-dev/frameforge/blob/main/LICENSE) · [API reference in Korean](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/api.md)

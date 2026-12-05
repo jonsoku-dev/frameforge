@@ -4,7 +4,7 @@ Frameforge에 기여해 주셔서 고맙습니다. 이 문서는 개발 환경, 
 
 ## 개발 환경
 
-필요한 프로그램은 [README의 요구 사항](README.md#요구-사항)과 같습니다. Node 24 이상, Chrome 또는 Chromium, FFmpeg와 ffprobe, Python 3와 numpy입니다.
+개발에 필요한 프로그램은 [설치 요구 사항](docs/install.md#요구-사항)을 확인합니다.
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git

@@ -1,6 +1,7 @@
 ---
 title: Render your first video
 sidebar_label: Quickstart
+slug: /quickstart
 ---
 
 Render a three-second extract from `CafeMorning` and verify the video and audio streams.

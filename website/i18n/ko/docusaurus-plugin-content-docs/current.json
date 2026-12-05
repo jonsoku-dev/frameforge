@@ -1,0 +1,29 @@
+{
+  "sidebar.guide.category.Install and configure": {
+    "message": "설치 및 설정"
+  },
+  "sidebar.guide.category.Production guides": {
+    "message": "제작 가이드"
+  },
+  "sidebar.guide.category.Reference": {
+    "message": "레퍼런스"
+  },
+  "sidebar.guide.category.Samples": {
+    "message": "샘플"
+  },
+  "sidebar.guide.category.Agent skills": {
+    "message": "에이전트 스킬"
+  },
+  "sidebar.guide.category.Research and compatibility": {
+    "message": "조사 및 호환성"
+  },
+  "sidebar.guide.category.Project and licenses": {
+    "message": "프로젝트 및 라이선스"
+  },
+  "sidebar.guide.category.Best practices references": {
+    "message": "제작 규칙 참조"
+  },
+  "sidebar.guide.category.Motion design references": {
+    "message": "모션 디자인 참조"
+  }
+}
