@@ -2,7 +2,7 @@
 // Bundles mcp/server.mjs (with @modelcontextprotocol/sdk and zod) into mcp/server.bundle.mjs
 // and generates mcp/server.bundle.THIRD_PARTY_NOTICES.txt from the exact bundled npm modules
 // so fresh clones can start `node bin/frameforge.mjs mcp` over stdio before `npm ci` with full notices.
-import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'vite';
@@ -13,6 +13,12 @@ export const NOTICES_PATH = join(ENGINE, 'mcp/server.bundle.THIRD_PARTY_NOTICES.
 
 const asciiCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const normalizeNewlines = text => text.replace(/\r\n/g, '\n').trimEnd();
+// Match actual copyright header lines (e.g. "Copyright (c) 2020 ...", "Copyright © 2020 ...", "Copyright 2020 ..."),
+// not license body prose such as "copyright notice and this permission notice appear in all copies.".
+const COPYRIGHT_LINE = /^copyright\s+(?:\(c\)|©|\d{4}\b)/i;
+const sameFile = (a, b) => {
+  try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); }
+};
 
 /** Extracts every third-party npm package bundled into the Rollup/Rolldown chunk, with its license text. */
 function collectBundledPackages(moduleIds) {
@@ -47,7 +53,7 @@ function collectBundledPackages(moduleIds) {
     const copyrightLines = texts
       .flatMap(entry => entry.text.split('\n'))
       .map(line => line.trim())
-      .filter(line => /^copyright\b/i.test(line));
+      .filter(line => COPYRIGHT_LINE.test(line));
     const homepage = typeof meta.homepage === 'string'
       ? meta.homepage
       : (typeof meta.repository === 'string' ? meta.repository : meta.repository?.url || '');
@@ -131,7 +137,7 @@ export async function buildMcpBundle() {
   return (await buildMcpArtifacts()).code;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && sameFile(process.argv[1], fileURLToPath(import.meta.url))) {
   const check = process.argv.includes('--check');
   const {code, notices, packages} = await buildMcpArtifacts();
   if (check) {

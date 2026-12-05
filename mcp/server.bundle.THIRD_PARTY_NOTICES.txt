@@ -318,7 +318,7 @@ SOFTWARE.
 zod-to-json-schema@3.25.2
 License: ISC
 Source: https://github.com/StefanTerdell/zod-to-json-schema
-Copyright: Copyright (c) 2020, Stefan Terdell | copyright notice and this permission notice appear in all copies.
+Copyright: Copyright (c) 2020, Stefan Terdell
 
 --- LICENSE ---
 ISC License

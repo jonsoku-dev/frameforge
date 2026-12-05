@@ -2,8 +2,8 @@
 import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
-import {resolveMcpEntry} from '../mcp/entry.mjs';
+import {fileURLToPath} from 'node:url';
+import {loadMcpServer} from '../mcp/entry.mjs';
 
 export const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -254,7 +254,7 @@ export function main(argv) {
       return rows.some(row => row.status === 'FAIL') ? 1 : 0;
     }
     // async: the server keeps the process alive, so no exit code is returned
-    case 'mcp': return void import(pathToFileURL(resolveMcpEntry(ENGINE).path).href).then(server => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
+    case 'mcp': return void loadMcpServer(ENGINE).then(({server}) => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
     case 'help': case '--help': case '-h': return console.log(USAGE), 0;
     default: throw new Error(`모르는 명령: ${command}\n${USAGE}`);
   }

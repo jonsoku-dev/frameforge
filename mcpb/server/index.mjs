@@ -18,11 +18,21 @@ if (!process.env.FRAMEFORGE_ENGINE || !existsSync(entryHelper)) {
   }
   await (await import(pathToFileURL(fallback).href)).serve([]);
 } else {
-  const {resolveMcpEntry, hasMcpSourceDeps} = await import(pathToFileURL(entryHelper).href);
-  const {path: server, kind} = resolveMcpEntry(engine);
-  if (kind === 'source' && !hasMcpSourceDeps(engine)) {
-    console.error(`Run npm ci in ${engine} first.`);
+  const entry = await import(pathToFileURL(entryHelper).href);
+  try {
+    if (typeof entry.loadMcpServer === 'function') {
+      const {server} = await entry.loadMcpServer(engine);
+      await server.serve([]);
+    } else {
+      const {path: server, kind} = entry.resolveMcpEntry(engine);
+      if (kind === 'source' && !entry.hasMcpSourceDeps(engine)) {
+        console.error(`Run npm ci in ${engine} first.`);
+        process.exit(1);
+      }
+      await (await import(pathToFileURL(server).href)).serve([]);
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
-  await (await import(pathToFileURL(server).href)).serve([]);
 }

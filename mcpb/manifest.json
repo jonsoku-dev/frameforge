@@ -49,7 +49,7 @@
     }
   },
   "tools": [
-    {"name": "doctor", "description": "Check required and optional prerequisites and the active default project (read-only)"},
+    {"name": "doctor", "description": "Check required and optional prerequisites and the active default project (read-only; Chrome is checked as an executable file without launching it)"},
     {"name": "setup", "description": "Run npm ci in the engine folder to install Node dependencies (network)"},
     {"name": "project_init", "description": "Create a Frameforge project folder"},
     {"name": "film_new", "description": "Create a film from the template"},

@@ -7,9 +7,30 @@ import test from 'node:test';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {ENGINE} from '../bin/frameforge.mjs';
-import {BLENDER_CANDIDATES, CHROME_CANDIDATES, runDoctor, VTRACER_VERSION, type DoctorReport} from '../mcp/doctor.mjs';
-import {resolveMcpEntry} from '../mcp/entry.mjs';
+import {BLENDER_CANDIDATES, checkNodeModules, CHROME_CANDIDATES, runDoctor, VTRACER_VERSION, type DoctorReport} from '../mcp/doctor.mjs';
+import {loadMcpServer, resolveMcpEntry} from '../mcp/entry.mjs';
 import {buildMcpArtifacts, BUNDLE_PATH, NOTICES_PATH} from '../scripts/build-mcp.mjs';
+
+/** Populates a fake node_modules tree whose non-optional packages and bin files match engine/package-lock.json. */
+function populateLockfileNodeModules(engineDir: string) {
+  const lock = JSON.parse(readFileSync(join(engineDir, 'package-lock.json'), 'utf8')) as {
+    packages: Record<string, {version?: string; optional?: boolean; link?: boolean; bin?: string | Record<string, string>}>;
+  };
+  for (const [rel, meta] of Object.entries(lock.packages)) {
+    if (!rel.startsWith('node_modules/') || meta.link || meta.optional || typeof meta.version !== 'string') continue;
+    const pkgDir = join(engineDir, rel);
+    mkdirSync(pkgDir, {recursive: true});
+    writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({name: rel.slice('node_modules/'.length), version: meta.version}));
+    if (meta.bin) {
+      const bins = typeof meta.bin === 'string' ? [meta.bin] : Object.values(meta.bin);
+      for (const binRel of bins) {
+        const full = join(pkgDir, binRel);
+        mkdirSync(join(full, '..'), {recursive: true});
+        writeFileSync(full, '');
+      }
+    }
+  }
+}
 
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
@@ -53,8 +74,41 @@ test('committed mcp/server.bundle.mjs and THIRD_PARTY_NOTICES match freshly buil
     assert.ok(header.includes(`${pkg.name}@${pkg.version} (${pkg.license})`), `bundle header lists ${pkg.name}@${pkg.version}`);
     assert.ok(first.notices.includes(`${pkg.name}@${pkg.version}\nLicense: ${pkg.license}`), `notices include ${pkg.name}@${pkg.version}`);
   }
+  // N6: Copyright summary lines contain only real copyright headers, never license body prose.
+  const copyrightSummaryLines = first.notices.split('\n').filter(line => line.startsWith('Copyright:'));
+  assert.equal(copyrightSummaryLines.length, first.packages.length, 'each bundled package has a Copyright summary line');
+  for (const line of copyrightSummaryLines) {
+    assert.doesNotMatch(line, /copyright notice and this permission notice/i, `no license body prose in summary: ${line}`);
+  }
   assert.match(readFileSync(join(ENGINE, 'THIRD_PARTY_NOTICES.md'), 'utf8'), /mcp\/server\.bundle\.THIRD_PARTY_NOTICES\.txt/);
   assert.match(readFileSync(join(ENGINE, 'docs/legal/open-source-audit.md'), 'utf8'), /mcp\/server\.bundle\.THIRD_PARTY_NOTICES\.txt/);
+});
+
+test('scripts/build-mcp.mjs --check executes and detects drift even when invoked via a symlinked path (N1)', {
+  skip: process.platform === 'win32' ? 'POSIX symlinks are used' : false,
+}, () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-build-mcp-symlink-')));
+  const realEngine = join(scratch, 'real-engine');
+  const linkEngine = join(scratch, 'link-engine');
+  try {
+    makeMinimalEngine(realEngine, {includeSource: true});
+    cpSync(join(ENGINE, 'scripts/build-mcp.mjs'), join(realEngine, 'scripts/build-mcp.mjs'));
+    symlinkSync(join(ENGINE, 'node_modules'), join(realEngine, 'node_modules'));
+    symlinkSync(realEngine, linkEngine);
+
+    const okRun = spawnSync(process.execPath, [join(linkEngine, 'scripts/build-mcp.mjs'), '--check'], {encoding: 'utf8'});
+    assert.equal(okRun.status, 0, okRun.stderr || okRun.stdout);
+    assert.match(okRun.stdout, /are up to date/);
+
+    // Tamper with one character in the notices file and invoke via symlinked path.
+    const noticesFile = join(realEngine, 'mcp/server.bundle.THIRD_PARTY_NOTICES.txt');
+    writeFileSync(noticesFile, readFileSync(noticesFile, 'utf8').replace('MIT', 'MiT'));
+    const failRun = spawnSync(process.execPath, [join(linkEngine, 'scripts/build-mcp.mjs'), '--check'], {encoding: 'utf8'});
+    assert.equal(failRun.status, 1, 'tampered notices must exit 1 even through symlinked path');
+    assert.match(failRun.stderr, /out of date/);
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
 });
 
 test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never writes __pycache__, and never mutates workspace', {
@@ -148,7 +202,7 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
     assert.equal(blenderParity.status, 0, blenderParity.stderr || String(blenderParity.error));
     assert.equal(blenderParity.stdout.trim(), workingBlender, 'blender.py find_blender matches doctor candidate fallback');
 
-    // D3 positive check: once executable, CHROME_PATH passes.
+    // D3 positive check: once executable, CHROME_PATH passes with explicit executionChecked: false.
     chmodSync(nonExecChrome, 0o755);
     const execChromeReport = runDoctor({
       engine: fakeEngine,
@@ -156,11 +210,58 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
       env: {...process.env, CHROME_PATH: nonExecChrome, PYTHONPATH: pyDir},
     });
     assert.equal(execChromeReport.required.chrome.ok, true);
+    assert.equal(execChromeReport.required.chrome.executionChecked, false);
+    assert.equal(execChromeReport.required.chrome.verification, 'executable_file_only');
+    assert.match(execChromeReport.required.chrome.detail, /not launched/i);
+    assert.equal(execChromeReport.required.ffmpeg.executionChecked, true);
+    assert.equal(execChromeReport.required.ffprobe.executionChecked, true);
+    assert.equal(execChromeReport.required.python3.executionChecked, true);
     assert.equal(execChromeReport.project.kind, 'user_project');
     assert.equal(execChromeReport.project.isUserProject, true);
     assert.equal(execChromeReport.project.usesEngineSamples, false);
     // D7: python3 -B prevents __pycache__ creation in PYTHONPATH directory.
     assert.equal(existsSync(join(pyDir, '__pycache__')), false, 'doctor must not write __pycache__');
+
+    // N3: Bare command names on PATH for CHROME_PATH and BLENDER_PATH match engine spawn/subprocess resolution.
+    const pathChrome = join(fakeBin, 'my-chrome');
+    writeFileSync(pathChrome, '#!/bin/sh\necho "fake chrome"\n');
+    chmodSync(pathChrome, 0o755);
+    const pathBlender = join(fakeBin, 'my-blender');
+    writeFileSync(pathBlender, '#!/bin/sh\necho "Blender 4.3.0-path"\n');
+    chmodSync(pathBlender, 0o755);
+
+    const pathCmdReport = runDoctor({
+      engine: fakeEngine,
+      project: {root: userProject, films: join(userProject, 'films')},
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
+        CHROME_PATH: 'my-chrome',
+        BLENDER_PATH: 'my-blender',
+      },
+    });
+    assert.equal(pathCmdReport.required.chrome.ok, true);
+    assert.equal(pathCmdReport.required.chrome.command, 'my-chrome');
+    assert.equal(pathCmdReport.required.chrome.path, pathChrome);
+    assert.equal(pathCmdReport.required.chrome.source, 'CHROME_PATH');
+    assert.equal(pathCmdReport.required.chrome.executionChecked, false);
+    assert.equal(pathCmdReport.required.chrome.verification, 'executable_file_only');
+    assert.equal(pathCmdReport.optional.blender.ok, true);
+    assert.equal(pathCmdReport.optional.blender.command, 'my-blender');
+    assert.equal(pathCmdReport.optional.blender.path, pathBlender);
+    assert.equal(pathCmdReport.optional.blender.source, 'BLENDER_PATH');
+    assert.equal(pathCmdReport.optional.blender.executionChecked, true);
+    assert.equal(pathCmdReport.optional.blender.verification, 'version_command');
+    assert.match(pathCmdReport.optional.blender.version ?? '', /Blender 4\.3\.0-path/);
+
+    // Verify blender.py parity for BLENDER_PATH=my-blender on PATH.
+    const blenderPathCmdParity = spawnSync('python3', [
+      '-B',
+      '-c',
+      `import os, subprocess, sys; sys.path.insert(0, ${JSON.stringify(join(ENGINE, 'scripts/assets'))}); import blender; b = blender.find_blender(); r = subprocess.run([b, '--version'], capture_output=True, text=True); print(b + '|' + str(r.returncode) + '|' + r.stdout.strip())`,
+    ], {encoding: 'utf8', env: {...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ''}`, BLENDER_PATH: 'my-blender'}});
+    assert.equal(blenderPathCmdParity.status, 0, blenderPathCmdParity.stderr);
+    assert.equal(blenderPathCmdParity.stdout.trim(), 'my-blender|0|Blender 4.3.0-path');
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }
@@ -199,6 +300,51 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
         await client.close();
       }
     }
+
+    // N2: Broken node_modules (package.json exists for SDK and zod, JS files missing) falls back to bundle.
+    const brokenPkgs = join(scratch, 'broken-pkgs');
+    makeMinimalEngine(brokenPkgs, {includeSource: true});
+    mkdirSync(join(brokenPkgs, 'node_modules/@modelcontextprotocol/sdk'), {recursive: true});
+    mkdirSync(join(brokenPkgs, 'node_modules/zod'), {recursive: true});
+    cpSync(join(ENGINE, 'node_modules/@modelcontextprotocol/sdk/package.json'), join(brokenPkgs, 'node_modules/@modelcontextprotocol/sdk/package.json'));
+    cpSync(join(ENGINE, 'node_modules/zod/package.json'), join(brokenPkgs, 'node_modules/zod/package.json'));
+
+    const loadedBroken = await loadMcpServer(brokenPkgs);
+    assert.equal(loadedBroken.kind, 'bundle', 'broken packages fall back to bundle');
+    assert.equal(loadedBroken.path, join(brokenPkgs, 'mcp/server.bundle.mjs'));
+
+    for (const item of [
+      {label: 'cli with broken pkg.json-only deps falls back to bundle', args: [join(brokenPkgs, 'bin/frameforge.mjs'), 'mcp'], env: {...process.env} as Record<string, string>},
+      {label: 'mcpb with broken pkg.json-only deps falls back to bundle', args: [join(brokenPkgs, 'mcpb/server/index.mjs')], env: {...process.env, FRAMEFORGE_ENGINE: brokenPkgs} as Record<string, string>},
+    ]) {
+      const client = new Client({name: 'broken-entry-test', version: '0'});
+      await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
+      try {
+        assert.equal((await client.listTools()).tools.length, 22, item.label);
+        const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
+        assert.equal(doc.required.node_modules.ok, false);
+        assert.equal(doc.required.node_modules.status, 'incomplete');
+      } finally {
+        await client.close();
+      }
+    }
+
+    // N2: Broken packages AND no bundle gives the npm ci guidance error.
+    const brokenNoBundle = join(scratch, 'broken-no-bundle');
+    makeMinimalEngine(brokenNoBundle, {includeSource: true});
+    rmSync(join(brokenNoBundle, 'mcp/server.bundle.mjs'));
+    mkdirSync(join(brokenNoBundle, 'node_modules/@modelcontextprotocol/sdk'), {recursive: true});
+    mkdirSync(join(brokenNoBundle, 'node_modules/zod'), {recursive: true});
+    cpSync(join(ENGINE, 'node_modules/@modelcontextprotocol/sdk/package.json'), join(brokenNoBundle, 'node_modules/@modelcontextprotocol/sdk/package.json'));
+    cpSync(join(ENGINE, 'node_modules/zod/package.json'), join(brokenNoBundle, 'node_modules/zod/package.json'));
+    await assert.rejects(() => loadMcpServer(brokenNoBundle), /Run npm ci in .* first\./);
+
+    // N2: Real bug in mcp/server.mjs must NOT be hidden by falling back to bundle.
+    const buggySource = join(scratch, 'buggy-source');
+    makeMinimalEngine(buggySource, {includeSource: true});
+    symlinkSync(join(ENGINE, 'node_modules'), join(buggySource, 'node_modules'));
+    writeFileSync(join(buggySource, 'mcp/server.mjs'), 'throw new Error("REAL_SOURCE_BUG_MUST_SURFACE");\n');
+    await assert.rejects(() => loadMcpServer(buggySource), /REAL_SOURCE_BUG_MUST_SURFACE/);
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }
@@ -217,14 +363,26 @@ test('fresh engine checkout without node_modules boots MCP over stdio, runs doct
   const npmCalls = join(scratch, 'npm-calls.log');
   const fakeNpm = join(fakeBin, 'npm');
   writeFileSync(fakeNpm, `#!${process.execPath}
-const {appendFileSync, mkdirSync, writeFileSync} = require('node:fs');
+const {appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 appendFileSync(${JSON.stringify(npmCalls)}, process.argv.slice(2).join(' ') + '\\n');
 if (process.argv[2] !== 'ci') { console.error('unexpected npm args:', process.argv.slice(2)); process.exit(2); }
 const cwd = process.cwd();
-for (const file of ['node_modules/vite/bin/vite.js', 'node_modules/react/package.json', 'node_modules/react-dom/package.json', 'node_modules/tsx/package.json']) {
-  mkdirSync(join(cwd, file, '..'), {recursive: true});
-  writeFileSync(join(cwd, file), '{}');
+rmSync(join(cwd, 'node_modules'), {recursive: true, force: true});
+const lock = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8'));
+for (const [rel, meta] of Object.entries(lock.packages || {})) {
+  if (!rel.startsWith('node_modules/') || meta.link || meta.optional || typeof meta.version !== 'string') continue;
+  const pkgDir = join(cwd, rel);
+  mkdirSync(pkgDir, {recursive: true});
+  writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({name: rel.slice('node_modules/'.length), version: meta.version}));
+  if (meta.bin) {
+    const bins = typeof meta.bin === 'string' ? [meta.bin] : Object.values(meta.bin);
+    for (const binRel of bins) {
+      const full = join(pkgDir, binRel);
+      mkdirSync(join(full, '..'), {recursive: true});
+      writeFileSync(full, '');
+    }
+  }
 }
 console.log('simulated npm ci ok in ' + cwd);
 `);
@@ -249,6 +407,9 @@ console.log('simulated npm ci ok in ' + cwd);
     assert.match(setupTool?.description ?? '', /node_modules/);
     assert.match(setupTool?.description ?? '', /network/i);
     assert.deepEqual(setupTool?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true});
+    const doctorTool = tools.find(t => t.name === 'doctor');
+    assert.match(doctorTool?.description ?? '', /executionChecked/);
+    assert.match(doctorTool?.description ?? '', /without launching/i);
 
     const docBefore = JSON.parse(body(await call('doctor'))) as DoctorReport;
     assert.equal(docBefore.required.node_modules.ok, false);
@@ -306,10 +467,45 @@ console.log('simulated npm ci ok in ' + cwd);
     assert.equal(secondPayload.ok, true);
     assert.equal(secondPayload.skipped, true);
     assert.equal(readFileSync(npmCalls, 'utf8').trim().split('\n').length, 1, 'npm ci ran only once');
+
+    // N4: Removing a non-optional package (even when vite/react/react-dom/tsx remain) triggers incomplete + setup repair.
+    rmSync(join(freshEngine, 'node_modules/clsx'), {recursive: true, force: true});
+    const docMissingPkg = JSON.parse(body(await call('doctor'))) as DoctorReport;
+    assert.equal(docMissingPkg.required.node_modules.ok, false);
+    assert.equal(docMissingPkg.required.node_modules.status, 'incomplete');
+    assert.match(docMissingPkg.required.node_modules.detail, /clsx/);
+    const repairMissing = await call('setup');
+    assert.ok(!repairMissing.isError, body(repairMissing));
+    assert.equal(JSON.parse(body(repairMissing)).skipped ?? false, false);
+    assert.equal(readFileSync(npmCalls, 'utf8').trim().split('\n').length, 2, 'npm ci repaired missing package');
+
+    // N4: Version mismatch against package-lock.json triggers incomplete + setup repair.
+    writeFileSync(join(freshEngine, 'node_modules/react/package.json'), JSON.stringify({name: 'react', version: '0.0.1-stale'}));
+    const docStaleVer = JSON.parse(body(await call('doctor'))) as DoctorReport;
+    assert.equal(docStaleVer.required.node_modules.ok, false);
+    assert.equal(docStaleVer.required.node_modules.status, 'incomplete');
+    assert.match(docStaleVer.required.node_modules.detail, /react.*0\.0\.1-stale/);
+    const repairStale = await call('setup');
+    assert.ok(!repairStale.isError, body(repairStale));
+    assert.equal(JSON.parse(body(repairStale)).skipped ?? false, false);
+    assert.equal(readFileSync(npmCalls, 'utf8').trim().split('\n').length, 3, 'npm ci repaired stale version');
+    const docRepaired = JSON.parse(body(await call('doctor'))) as DoctorReport;
+    assert.equal(docRepaired.required.node_modules.ok, true);
+    assert.equal(docRepaired.required.node_modules.status, 'ok');
   } finally {
     await client.close();
     rmSync(scratch, {recursive: true, force: true});
   }
+});
+
+test('checkNodeModules validates real checkout against package-lock.json quickly and allows absent optional deps (N4)', () => {
+  const start = performance.now();
+  const realCheck = checkNodeModules(ENGINE);
+  const elapsedMs = performance.now() - start;
+  assert.equal(realCheck.ok, true, realCheck.detail);
+  assert.equal(realCheck.status, 'ok');
+  assert.ok((realCheck.checked ?? 0) >= 150, `expected >=150 installed packages checked, got ${realCheck.checked}`);
+  assert.ok(elapsedMs < 2000, `checkNodeModules should finish quickly, took ${elapsedMs.toFixed(1)} ms`);
 });
 
 test('setup refuses while studio is starting/running or while a render is active, and skips intact node_modules even offline', {
@@ -325,11 +521,8 @@ test('setup refuses while studio is starting/running or while a render is active
   mkdirSync(fakeBin, {recursive: true});
   makeMinimalEngine(fakeEngine, {includeSource: true});
 
-  // Populate minimal node_modules + fake vite and render.mjs stubs so studio_start and render stay active while we test setup guards.
-  for (const file of ['node_modules/react/package.json', 'node_modules/react-dom/package.json', 'node_modules/tsx/package.json']) {
-    mkdirSync(join(fakeEngine, file, '..'), {recursive: true});
-    writeFileSync(join(fakeEngine, file), '{}');
-  }
+  // Populate lockfile-matching node_modules + fake vite and render.mjs stubs so studio_start and render stay active while we test setup guards.
+  populateLockfileNodeModules(fakeEngine);
   mkdirSync(join(fakeEngine, 'node_modules/vite/bin'), {recursive: true});
   writeFileSync(join(fakeEngine, 'node_modules/vite/bin/vite.js'), `
 const http = require('node:http');
@@ -491,7 +684,7 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
   }
 });
 
-test('docs align on 22 MCP tools and no automatic pip install of vtracer', () => {
+test('docs align on 22 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
   const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
   assert.match(readme, /22개 도구/);
   assert.doesNotMatch(readme, /20개 도구/);
@@ -500,4 +693,10 @@ test('docs align on 22 MCP tools and no automatic pip install of vtracer', () =>
   assert.doesNotMatch(notices, /art\.py가 vtracer .* 설치할 수/);
   const uninstall = readFileSync(join(ENGINE, 'docs/uninstall.md'), 'utf8');
   assert.doesNotMatch(uninstall, /art\.py가 설치했을 수 있는/);
+  const security = readFileSync(join(ENGINE, 'SECURITY.md'), 'utf8');
+  assert.doesNotMatch(security, /art\.py`는 vtracer가 없으면 `pip install/);
+  assert.match(security, /pip install`을 자동 실행하지 않으며/);
+  const install = readFileSync(join(ENGINE, 'docs/install.md'), 'utf8');
+  assert.match(install, /executionChecked/);
+  assert.match(install, /chrome\.ok/);
 });

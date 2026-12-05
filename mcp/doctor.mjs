@@ -1,9 +1,9 @@
 // Read-only environment and project checks for the Frameforge MCP `doctor` tool.
 // Never installs packages, downloads files, writes bytecode caches, or mutates the workspace.
 import {spawnSync} from 'node:child_process';
-import {accessSync, constants, existsSync, statSync} from 'node:fs';
+import {accessSync, constants, existsSync, readFileSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {delimiter, dirname, join} from 'node:path';
 
 export const MIN_NODE_MAJOR = 24;
 export const VTRACER_VERSION = '0.6.15';
@@ -25,13 +25,6 @@ export const BLENDER_CANDIDATES = [
   '/snap/bin/blender',
 ];
 
-const CORE_NODE_PACKAGES = [
-  {name: 'vite', file: 'node_modules/vite/bin/vite.js'},
-  {name: 'react', file: 'node_modules/react/package.json'},
-  {name: 'react-dom', file: 'node_modules/react-dom/package.json'},
-  {name: 'tsx', file: 'node_modules/tsx/package.json'},
-];
-
 const isFile = path => {
   try { return existsSync(path) && statSync(path).isFile(); } catch { return false; }
 };
@@ -42,20 +35,120 @@ const isExecutableFile = path => {
   try { accessSync(path, constants.X_OK); return true; } catch { return false; }
 };
 
+const hasPathSeparator = value => value.includes('/') || (process.platform === 'win32' && value.includes('\\'));
+
+function resolveOnPath(command, env) {
+  const rawPath = env.PATH ?? '';
+  if (!rawPath) return {found: null, nonExecutable: null};
+  const dirs = rawPath.split(delimiter).filter(Boolean);
+  const exts = process.platform === 'win32'
+    ? (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+    : [''];
+  let nonExecutable = null;
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const file = ext && !command.toLowerCase().endsWith(ext.toLowerCase()) ? `${command}${ext}` : command;
+      const candidate = join(dir, file);
+      if (!isFile(candidate)) continue;
+      if (isExecutableFile(candidate)) return {found: candidate, nonExecutable: null};
+      nonExecutable ??= candidate;
+    }
+  }
+  return {found: null, nonExecutable};
+}
+
 const quotePath = path => (/^[A-Za-z0-9_./:-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
 
-/** Checks whether the engine's node_modules and core packages needed by render, studio and art exist. */
+function matchesPlatformList(list, current) {
+  const positives = list.filter(item => typeof item === 'string' && !item.startsWith('!'));
+  const negatives = list.filter(item => typeof item === 'string' && item.startsWith('!')).map(item => item.slice(1));
+  if (negatives.includes(current)) return false;
+  return positives.length === 0 || positives.includes(current);
+}
+
+function matchesPlatform(meta) {
+  if (Array.isArray(meta.os) && !matchesPlatformList(meta.os, process.platform)) return false;
+  if (Array.isArray(meta.cpu) && !matchesPlatformList(meta.cpu, process.arch)) return false;
+  return true;
+}
+
+const summarizeList = (items, limit = 5) =>
+  items.length <= limit ? items.join(', ') : `${items.slice(0, limit).join(', ')} (+${items.length - limit} more)`;
+
+/** Checks whether the engine's node_modules matches package-lock.json (allowing absent optional/other-platform packages). */
 export function checkNodeModules(engine) {
   const dir = join(engine, 'node_modules');
   const fix = `cd ${quotePath(engine)} && npm ci`;
   if (!existsSync(dir)) {
     return {ok: false, status: 'missing', path: dir, detail: 'engine node_modules is missing', fix};
   }
-  const missing = CORE_NODE_PACKAGES.filter(pkg => !existsSync(join(engine, pkg.file))).map(pkg => pkg.name);
-  if (missing.length) {
-    return {ok: false, status: 'incomplete', path: dir, detail: `missing engine packages: ${missing.join(', ')}`, fix};
+  const lockPath = join(engine, 'package-lock.json');
+  if (!existsSync(lockPath)) {
+    return {ok: false, status: 'incomplete', path: dir, detail: 'package-lock.json is missing; cannot verify node_modules', fix};
   }
-  return {ok: true, status: 'ok', path: dir, detail: 'installed'};
+  let lock;
+  try {
+    lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  } catch {
+    return {ok: false, status: 'incomplete', path: dir, detail: 'package-lock.json is unreadable', fix};
+  }
+  const packages = lock?.packages;
+  if (!packages || typeof packages !== 'object') {
+    return {ok: false, status: 'incomplete', path: dir, detail: 'package-lock.json has no packages map', fix};
+  }
+
+  const missing = [];
+  const mismatched = [];
+  const missingBins = [];
+  let checked = 0;
+
+  for (const [rel, meta] of Object.entries(packages)) {
+    if (!rel.startsWith('node_modules/') || !meta || typeof meta !== 'object' || meta.link || typeof meta.version !== 'string') continue;
+    const pkgName = rel.slice('node_modules/'.length);
+    const pkgDir = join(engine, rel);
+    const pkgJsonPath = join(pkgDir, 'package.json');
+    if (!existsSync(pkgJsonPath)) {
+      if (meta.optional || !matchesPlatform(meta)) continue;
+      missing.push(pkgName);
+      continue;
+    }
+    checked++;
+    let installedVersion = null;
+    try {
+      const installed = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
+      installedVersion = typeof installed?.version === 'string' ? installed.version : null;
+    } catch {
+      installedVersion = null;
+    }
+    if (installedVersion !== meta.version) {
+      mismatched.push(`${pkgName} (expected ${meta.version}, found ${installedVersion ?? 'unreadable'})`);
+      continue;
+    }
+    if (meta.bin) {
+      const bins = typeof meta.bin === 'string' ? [meta.bin] : Object.values(meta.bin);
+      for (const binRel of bins) {
+        if (typeof binRel === 'string' && !existsSync(join(pkgDir, binRel))) {
+          missingBins.push(`${pkgName}/${binRel}`);
+        }
+      }
+    }
+  }
+
+  if (missing.length || mismatched.length || missingBins.length) {
+    const parts = [];
+    if (missing.length) parts.push(`missing ${missing.length} package(s): ${summarizeList(missing)}`);
+    if (mismatched.length) parts.push(`version mismatch (${mismatched.length}): ${summarizeList(mismatched)}`);
+    if (missingBins.length) parts.push(`missing binary file(s): ${summarizeList(missingBins)}`);
+    return {
+      ok: false,
+      status: 'incomplete',
+      path: dir,
+      checked,
+      detail: `${parts.join('; ')} (against package-lock.json)`,
+      fix,
+    };
+  }
+  return {ok: true, status: 'ok', path: dir, checked, detail: `installed (${checked} packages match package-lock.json)`};
 }
 
 function checkNode(nodeVersion) {
@@ -63,26 +156,66 @@ function checkNode(nodeVersion) {
   const major = Number(raw.split('.')[0]);
   const ok = Number.isFinite(major) && major >= MIN_NODE_MAJOR;
   return ok
-    ? {ok: true, status: 'ok', version: `v${raw}`, required: `>=${MIN_NODE_MAJOR}`, path: process.execPath, detail: `v${raw}`}
+    ? {ok: true, status: 'ok', version: `v${raw}`, required: `>=${MIN_NODE_MAJOR}`, path: process.execPath, executionChecked: true, verification: 'running_process', detail: `v${raw}`}
     : {
       ok: false,
       status: 'outdated',
       version: `v${raw}`,
       required: `>=${MIN_NODE_MAJOR}`,
       path: process.execPath,
+      executionChecked: true,
+      verification: 'running_process',
       detail: `Node v${raw} is older than required v${MIN_NODE_MAJOR}`,
       fix: 'Install Node.js 24 or newer (https://nodejs.org or `brew install node`)',
     };
 }
 
 function checkChrome(env, candidates = CHROME_CANDIDATES) {
+  const checkMeta = {executionChecked: false, verification: 'executable_file_only'};
   if (env.CHROME_PATH) {
+    if (!hasPathSeparator(env.CHROME_PATH)) {
+      const {found, nonExecutable} = resolveOnPath(env.CHROME_PATH, env);
+      if (found) {
+        return {
+          ok: true,
+          status: 'ok',
+          command: env.CHROME_PATH,
+          path: found,
+          source: 'CHROME_PATH',
+          ...checkMeta,
+          detail: `${found} (executable file found on PATH; not launched to verify startup)`,
+        };
+      }
+      if (nonExecutable) {
+        return {
+          ok: false,
+          status: 'invalid',
+          command: env.CHROME_PATH,
+          path: nonExecutable,
+          source: 'CHROME_PATH',
+          ...checkMeta,
+          detail: `CHROME_PATH command is not executable: ${nonExecutable}`,
+          fix: 'Set CHROME_PATH to an executable Chrome/Chromium binary (or restore execute permissions)',
+        };
+      }
+      return {
+        ok: false,
+        status: 'missing',
+        command: env.CHROME_PATH,
+        path: null,
+        source: 'CHROME_PATH',
+        ...checkMeta,
+        detail: `CHROME_PATH command not found on PATH: ${env.CHROME_PATH}`,
+        fix: 'Set CHROME_PATH to your installed Chrome/Chromium executable',
+      };
+    }
     if (!isFile(env.CHROME_PATH)) {
       return {
         ok: false,
         status: 'missing',
         path: env.CHROME_PATH,
         source: 'CHROME_PATH',
+        ...checkMeta,
         detail: `CHROME_PATH does not point to an existing file: ${env.CHROME_PATH}`,
         fix: 'Set CHROME_PATH to your installed Chrome/Chromium executable',
       };
@@ -93,11 +226,19 @@ function checkChrome(env, candidates = CHROME_CANDIDATES) {
         status: 'invalid',
         path: env.CHROME_PATH,
         source: 'CHROME_PATH',
+        ...checkMeta,
         detail: `CHROME_PATH is not executable: ${env.CHROME_PATH}`,
         fix: 'Set CHROME_PATH to an executable Chrome/Chromium binary (or restore execute permissions)',
       };
     }
-    return {ok: true, status: 'ok', path: env.CHROME_PATH, source: 'CHROME_PATH', detail: env.CHROME_PATH};
+    return {
+      ok: true,
+      status: 'ok',
+      path: env.CHROME_PATH,
+      source: 'CHROME_PATH',
+      ...checkMeta,
+      detail: `${env.CHROME_PATH} (executable file found; not launched to verify startup)`,
+    };
   }
   // scripts/render.mjs picks the first existing default candidate via `.find(existsSync)`.
   const existing = candidates.find(existsSync);
@@ -108,16 +249,25 @@ function checkChrome(env, candidates = CHROME_CANDIDATES) {
         status: 'invalid',
         path: existing,
         source: 'default',
+        ...checkMeta,
         detail: `Default Chrome candidate is not executable: ${existing}`,
         fix: 'Install Google Chrome or Chromium, or set CHROME_PATH=<path-to-chrome>',
       };
     }
-    return {ok: true, status: 'ok', path: existing, source: 'default', detail: existing};
+    return {
+      ok: true,
+      status: 'ok',
+      path: existing,
+      source: 'default',
+      ...checkMeta,
+      detail: `${existing} (executable file found; not launched to verify startup)`,
+    };
   }
   return {
     ok: false,
     status: 'missing',
     path: null,
+    ...checkMeta,
     detail: 'Chrome/Chromium not found in default paths and CHROME_PATH is unset',
     fix: 'Install Google Chrome or Chromium, or set CHROME_PATH=<path-to-chrome>',
   };
@@ -138,8 +288,8 @@ function probeCommand(command, args, env, timeout = 5000) {
 function checkBinary(command, args, {env, source, fix}) {
   const probe = probeCommand(command, args, env);
   return probe.ok
-    ? {ok: true, status: 'ok', command, ...(source ? {source} : {}), version: probe.output, detail: probe.output}
-    : {ok: false, status: 'missing', command, ...(source ? {source} : {}), detail: probe.reason, fix};
+    ? {ok: true, status: 'ok', command, ...(source ? {source} : {}), version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output}
+    : {ok: false, status: 'missing', command, ...(source ? {source} : {}), executionChecked: true, verification: 'version_command', detail: probe.reason, fix};
 }
 
 function probePython(code, env) {
@@ -148,7 +298,7 @@ function probePython(code, env) {
 }
 
 function checkPythonModule(pythonOk, moduleName, versionCode, env, {detailMissing, fix, optional = false, purpose}) {
-  const base = {...(optional ? {optional: true} : {}), ...(purpose ? {purpose} : {})};
+  const base = {...(optional ? {optional: true} : {}), ...(purpose ? {purpose} : {}), executionChecked: pythonOk, verification: 'python_import'};
   if (!pythonOk) {
     return {ok: false, status: 'missing', ...base, detail: 'python3 is unavailable', fix};
   }
@@ -162,27 +312,47 @@ function checkBlender(env, candidates = BLENDER_CANDIDATES) {
   const purpose = 'Render 3D shots in 3d.json via the blender tool';
   const fix = 'Install Blender (`brew install --cask blender` on macOS or https://www.blender.org/download/) or set BLENDER_PATH';
   if (env.BLENDER_PATH) {
+    if (!hasPathSeparator(env.BLENDER_PATH)) {
+      const {found, nonExecutable} = resolveOnPath(env.BLENDER_PATH, env);
+      if (!found && nonExecutable) {
+        return {ok: false, status: 'invalid', optional: true, command: env.BLENDER_PATH, path: nonExecutable, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH command is not executable: ${nonExecutable}`, purpose, fix};
+      }
+      if (!found) {
+        return {ok: false, status: 'missing', optional: true, command: env.BLENDER_PATH, path: null, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH command not found on PATH: ${env.BLENDER_PATH}`, purpose, fix};
+      }
+      const probe = probeCommand(env.BLENDER_PATH, ['--version'], env, 10_000);
+      return probe.ok
+        ? {ok: true, status: 'ok', optional: true, command: env.BLENDER_PATH, path: found, source: 'BLENDER_PATH', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose}
+        : {ok: false, status: 'invalid', optional: true, command: env.BLENDER_PATH, path: found, source: 'BLENDER_PATH', executionChecked: true, verification: 'version_command', detail: probe.reason, purpose, fix};
+    }
     if (!isFile(env.BLENDER_PATH)) {
-      return {ok: false, status: 'missing', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', detail: `BLENDER_PATH does not exist: ${env.BLENDER_PATH}`, purpose, fix};
+      return {ok: false, status: 'missing', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH does not exist: ${env.BLENDER_PATH}`, purpose, fix};
     }
     if (!isExecutableFile(env.BLENDER_PATH)) {
-      return {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', detail: `BLENDER_PATH is not executable: ${env.BLENDER_PATH}`, purpose, fix};
+      return {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH is not executable: ${env.BLENDER_PATH}`, purpose, fix};
     }
     const probe = probeCommand(env.BLENDER_PATH, ['--version'], env, 10_000);
     return probe.ok
-      ? {ok: true, status: 'ok', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', version: probe.output, detail: probe.output, purpose}
-      : {ok: false, status: 'missing', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', detail: probe.reason, purpose, fix};
+      ? {ok: true, status: 'ok', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose}
+      : {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: true, verification: 'version_command', detail: probe.reason, purpose, fix};
   }
-  const onPath = probeCommand('blender', ['--version'], env, 10_000);
-  if (onPath.ok) {
-    return {ok: true, status: 'ok', optional: true, command: 'blender', source: 'PATH', version: onPath.output, detail: onPath.output, purpose};
-  }
+  let probed = false;
   let lastFailure = null;
+  const pathLookup = resolveOnPath('blender', env);
+  if (pathLookup.found) {
+    probed = true;
+    const onPath = probeCommand('blender', ['--version'], env, 10_000);
+    if (onPath.ok) {
+      return {ok: true, status: 'ok', optional: true, command: 'blender', path: pathLookup.found, source: 'PATH', version: onPath.output, executionChecked: true, verification: 'version_command', detail: onPath.output, purpose};
+    }
+    lastFailure = `${pathLookup.found}: ${onPath.reason}`;
+  }
   for (const candidate of candidates) {
     if (!isExecutableFile(candidate)) continue;
+    probed = true;
     const probe = probeCommand(candidate, ['--version'], env, 10_000);
     if (probe.ok) {
-      return {ok: true, status: 'ok', optional: true, path: candidate, source: 'default', version: probe.output, detail: probe.output, purpose};
+      return {ok: true, status: 'ok', optional: true, path: candidate, source: 'default', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose};
     }
     lastFailure = `${candidate}: ${probe.reason}`;
   }
@@ -190,6 +360,8 @@ function checkBlender(env, candidates = BLENDER_CANDIDATES) {
     ok: false,
     status: 'missing',
     optional: true,
+    executionChecked: probed,
+    verification: 'version_command',
     detail: lastFailure ? `Blender candidates failed (${lastFailure})` : 'Blender not found on PATH, BLENDER_PATH, or default locations',
     purpose,
     fix,
@@ -202,12 +374,13 @@ function checkKokoro(pythonOk, env) {
   const voicesPath = env.KOKORO_VOICES || join(homedir(), '.cache/frameforge/kokoro/voices-v1.0.bin');
   const modelDir = dirname(modelPath);
   const installFix = `python3 -m pip install --user kokoro-onnx (and download kokoro-v1.0.onnx and voices-v1.0.bin to ${modelDir} or set KOKORO_MODEL and KOKORO_VOICES)`;
+  const base = {optional: true, executionChecked: pythonOk, verification: 'python_import_and_files', purpose};
   if (!pythonOk) {
-    return {ok: false, status: 'missing', optional: true, detail: 'python3 is unavailable', purpose, fix: installFix};
+    return {ok: false, status: 'missing', ...base, detail: 'python3 is unavailable', fix: installFix};
   }
   const probe = probePython('import kokoro_onnx; print("installed")', env);
   if (!probe.ok) {
-    return {ok: false, status: 'missing', optional: true, detail: 'kokoro_onnx is not installed', purpose, fix: installFix};
+    return {ok: false, status: 'missing', ...base, detail: 'kokoro_onnx is not installed', fix: installFix};
   }
   const missingFiles = [
     ...(!isFile(modelPath) ? [modelPath] : []),
@@ -217,13 +390,12 @@ function checkKokoro(pythonOk, env) {
     return {
       ok: false,
       status: 'incomplete',
-      optional: true,
+      ...base,
       detail: `kokoro_onnx is installed, but model files are missing: ${missingFiles.join(', ')}`,
-      purpose,
       fix: `Download kokoro-v1.0.onnx and voices-v1.0.bin from kokoro-onnx releases to ${modelDir} (or set KOKORO_MODEL and KOKORO_VOICES)`,
     };
   }
-  return {ok: true, status: 'ok', optional: true, detail: 'kokoro_onnx and model files available', model: modelPath, voices: voicesPath, purpose};
+  return {ok: true, status: 'ok', ...base, detail: 'kokoro_onnx and model files available', model: modelPath, voices: voicesPath};
 }
 
 /** Runs every read-only requirement check and reports the active default project status. */

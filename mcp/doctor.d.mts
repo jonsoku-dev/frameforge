@@ -12,6 +12,9 @@ export interface CheckEntry {
   source?: string;
   version?: string;
   required?: string;
+  checked?: number;
+  executionChecked?: boolean;
+  verification?: string;
   optional?: boolean;
   purpose?: string;
   model?: string;

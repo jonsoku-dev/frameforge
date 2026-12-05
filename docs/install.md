@@ -212,7 +212,7 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 
 | 도구 | 하는 일 |
 | --- | --- |
-| `doctor` | 읽기 전용 진단. 엔진 `node_modules`, Node 24+, Chrome(`CHROME_PATH`), `ffmpeg`/`ffprobe`, `python3`+`numpy`, 선택 요건(Blender, `vtracer`, `kokoro`), 현재 기본 프로젝트(사용자 프로젝트인지 엔진 `examples/samples`인지)와 고치는 명령을 구조화해 돌려줌. 아무것도 설치하거나 바꾸지 않음 |
+| `doctor` | 읽기 전용 진단. 엔진 `node_modules`(`package-lock.json` 기준 대조), Node 24+, Chrome(`CHROME_PATH`), `ffmpeg`/`ffprobe`, `python3`+`numpy`, 선택 요건(Blender, `vtracer`, `kokoro`), 현재 기본 프로젝트(사용자 프로젝트인지 엔진 `examples/samples`인지)와 고치는 명령을 구조화해 돌려줌. 각 항목에 실행 확인 여부(`executionChecked`, `verification`)를 함께 돌려주며, `ffmpeg`·`ffprobe`·`python3`·Blender는 버전 명령으로 실행 확인하지만 Chrome은 띄우지 않고 실행 가능한 파일 존재만 확인하므로(`executionChecked: false`) `chrome.ok`가 실제 기동 성공을 보증하지 않음. 아무것도 설치하거나 바꾸지 않음 |
 | `setup` | 명시적으로 부를 때만 엔진 폴더에서 `npm ci`를 실행해 `<engine>/node_modules`를 지우고 다시 설치(네트워크 사용). 이미 온전하게 설치돼 있으면 `npm ci`를 실행하지 않고 바로 돌아오며, 이 서버가 띄운 스튜디오나 진행 중인 렌더가 있으면 거부함. Chrome, FFmpeg, Python 패키지, Blender는 설치하지 않음 |
 | `project_init` | 프로젝트 폴더를 만들고 이후 호출의 기본 프로젝트로 삼음 |
 | `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id |
