@@ -42,6 +42,14 @@ test('the container follows the output extension and the codec sets the pixel fo
 });
 const pick = (format: {container: string; codec: string; pixFmt: string; audio: string; sequence: boolean}) => [format.container, format.codec, format.pixFmt, format.audio, format.sequence];
 
+test('render --frames rejects PNG sequence paths before starting the render', () => {
+  for (const output of ['frames/', 'frames/%05d.png']) {
+    const run = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'unused.tsx', 'Unused', output, '--frames', '0,1'], {encoding: 'utf8'});
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /--frames requires a single \.png contact sheet path/);
+  }
+});
+
 test('ffmpeg video arguments per codec: h264 unchanged, vp9 and prores carry alpha pixel formats, gif runs palettegen then paletteuse', () => {
   const h264 = videoArgs(outputFormat('a.mp4'), 30).join(' ');
   assert.equal(h264, '-frames:v 30 -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv -c:v libx264 -crf 18 -preset slow -x264-params colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv');

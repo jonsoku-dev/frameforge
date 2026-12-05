@@ -400,7 +400,7 @@ export function buildServer(state) {
     const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
-  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
+  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
     video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);

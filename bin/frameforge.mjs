@@ -163,7 +163,9 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
     }
     return {check, status: result.status === 0 ? 'PASS' : 'FAIL', detail};
   });
-  if (audioExpected) {
+  if (!existsSync(motion)) {
+    rows.push({check: 'audio', status: 'SKIP', detail: `${basename(motion)} 없음. 예상 오디오를 확인할 수 없습니다.`});
+  } else if (audioExpected) {
     const probe = spawnSync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', video], {encoding: 'utf8'});
     const present = probe.status === 0 && !!probe.stdout.trim();
     rows.push({check: 'audio', status: present ? 'PASS' : 'FAIL', detail: present ? 'Audio stream present' : probe.error?.message || probe.stderr?.trim() || 'Expected audio stream is missing'});

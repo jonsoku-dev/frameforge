@@ -61,6 +61,17 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
     assert.equal(failed.value.pass, false);
     assert.equal(failed.value.noFailures, false);
     assert.equal(failed.value.rows.find(row => row.check === 'audio')?.status, 'FAIL');
+
+    rmSync(sidecar);
+    const missing = await client.callTool({name: 'check', arguments: {video, slug: 'check'}}) as Result;
+    const skipped = JSON.parse(body(missing));
+    assert.equal(skipped.noFailures, true);
+    assert.equal(skipped.pass, false);
+    for (const name of ['seam-check', 'audio']) {
+      const row = skipped.rows.find((row: {check: string}) => row.check === name);
+      assert.equal(row?.status, 'SKIP');
+      assert.match(row?.detail ?? '', /video\.mp4\.motion\.json 없음/);
+    }
   } finally {
     await client.close();
     rmSync(project, {recursive: true, force: true});

@@ -35,10 +35,18 @@ const CODECS = {
   png: {pix: ['rgb24', 'rgba'], crf: null, containers: ['png'], chunked: false},
 };
 export const AUDIO = {aac: ['-c:a', 'aac', '-b:a', '192k'], opus: ['-c:a', 'libopus', '-b:a', '160k'], pcm: ['-c:a', 'pcm_s16le'], none: []};
+const isPngSequence = output => output.endsWith('/') || /%0\d+d/.test(basename(output));
+
+function requireContactSheetFile(output) {
+  if (!/\.png$/i.test(output) || isPngSequence(output)) {
+    throw new Error('--frames requires a single .png contact sheet path. Use --frame-range for a PNG sequence folder.');
+  }
+}
+
 /** The output format for an output path: container from its extension (a trailing `/` or `%0Nd` is a PNG sequence), codec and audio by
  * container unless overridden, the pixel format by codec and `transparent`. Throws for combinations ffmpeg cannot write. */
 export function outputFormat(output, {codec, audioCodec, transparent = false, crf, gifFps} = {}) {
-  const sequence = output.endsWith('/') || /%0\d+d/.test(basename(output));
+  const sequence = isPngSequence(output);
   const name = basename(output), dot = name.lastIndexOf('.');
   const container = sequence ? 'png' : dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
   const spec = CONTAINERS[container];
@@ -397,6 +405,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error('concurrency must be a positive integer.');
   if (!(scale > 0)) throw new Error('scale must be a positive number.');
   if (!outputLocation) throw new Error('outputLocation is required.');
+  if (frames) requireContactSheetFile(outputLocation);
   const format = frames ? null : outputFormat(outputLocation, {codec, audioCodec, transparent, crf, gifFps});
   if (format && !format.chunked && (concurrency > 1 || pipe)) { console.warn(`${format.container} output renders in one chunk; --concurrency and --pipe are ignored`); concurrency = 1; pipe = false; }
   // A sequence writes <folder>/<frame>.png (or the given %0Nd pattern) and refuses to overwrite the first frame.
@@ -589,6 +598,7 @@ Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b
 Every render prints {"audit": [...]} once with the layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) seen for 0.3 s or more (text outside the safe area for 0.3 s in one run), and corner_hud for small text in a frame corner over more than half the frames (opt in with data-hud="allow"). Findings are INFO. A video render also writes <output>.motion.json for seam-check. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
     return;
   }
+  if (frames) requireContactSheetFile(output);
   const inputProps = JSON.parse(propsJson);
   if (!inputProps || typeof inputProps !== 'object' || Array.isArray(inputProps)) throw new Error('input-props-json must be a JSON object.');
   const frameRange = options['--frame-range']?.split('-').map(Number);
