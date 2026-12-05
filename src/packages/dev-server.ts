@@ -17,12 +17,16 @@ export async function readMediaMetadata(publicDirectory: string, src: string): P
   else if (src.startsWith('/')) {
     let path: string;
     try { path = decodeURIComponent(src.split(/[?#]/)[0]!); } catch { return {error: `malformed src ${src}`, status: 400}; }
-    target = resolve(publicDirectory, '.' + path);
     try {
-      rejectSharedAudio(dirname(resolve(publicDirectory)), target);
-      const projectFile = projectPublicMedia(dirname(resolve(publicDirectory)), src);
-      if (projectFile) target = projectFile;
-      else if (!target.startsWith(resolve(publicDirectory) + sep)) return {error: `src ${src} escapes public/`, status: 400};
+      const engineRoot = dirname(resolve(publicDirectory));
+      const projectFile = projectPublicMedia(engineRoot, src);
+      if (projectFile) {
+        target = projectFile;
+      } else {
+        target = resolve(publicDirectory, '.' + path);
+        rejectSharedAudio(engineRoot, target);
+        if (!target.startsWith(resolve(publicDirectory) + sep)) return {error: `src ${src} escapes public/`, status: 400};
+      }
     } catch (error) { return {error: String(error instanceof Error ? error.message : error), status: 403}; }
     if (!existsSync(target) || !statSync(target).isFile()) return {error: `no file public${path}`, status: 404};
   } else return {error: 'src must be a public path starting with "/" or an https:// URL', status: 400};

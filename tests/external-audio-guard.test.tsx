@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -20,45 +20,114 @@ test('Vite absolute paths retain POSIX roots and Windows drive letters', () => {
   assert.equal(viteFsPath('/@fs//server/share/audio.wav'), '//server/share/audio.wav');
 });
 
-test('outside projects cannot regenerate or mix another project’s shared generated audio', {timeout: 30000}, () => {
+test('outside projects generate isolated project audio and cannot read or overwrite engine or sibling project audio', {timeout: 60000}, () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-external-audio-'));
   const generated = join(engine, 'public/audio/generated');
   mkdirSync(generated, {recursive: true});
-  const shared = mkdtempSync(join(generated, 'guard-'));
+  const slug = `guard-${randomBytes(4).toString('hex')}`;
+  const shared = join(generated, slug);
+  mkdirSync(shared, {recursive: true});
   const nested = mkdtempSync(join(engine, 'guard-nested-'));
-  const slug = basename(shared);
   const existing = join(shared, 'voice.wav');
   const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
   writeFileSync(existing, 'previous project voice');
   const before = hash(existing);
+  const scoreSpec = (seed: number) => JSON.stringify({
+    slug, durationSeconds: 2, bpm: 120, key: 'C major', mood: 'warm', seed,
+    loudness: {I: -16, TP: -1},
+    sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
+    hits: [1], sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+  });
   try {
-    for (const [name, text] of [['a', 'first'], ['b', 'second']]) {
-      const project = join(temp, name), film = join(project, 'films', slug);
+    // Two separate external projects sharing the same slug generate into their own public/audio/generated/<slug>/.
+    const projA = join(temp, 'a'), projB = join(temp, 'b');
+    for (const [project, text, seed] of [[projA, 'first project line', 11], [projB, 'second project line', 22]] as const) {
+      const film = join(project, 'films', slug);
       mkdirSync(film, {recursive: true});
+      writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
       const voice = join(film, 'narration.json'), score = join(film, 'audio.json');
       writeFileSync(voice, JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'one', text}]}));
-      writeFileSync(score, '{}');
-      for (const [script, spec] of [['voice.py', voice], ['score.py', score]]) {
-        const run = spawnSync('python3', [join(engine, 'scripts/assets', script!), spec!], {cwd: engine, env: {...process.env, FRAMEFORGE_PROJECT: project}, encoding: 'utf8'});
-        assert.notEqual(run.status, 0);
-        assert.match(run.stderr, /External project generated audio is disabled/);
-        assert.equal(hash(existing), before);
-        assert.ok(!existsSync(join(film, 'narration.timing.json')));
-      }
+      writeFileSync(score, scoreSpec(seed));
+
+      // Before generating in this project, engine shared audio of the same slug is still rejected.
       process.env.FRAMEFORGE_PROJECT = project;
       assert.throws(() => encodeArgs([], [], 30, 1, [{clip: {src: `/audio/generated/${slug}/voice.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}], 'out.mp4'), /External project access to engine-generated audio is disabled/);
+
+      const voiceRun = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), voice], {cwd: engine, env: {...process.env, FRAMEFORGE_PROJECT: project}, encoding: 'utf8'});
+      assert.equal(voiceRun.status, 0, `${voiceRun.stdout}\n${voiceRun.stderr}`);
+      const scoreRun = spawnSync('python3', [join(engine, 'scripts/assets/score.py'), score], {cwd: engine, env: {...process.env, FRAMEFORGE_PROJECT: project}, encoding: 'utf8'});
+      assert.equal(scoreRun.status, 0, `${scoreRun.stdout}\n${scoreRun.stderr}`);
+
+      const ownVoice = join(project, 'public/audio/generated', slug, 'voice.wav');
+      const ownMusic = join(project, 'public/audio/generated', slug, 'music.wav');
+      const ownSfx = join(project, 'public/audio/generated', slug, 'pop.wav');
+      assert.ok(existsSync(ownVoice) && existsSync(ownMusic) && existsSync(ownSfx), 'generated audio lands under <project>/public/audio/generated/<slug>/');
+      assert.ok(existsSync(join(film, 'narration.timing.json')));
+      assert.equal(hash(existing), before, 'engine shared generated audio is untouched');
+
+      const mixVoice = encodeArgs([], [], 30, 1, [{clip: {src: `/audio/generated/${slug}/voice.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}], 'out.mp4');
+      assert.ok(mixVoice.includes(realpathSync(ownVoice)), 'encodeArgs mixes the project-local generated voice');
+      const mixMusic = encodeArgs([], [], 30, 1, [{clip: {src: `/audio/generated/${slug}/music.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}], 'out.mp4');
+      assert.ok(mixMusic.includes(realpathSync(ownMusic)), 'encodeArgs mixes the project-local generated music');
     }
+    assert.notEqual(hash(join(projA, 'public/audio/generated', slug, 'music.wav')), hash(join(projB, 'public/audio/generated', slug, 'music.wav')), 'different seeds produce distinct project-local files');
+
+    // Cross-project spec is rejected when FRAMEFORGE_PROJECT points to another project.
+    const crossRun = spawnSync('python3', [join(engine, 'scripts/assets/score.py'), join(projB, 'films', slug, 'audio.json')], {cwd: engine, env: {...process.env, FRAMEFORGE_PROJECT: projA}, encoding: 'utf8'});
+    assert.notEqual(crossRun.status, 0, 'project A cannot run score.py against project B spec');
+    assert.match(crossRun.stderr, /must stay within FRAMEFORGE_PROJECT/);
+
+    // Symlinked project public/audio/generated pointing at engine or sibling project is rejected.
+    const symlinkProj = join(temp, 'symlink-proj');
+    const symlinkFilm = join(symlinkProj, 'films', slug);
+    mkdirSync(symlinkFilm, {recursive: true});
+    mkdirSync(join(symlinkProj, 'public/audio'), {recursive: true});
+    writeFileSync(join(symlinkProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(generated, join(symlinkProj, 'public/audio/generated'), 'dir');
+    writeFileSync(join(symlinkFilm, 'narration.json'), JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'one', text: 'escape'}]}));
+    const symlinkRun = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(symlinkFilm, 'narration.json')], {cwd: engine, env: {...process.env, FRAMEFORGE_PROJECT: symlinkProj}, encoding: 'utf8'});
+    assert.notEqual(symlinkRun.status, 0, 'symlinked public/audio/generated cannot escape into engine shared output');
+    assert.match(symlinkRun.stderr, /no symlinks/);
+    assert.equal(hash(existing), before);
+
+    // Outside spec without frameforge.json cannot write to engine shared output (with or without FRAMEFORGE_PROJECT).
+    const orphan = join(temp, 'orphan'), orphanFilm = join(orphan, 'films', slug);
+    mkdirSync(orphanFilm, {recursive: true});
+    const orphanVoice = join(orphanFilm, 'narration.json');
+    writeFileSync(orphanVoice, JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'one', text: 'orphan'}]}));
     const env = {...process.env}; delete env.FRAMEFORGE_PROJECT; delete env.VIDEO_ENTRY;
-    const direct = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(temp, 'a', 'films', slug, 'narration.json')], {cwd: engine, env, encoding: 'utf8'});
-    assert.notEqual(direct.status, 0, 'an outside spec cannot silently write to engine public even without the environment variable');
+    const direct = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), orphanVoice], {cwd: engine, env, encoding: 'utf8'});
+    assert.notEqual(direct.status, 0, 'an outside spec without frameforge.json cannot write to engine public');
+    assert.equal(hash(existing), before);
+
+    // Nested project with frameforge.json invoked directly isolates output inside the nested project, never engine public.
     const nestedFilm = join(nested, 'films', slug); mkdirSync(nestedFilm, {recursive: true});
     writeFileSync(join(nested, 'frameforge.json'), JSON.stringify({films: 'films'}));
     const nestedSpec = join(nestedFilm, 'narration.json');
     writeFileSync(nestedSpec, JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'one', text: 'nested project'}]}));
     const nestedRun = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), nestedSpec], {cwd: engine, env, encoding: 'utf8'});
-    assert.notEqual(nestedRun.status, 0, 'a nested project is not an engine sample when invoked directly');
-    assert.match(nestedRun.stderr, /External project generated audio is disabled/);
-    assert.equal(hash(existing), before);
+    assert.equal(nestedRun.status, 0, `${nestedRun.stdout}\n${nestedRun.stderr}`);
+    assert.ok(existsSync(join(nested, 'public/audio/generated', slug, 'voice.wav')), 'nested project writes into its own public/audio/generated/<slug>/');
+    assert.equal(hash(existing), before, 'nested project never overwrites engine shared generated audio');
+
+    // narration-check verifies project-local voice.wav for measured timing and rejects missing/engine-only/symlinked/cross-project voice.wav.
+    const measuredTiming = JSON.stringify({slug, provider: 'say', voice: 'Samantha', totalMs: 1200, lines: [{id: 'one', text: 'hello world', startMs: 0, endMs: 1200, estimated: false}]});
+    const measuredFilm = join(projA, 'films', slug);
+    writeFileSync(join(measuredFilm, 'narration.timing.json'), measuredTiming);
+    writeFileSync(join(projB, 'films', slug, 'narration.timing.json'), measuredTiming);
+    const passCheck = spawnSync(process.execPath, [join(engine, 'scripts/narration-check.mjs'), measuredFilm], {cwd: engine, env: {...env, FRAMEFORGE_PROJECT: projA}, encoding: 'utf8'});
+    assert.equal(passCheck.status, 0, `${passCheck.stdout}\n${passCheck.stderr}`);
+    rmSync(join(projA, 'public/audio/generated', slug, 'voice.wav'));
+    const failCheck = spawnSync(process.execPath, [join(engine, 'scripts/narration-check.mjs'), measuredFilm], {cwd: engine, env: {...env, FRAMEFORGE_PROJECT: projA}, encoding: 'utf8'});
+    assert.equal(failCheck.status, 1, 'missing project voice.wav must fail even when engine has the same slug');
+    assert.match(failCheck.stdout, /voice_missing/);
+    symlinkSync(existing, join(projA, 'public/audio/generated', slug, 'voice.wav'));
+    const symlinkCheck = spawnSync(process.execPath, [join(engine, 'scripts/narration-check.mjs'), measuredFilm], {cwd: engine, env: {...env, FRAMEFORGE_PROJECT: projA}, encoding: 'utf8'});
+    assert.equal(symlinkCheck.status, 1, 'symlinked project voice.wav pointing at engine shared audio must fail');
+    assert.match(symlinkCheck.stdout, /voice_missing/);
+    const crossCheck = spawnSync(process.execPath, [join(engine, 'scripts/narration-check.mjs'), join(projB, 'films', slug)], {cwd: engine, env: {...env, FRAMEFORGE_PROJECT: projA}, encoding: 'utf8'});
+    assert.equal(crossCheck.status, 1, 'narration-check must not verify another project film under FRAMEFORGE_PROJECT');
+    assert.match(crossCheck.stdout, /voice_missing/);
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
@@ -73,7 +142,11 @@ test('outside project Vite cannot fall through to shared generated audio', {time
   const file = join(shared, 'voice.wav'); writeFileSync(file, 'sensitive sentinel');
   const alias = join(engine, 'public', `${slug}.wav`); symlinkSync(file, alias);
   writeFileSync(join(temp, 'frameforge.json'), JSON.stringify({films: 'films'}));
-  mkdirSync(join(temp, 'public')); writeFileSync(join(temp, 'public', 'music.wav'), 'project-local-audio');
+  mkdirSync(join(temp, 'public/audio/generated/own-spot'), {recursive: true});
+  writeFileSync(join(temp, 'public/audio/generated/own-spot/music.wav'), 'project-generated-music');
+  mkdirSync(join(temp, 'public/audio/generated/link-spot'), {recursive: true});
+  symlinkSync(file, join(temp, 'public/audio/generated/link-spot/voice.wav'));
+  writeFileSync(join(temp, 'public', 'music.wav'), 'project-local-audio');
   const mediaName = `${slug}.flac`, engineMedia = join(engine, 'public', mediaName);
   writeFileSync(engineMedia, 'engine music'); writeFileSync(join(temp, 'public', mediaName), 'project music');
   const imageName = `${slug}.png`, engineImage = join(engine, 'public', imageName);
@@ -111,6 +184,11 @@ syncBuiltinESMExports();`);
     assert.ok(!listing.includes(`audio/generated/${slug}/`) && !listing.includes(`${slug}.wav`), 'the shared output and its symlink alias are excluded from the listing');
     assert.equal(readFileSync(file, 'utf8'), 'sensitive sentinel');
     const local = await fetch(`${base}/music.wav`); assert.equal(await local.text(), 'project-local-audio');
+    const ownGen = await fetch(`${base}/audio/generated/own-spot/music.wav`);
+    assert.equal(ownGen.status, 200); assert.equal(ownGen.headers.get('content-type'), 'audio/wav'); assert.equal(await ownGen.text(), 'project-generated-music');
+    const ownGenRange = await fetch(`${base}/audio/generated/own-spot/music.wav`, {headers: {Range: 'bytes=0-6'}});
+    assert.equal(ownGenRange.status, 206); assert.equal(await ownGenRange.text(), 'project');
+    assert.equal((await fetch(`${base}/audio/generated/link-spot/voice.wav`)).status, 403, 'symlink inside project public/audio/generated is rejected');
     const range = await fetch(`${base}/music.wav`, {headers: {Range: 'bytes=1-4'}});
     assert.equal(range.status, 206); assert.equal(await range.text(), 'roje');
     assert.equal((await fetch(`${base}/music.wav`, {method: 'HEAD'})).headers.get('content-length'), '19');
@@ -176,4 +254,43 @@ registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} duration
     assert.equal(decoded.status, 0, decoded.stderr.toString());
     assert.ok(decoded.stdout.some(byte => byte !== 0), 'the output contains the locally authored sound');
   } finally { rmSync(temp, {recursive: true, force: true}); }
+});
+
+test('external project audio.json generates under project public and mixes into the saved render without touching engine public', {timeout: 120000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-project-gen-audio-'));
+  const slug = `gen-${randomBytes(4).toString('hex')}`;
+  const project = join(temp, 'project');
+  const film = join(project, 'films', slug);
+  mkdirSync(film, {recursive: true});
+  writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  symlinkSync(join(engine, 'node_modules'), join(project, 'node_modules'), 'dir');
+  writeFileSync(join(film, 'audio.json'), JSON.stringify({
+    slug, durationSeconds: 2, bpm: 120, key: 'C major', mood: 'warm', seed: 17,
+    loudness: {I: -16, TP: -1},
+    sections: [{from: 0, to: 1, energy: 0.5}, {from: 1, to: 2, energy: 0.7}],
+    hits: [1], sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+  }));
+  const entry = join(film, 'entry.tsx');
+  writeFileSync(entry, `import {AbsoluteFill, Audio, Composition, registerRoot} from 'frameforge';
+function Film(){return <AbsoluteFill style={{background:'#234'}}><Audio src="/audio/generated/${slug}/music.wav" /></AbsoluteFill>}
+registerRoot(() => <Composition id="GenAudio" component={Film} fps={30} durationInFrames={60} width={128} height={128}/>);`);
+  const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
+  const address = socket.address(); assert.ok(address && typeof address !== 'string'); const port = address.port;
+  await new Promise<void>(done => socket.close(() => done()));
+  const env: NodeJS.ProcessEnv = {...process.env, FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(port)}; delete env.VIDEO_ENTRY;
+  const output = join(project, 'gen.mp4');
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  try {
+    const render = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'GenAudio', output, '--concurrency', '1'], {cwd: engine, env, encoding: 'utf8', timeout: 100000});
+    assert.equal(render.status, 0, `${render.stdout}\n${render.stderr}`);
+    assert.ok(existsSync(join(project, 'public/audio/generated', slug, 'music.wav')), 'music.wav is generated inside the external project');
+    assert.ok(existsSync(join(project, 'public/audio/generated', slug, 'pop.wav')), 'sfx wav is generated inside the external project');
+    assert.ok(!existsSync(join(engine, 'public/audio/generated', slug)), 'engine public/audio/generated has no files for the external slug');
+    const decoded = spawnSync(ffmpeg, ['-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'], {maxBuffer: 4 << 20});
+    assert.equal(decoded.status, 0, decoded.stderr.toString());
+    assert.ok(decoded.stdout.some(byte => byte !== 0), 'the rendered MP4 contains non-silent generated audio');
+  } finally {
+    rmSync(temp, {recursive: true, force: true});
+    rmSync(join(engine, 'public/audio/generated', slug), {recursive: true, force: true});
+  }
 });

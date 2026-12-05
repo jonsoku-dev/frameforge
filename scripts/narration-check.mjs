@@ -3,7 +3,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {externalProject} from './audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot} from './audio-guard.mjs';
 
 export const RATES = {ko: 8, en: 4, ja: 7};
 const UNIT = {ko: 'syllables', en: 'words', ja: 'characters'};
@@ -59,7 +59,18 @@ function main(argv) {
   const scenes = flag('--scenes') ? flag('--scenes').split(',').map(Number) : prompt ? scenesFromPrompt(readFileSync(resolve(folder, prompt), 'utf8')) : [];
   const rates = {...RATES};
   for (const language of Object.keys(RATES)) if (flag(`--rate-${language}`)) rates[language] = Number(flag(`--rate-${language}`));
-  const findings = checkNarration({timing, language, durationInFrames: duration ? Number(duration[1]) : null, fps: Number(flag('--fps') ?? 30), scenes, rates, voiceExists: !externalProject(root) && existsSync(join(root, 'public', 'audio', 'generated', timing.slug, 'voice.wav'))});
+  let voiceExists = false;
+  if (typeof timing.slug === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(timing.slug)) {
+    if (!externalProject(root, folder)) {
+      voiceExists = existsSync(join(root, 'public', 'audio', 'generated', timing.slug, 'voice.wav'));
+    } else {
+      const project = projectRoot(root, folder);
+      if (project && !hasSymlinkEscape(project, folder)) {
+        try { voiceExists = projectPublicMedia(root, `/audio/generated/${timing.slug}/voice.wav`, project) !== null; } catch { voiceExists = false; }
+      }
+    }
+  }
+  const findings = checkNarration({timing, language, durationInFrames: duration ? Number(duration[1]) : null, fps: Number(flag('--fps') ?? 30), scenes, rates, voiceExists});
   if (argv.includes('--json')) console.log(JSON.stringify({ok: findings.length === 0, language, lines: timing.lines.length, totalMs: timing.totalMs, scenes, findings}, null, 1));
   else {
     for (const f of findings) console.log(`FAIL ${f.code}: ${f.message}\n  fix: ${f.fix}`);

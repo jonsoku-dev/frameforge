@@ -13,7 +13,7 @@ Providers, in `auto` order (a spec's voice.provider pins one):
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, wave
 import numpy as np
 import score, sfx
-from audio_guard import require_local_output
+from audio_guard import assert_not_symlink, resolve_audio_output, safe_generated_folder
 
 ROOT, SR, OUT = score.ROOT, score.SR, score.OUT
 FFPROBE = os.environ.get('FFPROBE_PATH') or os.environ.get('FFPROBE', 'ffprobe')
@@ -135,8 +135,9 @@ def line_hash(provider, voice, language, rate, text):
     return hashlib.sha256(json.dumps([provider, voice, language, rate, text, GENERATION]).encode()).hexdigest()[:16]
 
 
-def generate(path, force, out_root=OUT):
-    require_local_output(ROOT, path, os.path.realpath(out_root) == os.path.realpath(OUT))
+def generate(path, force, out_root=None):
+    explicit_out = None if out_root is None else out_root
+    project_root, resolved_out = resolve_audio_output(ROOT, path, explicit_out)
     began = time.time()
     with open(path, 'rb') as f:
         try:
@@ -146,7 +147,9 @@ def generate(path, force, out_root=OUT):
     validate(spec, path)
     provider, voice, skipped = pick(spec)
     language, rate = spec['language'], spec.get('rate')
-    folder = os.path.join(out_root, spec['slug'], 'voice')
+    slug_folder = safe_generated_folder(ROOT, project_root, resolved_out, spec['slug'])
+    folder = os.path.join(slug_folder, 'voice')
+    assert_not_symlink(folder, 'voice cache directory')
     os.makedirs(folder, exist_ok=True)
     pieces, lines, cached = [], [], 0
     cursor = spec.get('leadMs', 0)
@@ -180,7 +183,7 @@ def generate(path, force, out_root=OUT):
         total_ms = lines[-1]['endMs']
         mix = np.concatenate(pieces, axis=1)[:, :total_ms * SR // 1000]
         mix = np.pad(mix, ((0, 0), (0, total_ms * SR // 1000 - mix.shape[1])))
-        final = os.path.join(out_root, spec['slug'], 'voice.wav')
+        final = os.path.join(slug_folder, 'voice.wav')
         src, out = os.path.join(tmp, 'raw.wav'), os.path.join(tmp, 'voice.wav')
         loudness = {}
         if np.abs(mix).max() > 0:
@@ -193,7 +196,9 @@ def generate(path, force, out_root=OUT):
             write_wav(out, mix)
         os.replace(out, final)
     timing = {'slug': spec['slug'], 'provider': provider, 'voice': voice, 'totalMs': total_ms, 'lines': lines}
-    with open(os.path.join(os.path.dirname(os.path.abspath(path)), 'narration.timing.json'), 'w') as f:
+    timing_path = os.path.join(os.path.dirname(os.path.abspath(path)), 'narration.timing.json')
+    assert_not_symlink(timing_path, 'narration.timing.json')
+    with open(timing_path, 'w') as f:
         json.dump(timing, f, indent=2, ensure_ascii=False)
         f.write('\n')
     with open(os.path.join(folder, 'manifest.json'), 'w') as f:
@@ -241,7 +246,7 @@ if __name__ == '__main__':
     if args == ['--self-check']:
         self_check()
         sys.exit(0)
-    out_root = OUT
+    out_root = None
     if '--out' in args:  # self-check only: keep generated files out of public/
         i = args.index('--out')
         out_root = args[i + 1]

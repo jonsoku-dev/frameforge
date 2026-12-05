@@ -6,7 +6,7 @@ Writes public/audio/generated/<slug>/music.wav and <sfx name>.wav. Format and po
 """
 import glob, hashlib, json, os, re, subprocess, sys, tempfile, time, wave, zlib
 import numpy as np
-from audio_guard import require_local_output
+from audio_guard import resolve_audio_output, safe_generated_folder
 import sfx as sfx_sources
 
 SR = 48000
@@ -1012,7 +1012,7 @@ def validate(s, path):
 
 def generate(path, force):
     global rng
-    require_local_output(ROOT, path)
+    project_root, out_root = resolve_audio_output(ROOT, path)
     began = time.time()
     with open(path, 'rb') as f:
         raw = f.read()
@@ -1022,7 +1022,7 @@ def generate(path, force):
         fail(path, f'not JSON: {error}')
     validate(spec, path)
     digest = hashlib.sha256(raw + GENERATION.encode()).hexdigest()  # bump GENERATION to invalidate every old output
-    folder = os.path.join(OUT, spec['slug'])
+    folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'])
     files = ['music.wav'] + [x['name'] + '.wav' for x in spec['sfx']]
     sidecar = os.path.join(folder, '.spec.sha256')
     if not force and all(os.path.exists(os.path.join(folder, f)) for f in files) and os.path.exists(sidecar) and open(sidecar).read().strip() == digest:
