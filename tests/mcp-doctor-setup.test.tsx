@@ -41,6 +41,7 @@ function makeMinimalEngine(dest: string, {includeSource = false} = {}) {
     'package.json',
     'package-lock.json',
     'bin/frameforge.mjs',
+    'styles',
     'mcp/entry.mjs',
     'mcp/server.bundle.mjs',
     'mcp/server.bundle.THIRD_PARTY_NOTICES.txt',
@@ -506,6 +507,13 @@ console.log('simulated npm ci ok in ' + cwd);
     // Dependency-free tools work before setup.
     const skillList = JSON.parse(body(await call('read_skill'))) as string[];
     assert.ok(skillList.includes('frameforge-motion'));
+    const styleList = await call('style_list');
+    assert.ok(!styleList.isError, body(styleList));
+    for (const {id} of JSON.parse(body(styleList))) {
+      const style = await call('style_get', {id});
+      assert.ok(!style.isError, body(style));
+      assert.equal(JSON.parse(body(style)).style.id, id);
+    }
     assert.ok(!(await call('project_init', {dir: project})).isError);
     assert.ok(!(await call('film_new', {slug: 'hello-spot'})).isError);
     const listed = JSON.parse(body(await call('film_list')));
