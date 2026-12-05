@@ -92,7 +92,9 @@ test('scripts/build-mcp.mjs --check executes and detects drift even when invoked
   const linkEngine = join(scratch, 'link-engine');
   try {
     makeMinimalEngine(realEngine, {includeSource: true});
-    cpSync(join(ENGINE, 'scripts/build-mcp.mjs'), join(realEngine, 'scripts/build-mcp.mjs'));
+    for (const file of ['scripts/build-mcp.mjs', 'scripts/style-kit-api.mjs', 'tsconfig.json']) {
+      cpSync(join(ENGINE, file), join(realEngine, file));
+    }
     symlinkSync(join(ENGINE, 'node_modules'), join(realEngine, 'node_modules'));
     symlinkSync(realEngine, linkEngine);
 
