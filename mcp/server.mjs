@@ -132,6 +132,10 @@ const tail = (s, n = 4000) => s.length > n ? `...${s.slice(-n)}` : s;
 /** A CLI result as tool output: the output on success, the output and stderr as an error otherwise. */
 const result = ({code, stdout, stderr}) => code === 0 ? text(tail(stdout || 'ok')) : text(`exit ${code}\n${tail(stdout, 2000)}\n${tail(stderr)}`.trim(), true);
 
+/** Short preamble prepended once when `read_skill` serves a repository-clone engine doc (`docs/*`). */
+export const DOCS_MCP_PREAMBLE =
+  '> **Note for MCP-only hosts:** This engine doc is written for repository-clone users. On MCP-only hosts, replace CLI commands in this doc with their corresponding MCP tools (see the CLI-to-MCP table in `frameforge-best-practices`) or skip repository-clone-only commands and report them as skipped; any other paths mentioned below that are not in the `read_skill` list cannot be read directly.\n\n';
+
 /** Engine reference docs exposed read-only through `read_skill` without duplicating files. */
 export const SKILL_DOCS = {
   'docs/audio-score': 'docs/audio-score.md',
@@ -486,7 +490,8 @@ export function buildServer(state) {
     const names = skillNames();
     if (!name) return text(names);
     if (!names.includes(name)) throw new Error(`Unknown skill ${name}. Known: ${names.join(', ')}`);
-    return text(readFileSync(resolveSkillFile(name), 'utf8'));
+    const raw = readFileSync(resolveSkillFile(name), 'utf8');
+    return text(Object.hasOwn(SKILL_DOCS, name) ? `${DOCS_MCP_PREAMBLE}${raw}` : raw);
   });
 
   for (const [name, {skill, title, steps}] of Object.entries(WORKFLOW)) server.registerPrompt(name, {title, description: `${title} with the Frameforge tools, end to end`, argsSchema: {request: z.string().describe('What the user asked for, verbatim')}}, ({request}) => ({

@@ -52,7 +52,7 @@ Check markings on deforming surfaces after the surface's modifiers too. A cloth 
 
 ## Self-review loop
 
-Render, Read the PNG, change one variable (IOR, absorption, frost, view, look), render again. Use `frameforge-3d-lighting` when the reflection environment is the cause. Isolate variables for diagnosis, but allow a documented coordinated material/light change when the intended appearance requires it. For glass compare an EEVEE preview with one Cycles frame before you commit to an engine.
+Render (`blender` with `frames: "0"` on MCP hosts, or CLI `--frames 0`), inspect the PNG (via `still` on MCP hosts or `Read` on a clone), change one variable (IOR, absorption, frost, view, look), render again. Use `frameforge-3d-lighting` when the reflection environment is the cause. Isolate variables for diagnosis, but allow a documented coordinated material/light change when the intended appearance requires it. For glass compare an EEVEE preview with one Cycles frame before you commit to an engine.
 
 ## Constraints
 

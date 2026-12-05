@@ -8,7 +8,7 @@ description: Make deterministic motion-graphics and explainer videos with the Fr
 
 Motion-graphics films (showreel, ident, launch, promo, "show off") follow `frameforge-motion` only; the rules below are for explainers, process, caption, chart and data films.
 
-The task skills (`frameforge-create`, `frameforge-assets`, `frameforge-audio`, `frameforge-render`, `frameforge-studio`, `frameforge-check`) and the lever skills (`frameforge-blocks`, `frameforge-voice`, `frameforge-3d`, `frameforge-generative`) provide workflows and references. On a repository clone, the repository root is two folders above this file (it holds `package.json` with `"name": "frameforge-local"`). On MCP-only hosts, read every referenced skill, reference, or doc by its name with `read_skill` and use the MCP tools listed below; skip steps marked repository-clone-only and report that they were skipped.
+The task skills (`frameforge-create`, `frameforge-assets`, `frameforge-audio`, `frameforge-render`, `frameforge-studio`, `frameforge-check`) and the lever skills (`frameforge-blocks`, `frameforge-voice`, `frameforge-3d`, `frameforge-generative`) provide workflows and references. Read only the reference file your step needs. On a repository clone, the repository root is two folders above this file (it holds `package.json` with `"name": "frameforge-local"`) and every repository path below is relative to it. On MCP-only hosts, when you read a referenced skill, reference, or doc, call `read_skill` with its name and use the MCP tools listed below; skip steps marked repository-clone-only and report that they were skipped.
 
 ## The one workflow
 

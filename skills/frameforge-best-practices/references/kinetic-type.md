@@ -14,7 +14,7 @@ Type wins when the motion does what the sentence says. Type laid over an effect,
 
 - DOM type is what the render audit measures. A chromatic split or echo marks its copies `aria-hidden="true"` or `data-fx="ghost"`, so the audit reads the word once.
 - Canvas and shader type is not audited: check size (headline at least 10 % of the short side), the 5 % margin and contrast on the contact sheet.
-- Follow the font-loading rule in `frameforge-best-practices/bespoke` (Fonts) for DOM and canvas alike.
+- Follow the font-loading rule in `frameforge-best-practices/bespoke` (Fonts), including its DOM vs `<Canvas2D>` loading limits.
 - A glyph mask that clips ink fails the render with `Clipped text`; give masks room (`blockMask` from `@/blocks` is one ready mask) or mark an intentional overflow `data-clip="allow"`.
 
 ## Self-check

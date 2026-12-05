@@ -17,7 +17,7 @@ import {LowerThird, GlyphRise, StatCard} from '@/blocks';
 | `out` / `duration` | 퇴장이 시작되는 절대 프레임, 또는 `at`부터의 길이. 둘 다 없으면 끝까지 머문다. 퇴장은 등장과 같은 축을 거꾸로 간다 |
 | `fps` | 기본 30. 스프링 계산에 쓴다 |
 | `palette` | `{ink, paper, accent, soft}`. 어두운 장면에서는 `{...palette, ink: paper, paper: ink}`처럼 바꿔 넘긴다 |
-| `fonts` | `{display, ui}`. `googleFont()`가 돌려준 font-family 문자열 |
+| `fonts` | `{display, ui}`. CSS font-family 문자열(로딩 규칙은 `frameforge-best-practices/bespoke`의 Fonts 절 참고) |
 | `size` | 블록의 주 글자 크기(px). 호출자가 짧은 변에서 정한다. 보조 글자는 0.7×(토스트 본문·시간과 말풍선 이니셜은 0.8×)이므로 보조 글자가 있는 블록은 짧은 변의 5% 이상, 헤드라인 블록은 10% 이상 |
 | `x`, `y` | px 위치. 없으면 `align`(`left`·`center`·`right`)으로 세이프 영역(좌우 5%) 안에 세로 가운데 놓는다. 로어서드와 티커는 기본이 아래 8% |
 | `id` | 모션 프로브 키. 기본 `<블록>-<at>`. 같은 프레임에 같은 블록을 둘 두면 다르게 준다 |

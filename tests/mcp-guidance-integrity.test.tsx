@@ -19,23 +19,68 @@ const NON_SKILL_FRAMEFORGE_IDS = new Set([
   'frameforge-reviewer',
   'frameforge-mcp',
 ]);
-const CLONE_ONLY_COMMANDS = [
-  /\bnpx\s+tsc\b/,
-  /\bnpm\s+test\b/,
-  /\bnpx\s+tsx\s+--test\b/,
-  /\bscore-report\.py\b/,
-  /\bsnapshot-diff\.mjs\b/,
-  /\bnpm\s+run\s+beats\b/,
-  /\bnpm\s+run\s+geo\b/,
-  /\bgeo\.py\s+--self-check\b/,
-  /\bblender\.py\s+--self-check\b/,
-  /\bmodels\.py\s+--self-check\b/,
-  /\bvoice\.py\s+--self-check\b/,
-  /\bnpm\s+run\s+skill:install\b/,
-  /--inspect\b/,
-  /--review\b/,
+const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
+  {pattern: /\bnpx\s+tsc\b/g, label: 'npx tsc'},
+  {pattern: /\bnpm\s+test\b/g, label: 'npm test'},
+  {pattern: /\bnpx\s+tsx\s+--test\b/g, label: 'npx tsx --test'},
+  {pattern: /\bscore-report\.py\b/g, label: 'score-report.py'},
+  {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
+  {pattern: /\bnpm\s+run\s+beats\b/g, label: 'npm run beats'},
+  {pattern: /\bnpm\s+run\s+geo\b/g, label: 'npm run geo'},
+  {pattern: /\bgeo\.py\s+--self-check\b/g, label: 'geo.py --self-check'},
+  {pattern: /\bblender\.py\s+--self-check\b/g, label: 'blender.py --self-check'},
+  {pattern: /\bmodels\.py\s+--self-check\b/g, label: 'models.py --self-check'},
+  {pattern: /\bvoice\.py\s+--self-check\b/g, label: 'voice.py --self-check'},
+  {pattern: /\bnpm\s+run\s+skill:install\b/g, label: 'npm run skill:install'},
+  {pattern: /(?<![a-zA-Z0-9-])--inspect\b/g, label: '--inspect', flag: '--inspect'},
+  {pattern: /(?<![a-zA-Z0-9-])--review\b/g, label: '--review', flag: '--review'},
+  {pattern: /(?<![a-zA-Z0-9-])--pipe\b/g, label: '--pipe', flag: '--pipe'},
+  {pattern: /(?<![a-zA-Z0-9-])--force\b/g, label: '--force', flag: '--force'},
+  {pattern: /(?<![a-zA-Z0-9-])--hold\b/g, label: '--hold', flag: '--hold'},
+  {pattern: /(?<![a-zA-Z0-9-])--scenes\b/g, label: '--scenes', flag: '--scenes'},
+  {pattern: /(?<![a-zA-Z0-9-])--window\b/g, label: '--window', flag: '--window'},
 ];
-const CLONE_ONLY_MARKER = /repository-clone-only|clone-only|on a repository clone/i;
+const CLONE_ONLY_MARKER = /\b(?:repository-clone-only|clone-only)\b/i;
+
+/** Splits one prose line into sentence/semicolon clauses outside backticks so clone-only markers must attach to the command's own clause. */
+function splitClauses(line: string): {start: number; end: number; text: string}[] {
+  const out: {start: number; end: number; text: string}[] = [];
+  let inCode = false;
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === '`') {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const next = line[i + 1] ?? '';
+    if (ch === ';') {
+      out.push({start, end: i + 1, text: line.slice(start, i + 1)});
+      start = i + 1;
+      continue;
+    }
+    if ((ch === '.' || ch === '?' || ch === '!') && (next === '' || /\s/.test(next))) {
+      // Do not split on numbered list markers ("1. ") or abbreviations ("e.g.", "i.e.").
+      const before = line.slice(start, i);
+      if (/^\s*\d+$/.test(before) || /\b(?:e\.g|i\.e)$/i.test(before)) continue;
+      out.push({start, end: i + 1, text: line.slice(start, i + 1)});
+      start = i + 1;
+    }
+  }
+  if (start < line.length) out.push({start, end: line.length, text: line.slice(start)});
+  return out;
+}
+
+/** Extracts backticked lowercase tool names from a list fragment (skipping parenthetical option lists like `(with optional ...)`). */
+function extractBacktickedTools(fragment: string): string[] {
+  const stripped = fragment.replace(/\([^)]*\)/g, ' ');
+  const found: string[] = [];
+  for (const m of stripped.matchAll(/`([a-z][a-z0-9_]*)`/g)) {
+    found.push(m[1]!);
+  }
+  return found;
+}
 
 /** Validates skills, references, prompts, agents, and commands against live `read_skill` names and MCP `tools/list`. */
 export function validateGuidanceTexts(
@@ -59,9 +104,32 @@ export function validateGuidanceTexts(
     }
     const content = fm ? fm[2] : text;
     const lines = content.split('\n');
+    let inFence = false;
+    let fenceIntro = '';
+    let mcpToolColIndex = -1;
+
     for (let idx = 0; idx < lines.length; idx++) {
       const line = lines[idx]!;
       const loc = `${source}:${idx + 1}`;
+
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+
+      const trimmed = line.trim();
+      const isTableRow = !inFence && trimmed.startsWith('|') && trimmed.endsWith('|');
+      if (isTableRow) {
+        const cells = trimmed.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[-:\s]+$/.test(c))) continue;
+        const mcpCol = cells.findIndex(c => /^MCP\s+tool$/i.test(c));
+        if (mcpCol >= 0) {
+          mcpToolColIndex = mcpCol;
+          continue;
+        }
+      } else {
+        mcpToolColIndex = -1;
+      }
 
       // 1. Disallow relative/file-path references and markdown file links to skills or repo docs.
       for (const m of line.matchAll(/\.\.\/[a-zA-Z0-9_./-]+\.md/g)) {
@@ -98,29 +166,99 @@ export function validateGuidanceTexts(
         if (!skillNames.has(ref)) errors.push(`${loc}: referenced guidance "${ref}" is not in read_skill list`);
       }
 
-      // 3. Every named MCP tool must exist in `tools/list`.
-      for (const m of line.matchAll(/mcp__plugin_frameforge_frameforge__([a-z0-9_]+)/g)) {
-        if (!toolNames.has(m[1]!)) errors.push(`${loc}: MCP tool "${m[1]}" is not in tools/list`);
-      }
-      for (const m of line.matchAll(/\bMCP\s+tool\s+`([a-z0-9_]+)`/gi)) {
-        if (!toolNames.has(m[1]!)) errors.push(`${loc}: MCP tool "${m[1]}" is not in tools/list`);
-      }
-      for (const m of line.matchAll(/`([a-z][a-z0-9]*_[a-z0-9_]+)`/g)) {
-        const ident = m[1]!;
-        // Ignore known non-tool snake_case identifiers (GLSL uniforms, audit codes, seam codes, narration codes, env/props).
-        if (/^(?:u_|seam_|line_|scene_|embed_|voice_|text_|element_|subject_|corner_|contrast_|audio_snapshot(?:_manifest)?$|frame_range$|idempotent_frames$|max_dimension$|timeout_minutes$|iso_a3$|adm0_a3$|marble_bust_01$|horse_statue_01$|rubber_duck_toy$|vintage_pocket_watch$|ceramic_vase_01$|transient_db$|over_before_db$|node_modules$|no_)/.test(ident)) {
-          continue;
+      // 3. Every named MCP tool (single-word or snake_case) must exist in `tools/list`.
+      if (!inFence) {
+        const checkTool = (name: string, kind: string) => {
+          if (!toolNames.has(name) && !promptNames.has(name)) {
+            errors.push(`${loc}: ${kind} "${name}" is not in tools/list`);
+          }
+        };
+        for (const m of line.matchAll(/mcp__plugin_frameforge_frameforge__([a-z0-9_]+)/g)) {
+          if (!toolNames.has(m[1]!)) errors.push(`${loc}: MCP tool "${m[1]}" is not in tools/list`);
         }
-        if (ident === 'frameforge_frameforge' || ident.startsWith('mcp__')) continue;
-        if (!toolNames.has(ident) && !promptNames.has(ident)) errors.push(`${loc}: snake_case tool reference "${ident}" is not in tools/list`);
+        for (const m of line.matchAll(/\bMCP(?:\s+tools?|:)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
+          for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP tool');
+        }
+        // Catch "<tool> tool" / "<tool> MCP tool" (excluding explicit negations like "no MCP `geo` tool" and "<server> MCP tool `<name>`").
+        for (const m of line.matchAll(/`([a-z][a-z0-9_]*)`\s+(?:MCP\s+)?tool\b/g)) {
+          const at = m.index ?? 0;
+          const before = line.slice(Math.max(0, at - 24), at);
+          const after = line.slice(at + m[0].length);
+          if (/\b(?:no|not\s+an?|without\s+(?:an?\s+)?)\s*(?:MCP\s+)?$/i.test(before)) continue;
+          if (/^\s+`[a-z][a-z0-9_]*`/.test(after)) continue;
+          checkTool(m[1]!, 'MCP tool');
+        }
+        // Catch "<verb> `tool`" (case-sensitive lowercase identifier, e.g. "Run `bogustool` on MCP hosts.").
+        for (const m of line.matchAll(/\b(?:[Rr]un|[Cc]all|[Ii]nvoke)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
+          for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'tool invocation');
+        }
+        // Catch "`tool` ... on MCP hosts" (single or slash/comma-separated tools; skip sub-action arg like "`film_files` `delete` on MCP hosts").
+        for (const m of line.matchAll(/((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)(?:\s+with\b[^,;.)]*)?\s+on\s+MCP(?:-only)?\s+hosts?\b/g)) {
+          const before = line.slice(0, m.index ?? 0);
+          if (/`[a-z][a-z0-9_]*`\s+$/.test(before)) continue;
+          for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP-host tool');
+        }
+        // Catch "On MCP hosts, use/call/run/invoke `tool`..."
+        for (const m of line.matchAll(/\b[Oo]n\s+MCP(?:-only)?\s+hosts?[,:]?\s+(?:use|call|run|invoke)\s+((?:`[a-z][a-z0-9_]*`(?:\s*\([^)]*\))?(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
+          for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP-host tool');
+        }
+        // Catch tools named in the "MCP tool" column of command tables.
+        if (isTableRow && mcpToolColIndex >= 0) {
+          const cells = trimmed.slice(1, -1).split('|').map(c => c.trim());
+          const cell = cells[mcpToolColIndex] ?? '';
+          for (const name of extractBacktickedTools(cell)) checkTool(name, 'Commands table MCP tool');
+        }
+        // Catch unknown snake_case tool/prompt identifiers anywhere in guidance text.
+        for (const m of line.matchAll(/`([a-z][a-z0-9]*_[a-z0-9_]+)`/g)) {
+          const ident = m[1]!;
+          // Ignore known non-tool snake_case identifiers (GLSL uniforms, audit codes, seam codes, narration codes, env/props).
+          if (/^(?:u_|seam_|line_|scene_|embed_|voice_|text_|element_|subject_|corner_|contrast_|audio_snapshot(?:_manifest)?$|frame_range$|idempotent_frames$|max_dimension$|timeout_minutes$|iso_a3$|adm0_a3$|marble_bust_01$|horse_statue_01$|rubber_duck_toy$|vintage_pocket_watch$|ceramic_vase_01$|transient_db$|over_before_db$|node_modules$|no_)/.test(ident)) {
+            continue;
+          }
+          if (ident === 'frameforge_frameforge' || ident.startsWith('mcp__')) continue;
+          checkTool(ident, 'snake_case tool reference');
+        }
       }
 
-      // 4. Every clone-only CLI command must carry a repository-clone-only marker on the same line (or description frontmatter skipped).
-      for (const pattern of CLONE_ONLY_COMMANDS) {
-        if (pattern.test(line) && !CLONE_ONLY_MARKER.test(line)) {
-          errors.push(`${loc}: clone-only command matching ${pattern} lacks repository-clone-only marker`);
+      // 4. Every clone-only CLI command or flag must carry a clone-only marker on its own command/clause (not merely earlier on the same line).
+      if (inFence) {
+        for (const {pattern, label, flag} of CLONE_ONLY_COMMANDS) {
+          pattern.lastIndex = 0;
+          for (const _m of line.matchAll(pattern)) {
+            const hasMarker = CLONE_ONLY_MARKER.test(fenceIntro) && (!flag || fenceIntro.includes(flag));
+            if (!hasMarker) {
+              errors.push(`${loc}: fenced clone-only command/flag "${label}" lacks a repository-clone-only marker in its introducing line`);
+            }
+          }
+        }
+      } else if (isTableRow) {
+        const cells = trimmed.slice(1, -1).split('|').map(c => c.trim());
+        const mcpCell = mcpToolColIndex >= 0 ? (cells[mcpToolColIndex] ?? '') : cells[cells.length - 1] ?? '';
+        for (const {pattern, label, flag} of CLONE_ONLY_COMMANDS) {
+          pattern.lastIndex = 0;
+          for (const _m of line.matchAll(pattern)) {
+            const rowCloneOnly = /^\s*repository-clone-only\b/i.test(mcpCell) || /^\s*clone-only\b/i.test(mcpCell);
+            const flagMarked = flag ? (CLONE_ONLY_MARKER.test(mcpCell) && mcpCell.includes(flag)) : CLONE_ONLY_MARKER.test(mcpCell);
+            if (!rowCloneOnly && !flagMarked) {
+              errors.push(`${loc}: table clone-only command/flag "${label}" lacks repository-clone-only marker in MCP column`);
+            }
+          }
+        }
+      } else {
+        const clauses = splitClauses(line);
+        for (const {pattern, label} of CLONE_ONLY_COMMANDS) {
+          pattern.lastIndex = 0;
+          for (const m of line.matchAll(pattern)) {
+            const at = m.index ?? 0;
+            const clause = clauses.find(c => at >= c.start && at < c.end)?.text ?? line;
+            if (!CLONE_ONLY_MARKER.test(clause)) {
+              errors.push(`${loc}: clone-only command/flag "${label}" lacks repository-clone-only marker in its clause`);
+            }
+          }
         }
       }
+
+      if (!inFence && trimmed.length > 0) fenceIntro = line;
     }
   }
   return errors;
@@ -154,11 +292,23 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     const skillList = JSON.parse(body(await call('read_skill'))) as string[];
     const skillNames = new Set(skillList);
 
-    // Every advertised read_skill name must actually return non-empty content.
+    // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
+    const docNames = skillList.filter(name => name.startsWith('docs/'));
+    assert.ok(docNames.length >= 13, `expected at least 13 docs/* entries, got ${docNames.length}`);
     for (const name of skillList) {
       const res = await call('read_skill', {name});
       assert.equal(res.isError, false, `read_skill(${name}) failed: ${body(res)}`);
-      assert.ok(body(res).trim().length > 0, `read_skill(${name}) returned empty content`);
+      const text = body(res);
+      assert.ok(text.trim().length > 0, `read_skill(${name}) returned empty content`);
+      if (name.startsWith('docs/')) {
+        assert.match(text, /^> \*\*Note for MCP-only hosts:\*\*/);
+        assert.match(text.split('\n')[0]!, /repository-clone/i);
+        assert.match(text.split('\n')[0]!, /frameforge-best-practices/);
+        assert.match(text.split('\n')[0]!, /read_skill/);
+        assert.equal(text.match(/> \*\*Note for MCP-only hosts:\*\*/g)?.length, 1, `preamble must appear once in ${name}`);
+      } else {
+        assert.doesNotMatch(text, /^> \*\*Note for MCP-only hosts:\*\*/, `non-doc ${name} must not carry the docs preamble`);
+      }
     }
 
     const entries: GuidanceEntry[] = [];
@@ -178,22 +328,32 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     const errors = validateGuidanceTexts(entries, {skillNames, toolNames, promptNames});
     assert.deepEqual(errors, [], `guidance integrity failures:\n${errors.join('\n')}`);
 
-    // Verify font guidance unification: kinetic-type no longer contradicts bespoke.md.
+    // Verify font guidance unification and factual accuracy against engine behavior.
     const kinetic = body(await call('read_skill', {name: 'frameforge-best-practices/kinetic-type'}));
     const bespoke = body(await call('read_skill', {name: 'frameforge-best-practices/bespoke'}));
+    const bestPractices = body(await call('read_skill', {name: 'frameforge-best-practices'}));
+    const samplesRules = body(await call('read_skill', {name: 'docs/samples-rules'}));
     assert.doesNotMatch(kinetic, /never a system face/i);
+    assert.doesNotMatch(kinetic, /for DOM and canvas alike/i);
     assert.match(kinetic, /frameforge-best-practices\/bespoke/);
     assert.match(bespoke, /loadFont/);
     assert.match(bespoke, /googleFont/);
+    assert.match(bespoke, /public\/fonts\/line-seed\//);
+    assert.match(bespoke, /cannot serve custom font files/i);
+    assert.match(bespoke, /does not await `loadFont\(\)`/);
+    assert.match(samplesRules, /frameforge-best-practices\/bespoke/);
+    // Verify selective-reading rule is preserved (not inverted to "read every referenced").
+    assert.match(bestPractices, /Read only the reference file your step needs\./);
+    assert.doesNotMatch(bestPractices, /read every referenced/i);
   } finally {
     await client.close();
     rmSync(scratch, {recursive: true, force: true});
   }
 });
 
-test('guidance validator fails on an unresolved reference, a nonexistent MCP tool, and an unmarked clone-only command', () => {
+test('guidance validator fails on unresolved refs, nonexistent single-word or snake_case tools, same-line clone-only loopholes, and unmarked clone-only flags', () => {
   const skillNames = new Set(['frameforge-check', 'frameforge-check/review', 'docs/audio-score']);
-  const toolNames = new Set(['check', 'read_skill', 'video_frames', 'media_info']);
+  const toolNames = new Set(['check', 'read_skill', 'video_frames', 'media_info', 'render', 'lint']);
 
   const badRefErrors = validateGuidanceTexts(
     [{source: 'synthetic/bad-ref.md', text: 'Follow `frameforge-check/missing` and `../other/SKILL.md` and `docs/missing.md`.'}],
@@ -204,16 +364,36 @@ test('guidance validator fails on an unresolved reference, a nonexistent MCP too
   assert.ok(badRefErrors.some(e => e.includes('docs/missing.md')), `expected doc path error, got: ${badRefErrors.join('; ')}`);
 
   const badToolErrors = validateGuidanceTexts(
-    [{source: 'synthetic/bad-tool.md', text: '---\ntools: mcp__plugin_frameforge_frameforge__nonexistent_tool\n---\nCall MCP tool `missing_tool` or `ghost_action`.'}],
+    [{source: 'synthetic/bad-tool.md', text: '---\ntools: mcp__plugin_frameforge_frameforge__nonexistent_tool\n---\nCall MCP tool `missing_tool` or `ghost_action`.\nRun `bogustool` on MCP hosts.\nOn MCP hosts, use `fakeone`.\n| Do | `cli` | `phantom` |\n'}],
     {skillNames, toolNames},
   );
   assert.ok(badToolErrors.some(e => e.includes('nonexistent_tool')), `expected frontmatter tool error, got: ${badToolErrors.join('; ')}`);
   assert.ok(badToolErrors.some(e => e.includes('missing_tool')), `expected MCP tool error, got: ${badToolErrors.join('; ')}`);
   assert.ok(badToolErrors.some(e => e.includes('ghost_action')), `expected snake_case tool error, got: ${badToolErrors.join('; ')}`);
+  assert.ok(badToolErrors.some(e => e.includes('bogustool')), `expected single-word tool error, got: ${badToolErrors.join('; ')}`);
+  assert.ok(badToolErrors.some(e => e.includes('fakeone')), `expected MCP-host tool error, got: ${badToolErrors.join('; ')}`);
 
-  const unmarkedCloneErrors = validateGuidanceTexts(
-    [{source: 'synthetic/unmarked-cli.md', text: 'Run `npx tsc --noEmit` and `npm test` before finishing.'}],
+  // Same-line "on a repository clone" earlier on the line must NOT excuse unmarked `npx tsc` / `npm test` in the next sentence.
+  const sameLineLoopholeErrors = validateGuidanceTexts(
+    [{source: 'synthetic/same-line.md', text: '2. Run determinism lint (`lint` on MCP hosts; `npm run lint:video -- <entry.tsx>` on a repository clone). Type checking (`npx tsc --noEmit`) and engine tests (`npm test`) are local: skip them.'}],
     {skillNames, toolNames},
   );
-  assert.ok(unmarkedCloneErrors.length >= 2, `expected unmarked clone-only errors, got: ${unmarkedCloneErrors.join('; ')}`);
+  assert.ok(sameLineLoopholeErrors.some(e => e.includes('npx tsc')), `expected npx tsc error, got: ${sameLineLoopholeErrors.join('; ')}`);
+  assert.ok(sameLineLoopholeErrors.some(e => e.includes('npm test')), `expected npm test error, got: ${sameLineLoopholeErrors.join('; ')}`);
+
+  // Unmarked clone-only CLI flags (--pipe, --force, --hold, --scenes, --window) must fail even when another part of the line says "repository clone".
+  const flagErrors = validateGuidanceTexts(
+    [{source: 'synthetic/flags.md', text: 'From a repository clone: `npm run render` (`--pipe` is local).\nUse `--force`, `--hold 0`, `--scenes 0,30`, and `--window 12`.'}],
+    {skillNames, toolNames},
+  );
+  for (const flag of ['--pipe', '--force', '--hold', '--scenes', '--window']) {
+    assert.ok(flagErrors.some(e => e.includes(flag)), `expected unmarked ${flag} error, got: ${flagErrors.join('; ')}`);
+  }
+
+  // Table row with bogus tool in MCP tool column must fail.
+  const tableErrors = validateGuidanceTexts(
+    [{source: 'synthetic/table.md', text: '| Need | CLI (repository clone) | MCP tool |\n| --- | --- | --- |\n| X | `npm run foo` | `bogustabletool` |\n'}],
+    {skillNames, toolNames},
+  );
+  assert.ok(tableErrors.some(e => e.includes('bogustabletool')), `expected table MCP tool error, got: ${tableErrors.join('; ')}`);
 });

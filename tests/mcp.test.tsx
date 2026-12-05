@@ -63,8 +63,12 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(names.includes('frameforge-blocks/data') && names.includes('frameforge-blocks/maps'));
     assert.ok(names.includes('docs/audio-score') && names.includes('docs/samples-rules'));
     assert.equal(body(await call('read_skill', {name: 'frameforge-check/review'})), readFileSync(join(ENGINE, 'skills/frameforge-check/references/review.md'), 'utf8'));
-    assert.equal(body(await call('read_skill', {name: 'docs/audio-score'})), readFileSync(join(ENGINE, 'docs/audio-score.md'), 'utf8'));
-    assert.equal(body(await call('read_skill', {name: 'docs/samples-rules'})), readFileSync(join(ENGINE, 'docs/samples/rules.md'), 'utf8'));
+    const audioScoreDoc = body(await call('read_skill', {name: 'docs/audio-score'}));
+    assert.match(audioScoreDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
+    assert.ok(audioScoreDoc.endsWith(readFileSync(join(ENGINE, 'docs/audio-score.md'), 'utf8')));
+    const samplesRulesDoc = body(await call('read_skill', {name: 'docs/samples-rules'}));
+    assert.match(samplesRulesDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
+    assert.ok(samplesRulesDoc.endsWith(readFileSync(join(ENGINE, 'docs/samples/rules.md'), 'utf8')));
     assert.equal(body(await call('read_skill', {name: 'frameforge-blocks/data'})), readFileSync(join(ENGINE, 'skills/frameforge-blocks/data.md'), 'utf8'));
     const visualDevelopment = body(await call('read_skill', {name: 'frameforge-motion/visual-development'}));
     assert.equal(visualDevelopment, readFileSync(join(ENGINE, 'skills/frameforge-motion/references/visual-development.md'), 'utf8'));

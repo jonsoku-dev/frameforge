@@ -68,7 +68,7 @@ npm run seam-check -- renders/samples/<slug>.mp4.motion.json --prompt examples/s
 npm run seam-check -- renders/x.mp4.motion.json --scenes 90,240,390 [--window 12] [--json]
 ```
 
-Boundaries are cut frames. `--scenes` lists them; `--prompt` reads the scene table of a brief: the first `a-b` range in every table row names that scene's frames and every row start after the first is a cut (fold the final still into the last row; a separate hold row is a boundary where nothing moves). Without either, boundaries are inferred from the frames where at least two probe keys appear or vanish at once.
+Boundaries are cut frames. `--scenes` (repository-clone-only) lists them; `--prompt` reads the scene table of a brief: the first `a-b` range in every table row names that scene's frames and every row start after the first is a cut (fold the final still into the last row; a separate hold row is a boundary where nothing moves). Without either, boundaries are inferred from the frames where at least two probe keys appear or vanish at once.
 
 For every boundary the outgoing vector is read over the last `window` frames (default 12) and the incoming vector over the first `window` frames: values are normalised to frame fractions (x / width, y / height, scale as is; `--width`, `--height` default 1920 × 1080), deltas are taken per probe key, the dominant axis is the largest summed |Δ|, the direction is the sign of the summed Δ on that axis, and the speed is the mean |Δ| per frame on it. Camera-family probes outrank the rest when any exist in the window (a `<Seam>` reports them), so a card dropping on y cannot hijack the seam's vector.
 
