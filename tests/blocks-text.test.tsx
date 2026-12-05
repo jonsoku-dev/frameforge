@@ -136,6 +136,7 @@ test('catalogue ids are unique and name every exported block', () => {
 test('a clipped-text failure names the block whose mask clips it and says what to change', () => {
   const inBlock = clippedTextMessage([{text: 'j', side: 'left', px: 8, block: 'GlyphRise'}]);
   assert.match(inBlock, /^Clipped text: "j" left 8px in <GlyphRise>\. Fix: .*widen blockMask/);
+  assert.match(inBlock, /intentional entrance or exit, set data-clip="allow"/);
   assert.match(clippedTextMessage([{text: 'jam', side: 'bottom', px: 3, block: null}]), /^Clipped text: "jam" bottom 3px\. Fix: grow the clipping box/);
   assert.match(render(34, <text.GlyphRise {...base} frame={34} text="jam" />), /^<div data-block="GlyphRise"/);
 });

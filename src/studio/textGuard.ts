@@ -6,8 +6,8 @@ export function clippedTextMessage(clipped: Pick<ClippedText, 'text' | 'side' | 
   const block = clipped.find(item => item.block)?.block;
   const fix = block
     ? `this font's ink leaves the <${block}> mask (0.4em below and 0.3em beside each glyph); pick a display face that fits it, or widen blockMask in src/blocks/text.tsx by the clipped amount with an equal negative margin`
-    : 'grow the clipping box by the clipped px on that side (padding with an equal negative margin keeps the layout), or mark an overflow that is meant with data-clip="allow"';
-  return `Clipped text: ${where}. Fix: ${fix}.`;
+    : 'grow the clipping box by the clipped px on that side (padding with an equal negative margin keeps the layout)';
+  return `Clipped text: ${where}. Fix: ${fix}. For an intentional entrance or exit, set data-clip="allow" on the moving text or its wrapper.`;
 }
 
 let ctx: CanvasRenderingContext2D | null = null;
