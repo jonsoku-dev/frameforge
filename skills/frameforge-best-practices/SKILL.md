@@ -1,6 +1,6 @@
 ---
 name: frameforge-best-practices
-description: Make deterministic motion-graphics and explainer videos with the Frameforge engine (React frame functions, bespoke WebGL, canvas and three.js rendering, generated music, motion-derived sound effects, a deterministic renderer and checks). Use when the user asks for a video, spot, ad, intro, explainer, reel, ident or caption film, or asks to render, check, fix or tune one. Works the same in Claude Code, Codex, Cursor and Grok Build.
+description: Make deterministic motion-graphics and explainer videos with the Frameforge engine (React frame functions, bespoke WebGL, canvas and three.js rendering, authored audio playback and mixing, a deterministic renderer and checks). Use when the user asks for a video, spot, ad, intro, explainer, reel, ident or caption film, or asks to render, check, fix or tune one. Works the same in Claude Code, Codex, Cursor and Grok Build.
 ---
 
 
