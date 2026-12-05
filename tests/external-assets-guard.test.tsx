@@ -9,8 +9,11 @@ import {basename, join, resolve} from 'node:path';
 import test from 'node:test';
 import {
   externalProject, GENERATED_ASSET_TYPES, isSharedGeneratedAssetSlug, parseGeneratedAssetPath,
-  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, sameEntity, sharedGeneratedAsset,
+  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, resolveGeneratedAsset, sameEntity, sharedGeneratedAsset,
 } from '../scripts/audio-guard.mjs';
+// @ts-expect-error render.mjs has no declaration file (tests/tooling.test.tsx imports it the same way)
+import {encodeArgs} from '../scripts/render.mjs';
+import {readMediaMetadata} from '../src/packages/dev-server.ts';
 
 const engine = resolve(import.meta.dirname, '..');
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -828,6 +831,315 @@ test('shared scan cache and external Vite artOnDemand leave tracked files and en
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>(done => child.once('exit', () => done()));
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints enforce the same R(a) matrix across valid external, orphan, and engine runs', {timeout: 90000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-ra-matrix-'));
+  const tag = randomBytes(4).toString('hex');
+  const slug = `ramat-${tag}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const scanCacheDir = join(engine, '.cache/frameforge-scans/models/head');
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ci = detectCaseInsensitive(temp);
+  const priorProject = process.env.FRAMEFORGE_PROJECT;
+  const priorEntry = process.env.VIDEO_ENTRY;
+
+  const makeClip = (outMp4: string, size: string, freq: number) => {
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=red:s=${size}:d=0.5`, '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=0.5`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', outMp4], {encoding: 'utf8'});
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const makeWav = (outWav: string, freq: number) => {
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=0.3`, '-ar', '48000', '-ac', '2', outWav], {encoding: 'utf8'});
+    assert.equal(r.status, 0, r.stderr);
+  };
+
+  mkdirSync(engineSlugDir, {recursive: true});
+  const engMp4 = join(engineSlugDir, 'only-eng.mp4');
+  const engWav = join(engineSlugDir, 'only-eng.wav');
+  makeClip(engMp4, '32x32', 440);
+  makeWav(engWav, 440);
+
+  const proj = join(temp, 'proj');
+  const projFilm = join(proj, 'films', slug);
+  const projGen = join(proj, 'public/assets/generated', slug);
+  mkdirSync(projFilm, {recursive: true});
+  mkdirSync(projGen, {recursive: true});
+  writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  const projEntry = join(projFilm, 'entry.tsx');
+  writeFileSync(projEntry, '<Composition id="MatSpot" fps={30} durationInFrames={30} />\n');
+  const projMp4 = join(projGen, 'own.mp4');
+  const projWav = join(projGen, 'own.wav');
+  makeClip(projMp4, '48x48', 660);
+  makeWav(projWav, 660);
+
+  const orphan = join(temp, 'orphan');
+  const orphanFilm = join(orphan, 'films', slug);
+  mkdirSync(orphanFilm, {recursive: true});
+  const orphanEntry = join(orphanFilm, 'entry.tsx');
+  writeFileSync(orphanEntry, '<Composition id="OrphSpot" fps={30} durationInFrames={30} />\n');
+
+  mkdirSync(scanCacheDir, {recursive: true});
+  const sharedMp4Name = `probe-${tag}.mp4`;
+  const sharedWavName = `probe-${tag}.wav`;
+  const sharedMp4 = join(scanCacheDir, sharedMp4Name);
+  const sharedWav = join(scanCacheDir, sharedWavName);
+  makeClip(sharedMp4, '64x64', 880);
+  makeWav(sharedWav, 880);
+
+  const ownMp4Url = `/assets/generated/${slug}/own.mp4`;
+  const ownWavUrl = `/assets/generated/${slug}/own.wav`;
+  const engMp4Url = `/assets/generated/${slug}/only-eng.mp4`;
+  const engWavUrl = `/assets/generated/${slug}/only-eng.wav`;
+  const sharedMp4Url = `/assets/generated/frameforge-scans/models/head/${sharedMp4Name}`;
+  const sharedWavUrl = `/assets/generated/frameforge-scans/models/head/${sharedWavName}`;
+
+  const dotVariants = [
+    `/foo/../assets/generated/${slug}/only-eng.mp4`,
+    `/./assets/generated/${slug}/only-eng.mp4`,
+    `/assets/./generated/${slug}/only-eng.mp4`,
+    `/../public/assets/generated/${slug}/only-eng.mp4`,
+    `/foo/%2e%2e/assets/generated/${slug}/only-eng.mp4`,
+    `/foo/%252e%252e/assets/generated/${slug}/only-eng.mp4`,
+    `/assets/generated/${slug}/sub/../only-eng.mp4`,
+    `/foo/../assets/generated/${slug}/own.mp4`,
+    `/assets\\generated\\${slug}\\only-eng.mp4`,
+  ];
+  const encodedMissingVariants = [
+    `//assets///generated//${slug}//only-eng.mp4`,
+    `/%61ssets/%67enerated/${slug}/only-eng.mp4`,
+    `/%2561ssets/%2567enerated/${slug}/only-eng.mp4`,
+    ...(ci ? [`/ASSETS/GENERATED/${slug}/only-eng.mp4`] : []),
+  ];
+
+  const runEncode = (src: string): string[] =>
+    encodeArgs(['-i', 'v.mp4'], ['-c:v', 'copy'], 30, 15, [{clip: {key: 'c', src, volume: 1, trimBefore: 0, startFrame: 0}, first: 0, last: 14}], 'out.mp4');
+
+  const startVite = async (envExtra: Record<string, string | undefined>) => {
+    const port = await freePort();
+    const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+      cwd: engine, env: cleanEnv(envExtra), stdio: 'pipe',
+    });
+    let logs = '';
+    child.stderr.on('data', chunk => { logs += String(chunk); });
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (child.exitCode !== null) throw new Error(logs);
+      try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
+    }
+    assert.ok(ready, logs);
+    return {
+      port,
+      stop: async () => {
+        child.kill('SIGTERM');
+        await new Promise<void>(done => child.once('exit', () => done()));
+      },
+    };
+  };
+
+  try {
+    // 1. Valid external project & 2. Orphan external run (no frameforge.json)
+    for (const [mode, envExtra] of [
+      ['valid-external', {FRAMEFORGE_PROJECT: proj, VIDEO_ENTRY: projEntry}],
+      ['orphan-external', {VIDEO_ENTRY: orphanEntry}],
+    ] as const) {
+      delete process.env.FRAMEFORGE_PROJECT;
+      delete process.env.VIDEO_ENTRY;
+      if (envExtra.FRAMEFORGE_PROJECT) process.env.FRAMEFORGE_PROJECT = envExtra.FRAMEFORGE_PROJECT;
+      if (envExtra.VIDEO_ENTRY) process.env.VIDEO_ENTRY = envExtra.VIDEO_ENTRY;
+
+      const isValid = mode === 'valid-external';
+      const srv = await startVite(envExtra);
+      try {
+        // Row 1: present in project
+        const ownRes = resolveGeneratedAsset(engine, ownMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+        const ownMeta = await readMediaMetadata(join(engine, 'public'), ownMp4Url);
+        const ownHttp = await rawReq(srv.port, ownMp4Url);
+        const ownMetaHttp = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(ownMp4Url)}`);
+        const ownVMetaHttp = await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(ownMp4Url)}`);
+        const ownVFrameHttp = await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(ownMp4Url)}&frame=0&fps=30`);
+        if (isValid) {
+          assert.equal(ownRes?.kind, 'project', `${mode}: resolveGeneratedAsset own`);
+          assert.ok(ownRes?.file && sameEntity(ownRes.file, projMp4));
+          assert.ok(!('error' in ownMeta) && ownMeta.width === 48, `${mode}: readMediaMetadata own`);
+          assert.ok(runEncode(ownMp4Url).some(a => sameEntity(a, projMp4)), `${mode}: encodeArgs own mp4`);
+          assert.ok(runEncode(ownWavUrl).some(a => sameEntity(a, projWav)), `${mode}: encodeArgs own wav`);
+          assert.equal(ownHttp.status, 200, `${mode}: HTTP own`);
+          assert.equal(ownMetaHttp.status, 200, `${mode}: HTTP media-metadata own`);
+          assert.equal(JSON.parse(ownMetaHttp.body).width, 48);
+          assert.equal(ownVMetaHttp.status, 200, `${mode}: HTTP video-meta own`);
+          assert.equal(ownVFrameHttp.status, 200, `${mode}: HTTP video-frame own`);
+        } else {
+          assert.equal(ownRes?.kind, 'missing', `${mode}: resolveGeneratedAsset own`);
+          assert.ok('error' in ownMeta && ownMeta.status === 404, `${mode}: readMediaMetadata own`);
+          assert.throws(() => runEncode(ownMp4Url), `${mode}: encodeArgs own mp4`);
+          assert.throws(() => runEncode(ownWavUrl), `${mode}: encodeArgs own wav`);
+          assert.equal(ownHttp.status, 404, `${mode}: HTTP own`);
+          assert.equal(ownMetaHttp.status, 404, `${mode}: HTTP media-metadata own`);
+          assert.equal(ownVMetaHttp.status, 400, `${mode}: HTTP video-meta own`);
+          assert.equal(ownVFrameHttp.status, 400, `${mode}: HTTP video-frame own`);
+        }
+
+        // Row 2: missing in project, present only in engine (Defect 1 + R(a))
+        for (const src of [engMp4Url, engWavUrl, ...encodedMissingVariants]) {
+          const r = resolveGeneratedAsset(engine, src, {allowedTypes: PROJECT_MEDIA_TYPES});
+          assert.equal(r?.kind, 'missing', `${mode}: resolveGeneratedAsset engine-only ${src}`);
+          assert.equal(r?.file, null);
+          const meta = await readMediaMetadata(join(engine, 'public'), src);
+          assert.ok('error' in meta && meta.status === 404, `${mode}: readMediaMetadata engine-only ${src}`);
+          assert.throws(() => runEncode(src), `${mode}: encodeArgs must reject engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, src)).status, 404, `${mode}: HTTP GET engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(src)}`)).status, 404, `${mode}: HTTP media-metadata engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(src)}`)).status, 400, `${mode}: HTTP video-meta engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(src)}&frame=0&fps=30`)).status, 400, `${mode}: HTTP video-frame engine-only ${src}`);
+        }
+
+        // Row 3: shared cache exception (`frameforge-scans`)
+        const shRes = resolveGeneratedAsset(engine, sharedMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+        assert.equal(shRes?.kind, 'shared', `${mode}: resolveGeneratedAsset shared`);
+        assert.ok(shRes?.file && sameEntity(shRes.file, sharedMp4));
+        const shMeta = await readMediaMetadata(join(engine, 'public'), sharedMp4Url);
+        assert.ok(!('error' in shMeta) && shMeta.width === 64, `${mode}: readMediaMetadata shared`);
+        assert.ok(runEncode(sharedMp4Url).some(a => sameEntity(a, sharedMp4)), `${mode}: encodeArgs shared mp4`);
+        assert.ok(runEncode(sharedWavUrl).some(a => sameEntity(a, sharedWav)), `${mode}: encodeArgs shared wav`);
+        assert.equal((await rawReq(srv.port, sharedMp4Url)).status, 200, `${mode}: HTTP GET shared`);
+        assert.equal((await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(sharedMp4Url)}`)).status, 200, `${mode}: HTTP media-metadata shared`);
+        assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(sharedMp4Url)}`)).status, 200, `${mode}: HTTP video-meta shared`);
+        assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(sharedMp4Url)}&frame=0&fps=30`)).status, 200, `${mode}: HTTP video-frame shared`);
+
+        // Row 4: dot-segment & backslash variants (Defect 2 + encodeArgs + HTTP)
+        for (const bad of dotVariants) {
+          assert.throws(() => resolveGeneratedAsset(engine, bad, {allowedTypes: PROJECT_MEDIA_TYPES}), /public\/assets\/generated/, `${mode}: resolveGeneratedAsset dot ${bad}`);
+          const meta = await readMediaMetadata(join(engine, 'public'), bad);
+          assert.ok('error' in meta && meta.status === 403, `${mode}: readMediaMetadata dot ${bad} got ${JSON.stringify(meta)}`);
+          assert.throws(() => runEncode(bad), /public\/assets\/generated/, `${mode}: encodeArgs dot ${bad}`);
+          const rHttp = await rawReq(srv.port, bad.replace(/\\/g, '%5C'));
+          assert.ok(rHttp.status === 403 || rHttp.status === 400 || rHttp.status === 404, `${mode}: HTTP GET dot ${bad} got ${rHttp.status}`);
+          const rMeta = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(bad)}`);
+          assert.equal(rMeta.status, 403, `${mode}: HTTP media-metadata dot ${bad}`);
+          const rVMeta = await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(bad)}`);
+          assert.equal(rVMeta.status, 400, `${mode}: HTTP video-meta dot ${bad}`);
+          const rVFrame = await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(bad)}&frame=0&fps=30`);
+          assert.equal(rVFrame.status, 400, `${mode}: HTTP video-frame dot ${bad}`);
+        }
+      } finally {
+        await srv.stop();
+      }
+    }
+
+    // 3. Engine run still reads from engine public/assets/generated/ and shared cache
+    delete process.env.FRAMEFORGE_PROJECT;
+    delete process.env.VIDEO_ENTRY;
+    const engRes = resolveGeneratedAsset(engine, engMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+    assert.equal(engRes?.kind, 'engine');
+    assert.ok(engRes?.file && sameEntity(engRes.file, engMp4));
+    const engMeta = await readMediaMetadata(join(engine, 'public'), engMp4Url);
+    assert.ok(!('error' in engMeta) && engMeta.width === 32);
+    assert.ok(runEncode(engMp4Url).some(a => sameEntity(a, engMp4)));
+    assert.ok(runEncode(engWavUrl).some(a => sameEntity(a, engWav)));
+    const engShared = resolveGeneratedAsset(engine, sharedMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+    assert.equal(engShared?.kind, 'shared');
+    assert.ok(engShared?.file && sameEntity(engShared.file, sharedMp4));
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(sharedMp4, {force: true});
+    rmSync(sharedWav, {force: true});
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('external MotionSound rejects engine-only generated assets and dot-segment paths while playing project-local assets', {timeout: 180000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-motionsound-ra-'));
+  const slug = `msra-${randomBytes(4).toString('hex')}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+
+  mkdirSync(engineSlugDir, {recursive: true});
+  const engWav = join(engineSlugDir, 'only-eng.wav');
+  assert.equal(spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.3', '-ar', '48000', '-ac', '2', engWav], {encoding: 'utf8'}).status, 0);
+
+  const proj = join(temp, 'proj');
+  const projFilm = join(proj, 'films', slug);
+  const projGen = join(proj, 'public/assets/generated', slug);
+  mkdirSync(projFilm, {recursive: true});
+  mkdirSync(projGen, {recursive: true});
+  writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  symlinkSync(join(engine, 'node_modules'), join(proj, 'node_modules'), 'dir');
+  const projWav = join(projGen, 'own.wav');
+  assert.equal(spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=660:duration=0.3', '-ar', '48000', '-ac', '2', projWav], {encoding: 'utf8'}).status, 0);
+
+  const orphan = join(temp, 'orphan');
+  const orphanFilm = join(orphan, 'films', slug);
+  mkdirSync(orphanFilm, {recursive: true});
+  symlinkSync(join(engine, 'node_modules'), join(orphan, 'node_modules'), 'dir');
+
+  const writeMotionEntry = (file: string, src: string) => {
+    writeFileSync(file, `import {AbsoluteFill, Composition, MotionProbe, MotionSound, registerRoot, useCurrentFrame} from 'frameforge';
+function Film() {
+  const frame = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{background: '#111'}}>
+      <MotionProbe id="box" value={frame < 4 ? 0 : (frame - 3) * 180} />
+      <MotionSound src=${JSON.stringify(src)} role="move" volume={0.8} />
+    </AbsoluteFill>
+  );
+}
+registerRoot(() => <Composition id="MsSpot" component={Film} fps={30} durationInFrames={12} width={128} height={128} />);
+`);
+  };
+
+  try {
+    // 1. Valid external project: engine-only /assets/generated/<slug>/only-eng.wav must fail (Defect 1 MotionSound)
+    const entryEngOnly = join(projFilm, 'entry-eng.tsx');
+    writeMotionEntry(entryEngOnly, `/assets/generated/${slug}/only-eng.wav`);
+    const p1 = await freePort();
+    const out1 = join(proj, 'eng-only.mp4');
+    const r1 = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entryEngOnly, 'MsSpot', out1, '--concurrency', '1'], {
+      cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, FRAMEFORGE_PORT: String(p1)}), encoding: 'utf8', timeout: 120000,
+    });
+    assert.notEqual(r1.status, 0, 'MotionSound must reject engine-only generated asset');
+    assert.match(r1.stderr, /MotionSound src must name a file under public\//);
+    assert.equal(existsSync(out1), false);
+
+    // 2. Valid external project: dot-segment /foo/../assets/generated/<slug>/only-eng.wav must fail
+    const entryDot = join(projFilm, 'entry-dot.tsx');
+    writeMotionEntry(entryDot, `/foo/../assets/generated/${slug}/only-eng.wav`);
+    const p2 = await freePort();
+    const out2 = join(proj, 'dot.mp4');
+    const r2 = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entryDot, 'MsSpot', out2, '--concurrency', '1'], {
+      cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, FRAMEFORGE_PORT: String(p2)}), encoding: 'utf8', timeout: 120000,
+    });
+    assert.notEqual(r2.status, 0, 'MotionSound must reject dot-segment generated asset');
+    assert.match(r2.stderr, /public\/assets\/generated/);
+    assert.equal(existsSync(out2), false);
+
+    // 3. Orphan external run: engine-only /assets/generated/<slug>/only-eng.wav must fail
+    const entryOrph = join(orphanFilm, 'entry.tsx');
+    writeMotionEntry(entryOrph, `/assets/generated/${slug}/only-eng.wav`);
+    const p3 = await freePort();
+    const out3 = join(orphan, 'orph.mp4');
+    const r3 = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entryOrph, 'MsSpot', out3, '--concurrency', '1'], {
+      cwd: engine, env: cleanEnv({FRAMEFORGE_PORT: String(p3)}), encoding: 'utf8', timeout: 120000,
+    });
+    assert.notEqual(r3.status, 0, 'Orphan MotionSound must reject engine-only generated asset');
+    assert.match(r3.stderr, /MotionSound src must name a file under public\//);
+    assert.equal(existsSync(out3), false);
+
+    // 4. Valid external project: project-local /assets/generated/<slug>/own.wav succeeds
+    const entryOwn = join(projFilm, 'entry-own.tsx');
+    writeMotionEntry(entryOwn, `/assets/generated/${slug}/own.wav`);
+    const p4 = await freePort();
+    const out4 = join(proj, 'own.mp4');
+    const r4 = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entryOwn, 'MsSpot', out4, '--concurrency', '1'], {
+      cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, FRAMEFORGE_PORT: String(p4)}), encoding: 'utf8', timeout: 120000,
+    });
+    assert.equal(r4.status, 0, `${r4.stdout}\n${r4.stderr}`);
+    assert.ok(existsSync(out4), 'MotionSound succeeded with project-local generated wav');
+  } finally {
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }

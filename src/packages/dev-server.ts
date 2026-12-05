@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process';
 import {existsSync, statSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {downloadRemote} from '../../scripts/video-frames.mjs';
-import {externalProject, isWithinEntity, parseGeneratedAssetPath, projectPublicMedia, rejectSharedAudio, sharedGeneratedAsset} from '../../scripts/audio-guard.mjs';
+import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectSharedAudio, resolveGeneratedAsset} from '../../scripts/audio-guard.mjs';
 import type {Plugin} from 'vite';
 
 type Probe = {streams?: {codec_type?: string; width?: number; height?: number; duration?: string; tags?: {rotate?: string}; side_data_list?: {rotation?: number}[]}[]; format?: {duration?: string}};
@@ -19,17 +19,14 @@ export async function readMediaMetadata(publicDirectory: string, src: string): P
     try { path = decodeURIComponent(src.split(/[?#]/)[0]!); } catch { return {error: `malformed src ${src}`, status: 400}; }
     try {
       const engineRoot = dirname(resolve(publicDirectory));
-      const parsedGen = parseGeneratedAssetPath(engineRoot, src);
-      if (parsedGen?.isShared) {
-        const shared = sharedGeneratedAsset(engineRoot, src);
-        if (!shared) return {error: `no file public${path}`, status: 404};
-        target = shared.file;
+      const asset = resolveGeneratedAsset(engineRoot, src, {allowedTypes: PROJECT_MEDIA_TYPES});
+      if (asset) {
+        if (!asset.file) return {error: `no file public${path}`, status: 404};
+        target = asset.file;
       } else {
         const projectFile = projectPublicMedia(engineRoot, src);
         if (projectFile) {
           target = projectFile;
-        } else if (parsedGen && externalProject(engineRoot)) {
-          return {error: `no file public${path}`, status: 404};
         } else {
           target = resolve(publicDirectory, '.' + path);
           rejectSharedAudio(engineRoot, target);

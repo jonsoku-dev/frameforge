@@ -1,5 +1,5 @@
 import {lstatSync, readlinkSync, realpathSync, statSync} from 'node:fs';
-import {basename, dirname, extname, resolve, sep} from 'node:path';
+import {basename, dirname, extname, posix, resolve, sep} from 'node:path';
 
 const MAX_SYMLINK_HOPS = 40;
 
@@ -350,76 +350,132 @@ export function projectPublicMedia(engine, src, explicitProject) {
   return resolvedFile;
 }
 
-/** Parse a URL pathname targeting `/assets/generated/...` (including case variants on case-insensitive filesystems). */
+const ASSET_PATH_ERROR = 'Project asset path must stay within public/assets/generated/ and contain no symlinks.';
+
+/** Normalize and parse a URL pathname targeting `/assets/generated/...` (including encoding, duplicate slashes, dot segments, and case variants on case-insensitive filesystems). */
 export function parseGeneratedAssetPath(engine, src) {
   if (typeof src !== 'string' || !src.startsWith('/')) return null;
   let path = src.split(/[?#]/, 1)[0] ?? '';
   for (let i = 0; i < 4; i++) {
     let decoded;
-    try { decoded = decodeURIComponent(path); } catch { throw new Error('Project asset path must stay within public/assets/generated/ and contain no symlinks.'); }
+    try { decoded = decodeURIComponent(path); } catch { throw new Error(ASSET_PATH_ERROR); }
     if (decoded === path) break;
     path = decoded;
   }
-  if (path.includes('\0') || path.includes('\\')) throw new Error('Project asset path must stay within public/assets/generated/ and contain no symlinks.');
-  const rawParts = path.split('/').filter(Boolean);
-  if (rawParts.length < 2) return null;
+  if (path.includes('\0')) throw new Error(ASSET_PATH_ERROR);
+  const hasBackslash = path.includes('\\');
+  const slashed = path.replaceAll('\\', '/');
+  const rawParts = slashed.split('/').filter(Boolean);
+  const hasDotSegment = rawParts.some(part => part === '.' || part === '..');
+  const normalized = posix.normalize('/' + slashed.replace(/^\/+/, ''));
+  const normParts = normalized.split('/').filter(Boolean);
   const ci = isCaseInsensitiveFs(engine);
   const segEq = (a, b) => (ci ? a.normalize('NFC').toLowerCase() === b : a.normalize('NFC') === b);
-  if (!segEq(rawParts[0], 'assets') || !segEq(rawParts[1], 'generated')) return null;
-  if (rawParts.some(part => part === '..' || part === '.' || part.includes('\\'))) {
-    throw new Error('Project asset path must stay within public/assets/generated/ and contain no symlinks.');
+  let targetsGenerated = normParts.length >= 2 && segEq(normParts[0], 'assets') && segEq(normParts[1], 'generated');
+  if (!targetsGenerated && hasDotSegment) {
+    // Also catch dot-segment paths that climb out of public/ and re-enter <engine>/public/assets/generated/.
+    const engineRoot = canonicalNative(engine);
+    const engineGenRoot = resolve(engineRoot, 'public', 'assets', 'generated');
+    const resolvedFromPublic = resolve(engineRoot, 'public', '.' + slashed);
+    if (isWithinEntity(engineGenRoot, resolvedFromPublic)) targetsGenerated = true;
   }
-  const slug = rawParts[2] ?? '';
-  const parts = rawParts.slice(3);
+  if (!targetsGenerated) {
+    if (hasBackslash) throw new Error(ASSET_PATH_ERROR);
+    return null;
+  }
+  if (hasBackslash || hasDotSegment) throw new Error(ASSET_PATH_ERROR);
+  const slug = normParts[2] ?? '';
+  const parts = normParts.slice(3);
   const canonicalSlug = ci ? SHARED_GENERATED_ASSET_SLUGS.find(s => segEq(slug, s)) ?? slug : slug;
   const isShared = isSharedGeneratedAssetSlug(canonicalSlug);
-  return {slug: canonicalSlug, parts, isShared};
+  return {slug: canonicalSlug, parts, isShared, normalized};
+}
+
+/**
+ * Single decision point for reading a `/assets/generated/...` URL.
+ * Normalizes and classifies `src` first (dot segments, duplicate slashes, percent-encoding, case variants).
+ * Returns `null` when `src` does not target `/assets/generated/...`.
+ * Throws on malformed paths, dot-segment/backslash traversal into `/assets/generated/`, symlink escapes, or disallowed formats.
+ * Outside the engine, returns a file path only from the active project's `public/assets/generated/` or the shared cache; never falls back to engine.
+ */
+export function resolveGeneratedAsset(engine, src, options = {}) {
+  const parsed = parseGeneratedAssetPath(engine, src);
+  if (!parsed) return null;
+  const {explicitProject, targetPath, allowedTypes = GENERATED_ASSET_TYPES} = options;
+  const engineRoot = canonicalNative(engine);
+  const isExternal = explicitProject ? !sameEntity(canonicalNative(explicitProject), engineRoot) : externalProject(engine, targetPath);
+
+  if (parsed.isShared) {
+    if (parsed.parts.length === 0) {
+      return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
+    }
+    let current = engineRoot;
+    for (const part of ['.cache', parsed.slug, ...parsed.parts]) {
+      current = resolve(current, part);
+      const info = lstatOrNull(current);
+      if (!info) return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
+      if (info.isSymbolicLink()) throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
+    }
+    if (!lstatOrNull(current)?.isFile()) {
+      return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
+    }
+    const mime = allowedTypes[extname(current).toLowerCase()];
+    if (!mime) throw new Error(`Unsupported generated asset format: ${extname(current) || '(no extension)'}.`);
+    const resolvedFile = realpathSync.native(current);
+    if (!isWithinEntity(resolve(engineRoot, '.cache', parsed.slug), resolvedFile)) {
+      throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
+    }
+    return {...parsed, kind: 'shared', file: resolvedFile, mime, isExternal, project: null};
+  }
+
+  if (isExternal) {
+    const project = explicitProject ? canonicalNative(explicitProject) : projectRoot(engine, targetPath);
+    if (!project || sameEntity(project, engineRoot) || !parsed.slug || parsed.parts.length === 0) {
+      return {...parsed, kind: 'missing', file: null, mime: null, isExternal: true, project: project && !sameEntity(project, engineRoot) ? project : null};
+    }
+    let current = project;
+    for (const part of ['public', 'assets', 'generated', parsed.slug, ...parsed.parts]) {
+      current = resolve(current, part);
+      const info = lstatOrNull(current);
+      if (!info) return {...parsed, kind: 'missing', file: null, mime: null, isExternal: true, project};
+      if (info.isSymbolicLink()) throw new Error(ASSET_PATH_ERROR);
+    }
+    if (!lstatOrNull(current)?.isFile()) {
+      return {...parsed, kind: 'missing', file: null, mime: null, isExternal: true, project};
+    }
+    const mime = allowedTypes[extname(current).toLowerCase()];
+    if (!mime) throw new Error(`Unsupported generated asset format: ${extname(current) || '(no extension)'}.`);
+    const resolvedFile = realpathSync.native(current);
+    if (!isWithinEntity(resolve(project, 'public', 'assets', 'generated'), resolvedFile)) {
+      throw new Error(ASSET_PATH_ERROR);
+    }
+    rejectSharedAudio(engine, resolvedFile, project);
+    return {...parsed, kind: 'project', file: resolvedFile, mime, isExternal: true, project};
+  }
+
+  if (!parsed.slug || parsed.parts.length === 0) {
+    return {...parsed, kind: 'missing', file: null, mime: null, isExternal: false, project: null};
+  }
+  const engineGenRoot = resolve(engineRoot, 'public', 'assets', 'generated');
+  const candidate = resolve(engineGenRoot, parsed.slug, ...parsed.parts);
+  if (!isWithinEntity(engineGenRoot, candidate)) throw new Error(ASSET_PATH_ERROR);
+  if (!statOrNull(candidate)?.isFile()) {
+    return {...parsed, kind: 'missing', file: null, mime: null, isExternal: false, project: null};
+  }
+  const mime = allowedTypes[extname(candidate).toLowerCase()] ?? null;
+  return {...parsed, kind: 'engine', file: candidate, mime, isExternal: false, project: null};
 }
 
 /** Resolve a shared-cache asset (`/assets/generated/<shared-slug>/...`) strictly inside `<engine>/.cache/<shared-slug>/`. */
 export function sharedGeneratedAsset(engine, src) {
-  const parsed = parseGeneratedAssetPath(engine, src);
-  if (!parsed || !parsed.isShared || parsed.parts.length === 0) return null;
-  const engineRoot = canonicalNative(engine);
-  let current = engineRoot;
-  for (const part of ['.cache', parsed.slug, ...parsed.parts]) {
-    current = resolve(current, part);
-    const info = lstatOrNull(current);
-    if (!info) return null;
-    if (info.isSymbolicLink()) throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
-  }
-  if (!lstatOrNull(current)?.isFile()) return null;
-  const mime = GENERATED_ASSET_TYPES[extname(current).toLowerCase()];
-  if (!mime) throw new Error(`Unsupported generated asset format: ${extname(current) || '(no extension)'}.`);
-  const resolvedFile = realpathSync.native(current);
-  if (!isWithinEntity(resolve(engineRoot, '.cache', parsed.slug), resolvedFile)) {
-    throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
-  }
-  return {file: resolvedFile, mime};
+  const resolved = resolveGeneratedAsset(engine, src);
+  return resolved?.kind === 'shared' ? {file: resolved.file, mime: resolved.mime} : null;
 }
 
 /** Resolve an external project's generated asset (`/assets/generated/<slug>/...`) strictly inside `<project>/public/assets/generated/`. */
 export function projectGeneratedAsset(engine, src, explicitProject) {
-  const parsed = parseGeneratedAssetPath(engine, src);
-  if (!parsed || parsed.isShared) return null;
-  const project = explicitProject ? canonicalNative(explicitProject) : projectRoot(engine);
-  if (!project || sameEntity(project, engine) || !parsed.slug || parsed.parts.length === 0) return null;
-  let current = project;
-  for (const part of ['public', 'assets', 'generated', parsed.slug, ...parsed.parts]) {
-    current = resolve(current, part);
-    const info = lstatOrNull(current);
-    if (!info) return null;
-    if (info.isSymbolicLink()) throw new Error('Project asset path must stay within public/assets/generated/ and contain no symlinks.');
-  }
-  if (!lstatOrNull(current)?.isFile()) return null;
-  const mime = GENERATED_ASSET_TYPES[extname(current).toLowerCase()];
-  if (!mime) throw new Error(`Unsupported generated asset format: ${extname(current) || '(no extension)'}.`);
-  const resolvedFile = realpathSync.native(current);
-  if (!isWithinEntity(resolve(project, 'public', 'assets', 'generated'), resolvedFile)) {
-    throw new Error('Project asset path must stay within public/assets/generated/ and contain no symlinks.');
-  }
-  rejectSharedAudio(engine, resolvedFile, project);
-  return {file: resolvedFile, mime};
+  const resolved = resolveGeneratedAsset(engine, src, explicitProject ? {explicitProject} : undefined);
+  return resolved?.kind === 'project' ? {file: resolved.file, mime: resolved.mime} : null;
 }
 
 /** Target path for generated SVG (`<project>/public/assets/generated/<slug>/<file>`) with symlink checks; null when outside the engine without a valid project. */
