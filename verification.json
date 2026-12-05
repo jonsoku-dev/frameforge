@@ -253,11 +253,7 @@
     "date": "2026-10-20",
     "engine": "Audio component registers absolute clips; render.mjs mixes with adelay/amix into AAC",
     "not_done": "nobody listened; numeric checks only",
-    "studio_playback": "play button pressed via real click; music, whoosh and impact files fetched during playback; element state not DOM-visible (new Audio())",
-    "generator_v2": {
-      "date": "2026-10-20",
-      "moods": 13
-    }
+    "studio_playback": "play button pressed via real click; music, whoosh and impact files fetched during playback; element state not DOM-visible (new Audio())"
   },
   "color": {
     "pipeline": "scale=out_color_matrix=bt709:out_range=tv + setparams + x264 colorprim/transfer/colormatrix"

@@ -23,7 +23,7 @@ npm run seam-check -- renders/samples/<slug>.mp4.motion.json --prompt examples/s
 npm run seam-check -- renders/x.mp4.motion.json --scenes 90,240,390 [--window 12] [--width 1920] [--height 1080] [--json]
 ```
 
-- 입력은 렌더가 MP4 옆에 쓰는 `<output>.motion.json`(`{composition, fps, from, to, samples, sounds}`). `--frames` 콘택트 시트는 쓰지 않는다.
+- 입력은 렌더가 MP4 옆에 쓰는 `<output>.motion.json`(`{composition, fps, from, to, samples}`). `--frames` 콘택트 시트는 쓰지 않는다.
 - 경계(컷 프레임): `--scenes`가 있으면 그 값, `--prompt`가 있으면 `Cuts:` 줄을 먼저 읽고(`Cuts: TODO ...` 미작성 줄이면 장면표로 넘어감), `Cuts:` 줄이 없으면 장면표에서 각 표 행의 첫 `a-b` 범위를 읽어 첫 행을 뺀 나머지 행의 시작 프레임을 쓴다. 둘 다 없으면 프로브 키 집합이 둘 이상 바뀌는 프레임을 추정한다. 마지막 정지 구간은 마지막 장면 행에 넣는다(따로 두면 아무것도 움직이지 않는 경계가 된다).
 - `Cuts:` 줄 형식(앞 `- `/`\* ` 글머리와 끝 `.` 선택): 연속 영상은 `Cuts: none`(또는 `Cuts: none (설명)`), 컷이 있으면 쉼표로 구분한 0 이상 정수 프레임과 선택적 괄호 설명(`Cuts: 120, 240`, `- Cuts: 120, 300`, `Cuts: 120 (zoomThrough, duration={24}), 240 (direction={-1})`, `Cuts: 120, 240 (cutTheCurve, duration={24}).`). 괄호 `(...)` 안의 숫자는 컷 프레임으로 읽지 않는다. 빈 `Cuts:` 줄, 괄호 밖 설명(`Cuts: 120 at 4s`), 짝이 안 맞는 괄호, 음수·소수, 끝 쉼표, `none`과 숫자 혼용처럼 형식을 벗어난 줄은 숫자를 임의로 긁지 않고 무엇이 틀렸는지 오류를 내며 종료 코드 1로 실패한다.
 - 경계마다 나가는 벡터(컷 앞 `window`프레임, 기본 12)와 들어오는 벡터(컷부터 `window`프레임)를 잰다. 값은 프레임 비율로 정규화(x/width, y/height, scale 그대로), 차이는 프로브 키별로 계산하고, 축은 |Δ| 합이 가장 큰 축, 방향은 그 축의 Δ 합 부호, 속도는 그 축의 프레임당 평균 |Δ|. 창 안에 `camera` 가족 프로브가 하나라도 있으면 그것만 본다.

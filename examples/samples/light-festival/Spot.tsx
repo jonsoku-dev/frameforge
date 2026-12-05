@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Easing, Sequence, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Camera, FestivalMap, MAP_EDGES, MAP_NODES, Music, Sparkle, Ticket} from './assets';
 
 const W = 1920;

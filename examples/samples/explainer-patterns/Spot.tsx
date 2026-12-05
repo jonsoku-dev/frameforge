@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Easing, MotionProbe, Sequence, breathe, drift, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, breathe, drift, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {MASK_DROP, blockMask} from '@/blocks';
 import {Card, Cup, type Asset} from './assets';
 

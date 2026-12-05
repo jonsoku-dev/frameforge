@@ -50,7 +50,6 @@ ffprobe -version | head -1
 v24.20.0
 ffmpeg version 7.1.1 Copyright (c) 2000-2025 the FFmpeg developers
 ffprobe version 7.1.1 Copyright (c) 2007-2025 the FFmpeg developers
-2.4.4
 ```
 
 Node가 v24보다 낮으면 렌더러가 Chrome에 붙지 못합니다.
@@ -84,7 +83,6 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 기대 출력(줄임):
 
 ```text
-{"slug": "cafe-morning", "files": ["music.wav", ...]}
 30/90 frames
 60/90 frames
 90/90 frames
@@ -105,7 +103,6 @@ ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=
 
 ```text
 h264,1920,1080,90
-aac,142
 ```
 
 `Set CHROME_PATH to your installed Chrome/Chromium executable.`이 나오면 Chrome 경로를 `CHROME_PATH`로 지정하고 다시 실행합니다. `Output already exists`가 나오면 출력 파일 이름을 바꿉니다.
