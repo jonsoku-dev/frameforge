@@ -750,30 +750,48 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
     const otherProj = join(temp, 'other-proj');
     const otherProjReal = join(realTemp, 'other-proj');
     const projLink = join(temp, 'proj-link');
+    const wsReal = join(realTemp, 'ws-real');
+    const wsLink = join(realTemp, 'ws-link');
+    const wsProj = join(wsReal, 'ws-proj');
+    const engLink = join(realTemp, 'eng-link');
+    const engParentLink = join(realTemp, 'eng-parent-link');
     const childProj = join(proj, 'child-proj');
     const orphanDir = join(temp, 'orphan');
+    const orphanDir2 = join(temp, 'orphan2');
     const mockEng = join(realTemp, 'mock-engine');
     mkdirSync(join(proj, 'films/spot'), {recursive: true});
     mkdirSync(join(otherProj, 'films/spot'), {recursive: true});
+    mkdirSync(join(wsProj, 'films/spot'), {recursive: true});
     mkdirSync(join(childProj, 'films/spot'), {recursive: true});
     mkdirSync(join(nestedInEngine, 'films/spot'), {recursive: true});
     mkdirSync(join(orphanDir, 'films/spot'), {recursive: true});
+    mkdirSync(join(orphanDir2, 'films/spot'), {recursive: true});
     mkdirSync(join(mockEng, 'public/audio'), {recursive: true}); // generated does NOT exist yet
     writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     writeFileSync(join(otherProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(wsProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     writeFileSync(join(childProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     symlinkSync(projReal, projLink, 'dir');
+    symlinkSync(wsReal, wsLink, 'dir');
+    symlinkSync(engine, engLink, 'dir');
+    symlinkSync(resolve(engine, '..'), engParentLink, 'dir');
 
     const projSpec = join(proj, 'films/spot/audio.json');
+    const projSpecReal = join(projReal, 'films/spot/audio.json');
+    const projLinkSpec = join(projLink, 'films/spot/audio.json');
+    const wsProjSpec = join(wsLink, 'ws-proj/films/spot/audio.json');
     const otherProjSpec = join(otherProj, 'films/spot/audio.json');
     const childSpec = join(childProj, 'films/spot/audio.json');
     const nestedSpec = join(nestedInEngine, 'films/spot/audio.json');
     const orphanSpec = join(orphanDir, 'films/spot/audio.json');
+    const orphanSpec2 = join(orphanDir2, 'films/spot/audio.json');
     const engSpec = join(engine, 'examples/samples/cafe-morning/audio.json');
-    for (const p of [projSpec, otherProjSpec, childSpec, nestedSpec, orphanSpec]) writeFileSync(p, '{}');
+    const engLinkSpec = join(engLink, 'examples/samples/cafe-morning/audio.json');
+    const engParentSpec = join(engParentLink, basename(engine), 'examples/samples/cafe-morning/audio.json');
+    for (const p of [projSpec, wsProjSpec, otherProjSpec, childSpec, nestedSpec, orphanSpec, orphanSpec2]) writeFileSync(p, '{}');
 
-    // Cross-owner directory symlinks: project -> engine, project -> other project, engine -> project.
+    // Cross-owner directory symlinks: project -> engine, project -> other project, engine -> project, nested -> engine shared generated.
     const projToEngSub = join(proj, 'link-eng-samples');
     symlinkSync(join(engine, 'examples/samples'), projToEngSub, 'dir');
     const projToEngRoot = join(proj, 'link-eng-root');
@@ -786,9 +804,24 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
     symlinkSync(otherProjReal, engToOtherProj, 'dir');
     const engToNestedProj = join(engLinkDir, 'link-nested-proj');
     symlinkSync(nestedInEngine, engToNestedProj, 'dir');
+    const nestedToEngGen = join(nestedInEngine, 'link-eng-gen');
+    mkdirSync(join(engine, 'public/audio/generated'), {recursive: true});
+    symlinkSync(join(engine, 'public/audio/generated'), nestedToEngGen, 'dir');
+
+    // Spec file itself is a symlink (engine, project, orphan).
+    const engFileLink = join(engLinkDir, 'spec-link.json');
+    symlinkSync(engSpec, engFileLink);
+    const projSelfFileLink = join(proj, 'films/spot/self-link.json');
+    symlinkSync(projSpecReal, projSelfFileLink);
+    const projEngFileLink = join(proj, 'films/spot/eng-link.json');
+    symlinkSync(engSpec, projEngFileLink);
+    const orphanFileLink = join(orphanDir, 'films/spot/orphan2-link.json');
+    symlinkSync(orphanSpec2, orphanFileLink);
 
     const brokenSpec = join(proj, 'broken-spec.json');
     symlinkSync(join(proj, 'does-not-exist.json'), brokenSpec);
+    const brokenSub = join(projReal, 'broken-sub');
+    symlinkSync(join(projReal, 'no-such-subdir'), brokenSub);
     const loopToRoot = join(proj, 'loop-to-root');
     symlinkSync(projReal, loopToRoot, 'dir');
 
@@ -842,8 +875,12 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
     const symCases: [string, string, string, boolean][] = [
       ['symlink root + spec under symlink root', projLink, join(projLink, 'films/spot/audio.json'), false],
       ['symlink root + spec under real root', projLink, join(projReal, 'films/spot/audio.json'), false],
-      ['real root + spec under symlink root', projReal, join(projLink, 'films/spot/audio.json'), true],
+      ['real root + spec under symlink root (root alias)', projReal, join(projLink, 'films/spot/audio.json'), false],
+      ['engine root + spec under direct engine symlink', engine, engLinkSpec, false],
       ['symlink root + interior loop-to-root symlink', projLink, join(projLink, 'loop-to-root/films/spot/audio.json'), true],
+      ['real root + interior loop-to-root symlink', projReal, join(projReal, 'loop-to-root/films/spot/audio.json'), true],
+      ['real root + interior loop-to-root via symlink root', projReal, join(projLink, 'loop-to-root/films/spot/audio.json'), true],
+      ['other project folder symlink -> proj root', otherProjReal, join(projToOtherRoot, 'films/spot/audio.json'), true],
       ['broken symlink inside root', projReal, brokenSpec, true],
       ['symlink loop inside root', projReal, projLoopA, true],
       ['path under symlink loop inside root', projReal, join(projLoopA, 'audio.json'), true],
@@ -867,13 +904,31 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
       ['broken symlink spec in proj', brokenSpec, null, 'reject_or_orphan', null],
       ['symlink loop spec in proj', projLoopA, null, 'reject_or_orphan', null],
       ['45-hop deep symlink spec', hop45, null, 'reject_or_orphan', null],
-      ['symlinked FRAMEFORGE_PROJECT + spec under link', join(projLink, 'films/spot/audio.json'), projLink, 'project', projReal],
+      ['symlinked FRAMEFORGE_PROJECT + spec under link', projLinkSpec, projLink, 'project', projReal],
+      ['symlinked FRAMEFORGE_PROJECT + real spec', projSpecReal, projLink, 'project', projReal],
+      ['real FRAMEFORGE_PROJECT + spec under link', projLinkSpec, projReal, 'project', projReal],
+      ['unset FRAMEFORGE_PROJECT + spec under link', projLinkSpec, null, 'project', projReal],
+      ['real FRAMEFORGE_PROJECT + real spec', projSpecReal, projReal, 'project', projReal],
+      ['unset FRAMEFORGE_PROJECT + real spec', projSpecReal, null, 'project', projReal],
       ['real FRAMEFORGE_PROJECT + spec via /tmp alias', projSpec, projReal, 'project', projReal],
+      ['project under symlinked parent dir (unset)', wsProjSpec, null, 'project', realpathSync.native(wsProj)],
+      ['project under symlinked parent dir (env=real)', wsProjSpec, realpathSync.native(wsProj), 'project', realpathSync.native(wsProj)],
+      ['project under symlinked parent dir (env=link)', wsProjSpec, join(wsLink, 'ws-proj'), 'project', realpathSync.native(wsProj)],
+      ['direct engine symlink sample (unset)', engLinkSpec, null, 'engine', null],
+      ['direct engine symlink sample (env=ENGINE)', engLinkSpec, engine, 'engine', null],
+      ['direct engine symlink sample (env=engLink)', engLinkSpec, engLink, 'engine', null],
+      ['engine under symlinked parent dir (unset)', engParentSpec, null, 'engine', null],
+      ['engine under symlinked parent dir (env=ENGINE)', engParentSpec, engine, 'engine', null],
       ['FRAMEFORGE_PROJECT=proj + nested child spec', childSpec, projReal, 'reject_or_orphan', null],
       ['FRAMEFORGE_PROJECT=proj + engine sample', engSpec, projReal, 'reject_or_orphan', null],
       ['FRAMEFORGE_PROJECT=ENGINE + engine sample', engSpec, engine, 'engine', null],
       ['engine sample without FRAMEFORGE_PROJECT', engSpec, null, 'engine', null],
       ['orphan spec', orphanSpec, null, 'reject_or_orphan', null],
+      // Invalid FRAMEFORGE_PROJECT paths (missing subdir, broken symlink, cross-owner symlink)
+      ['FRAMEFORGE_PROJECT=<proj>/missing + proj spec', projSpecReal, join(projReal, 'missing'), 'reject_or_orphan', null],
+      ['FRAMEFORGE_PROJECT=<proj>/broken-sub + proj spec', projSpecReal, brokenSub, 'reject_or_orphan', null],
+      ['FRAMEFORGE_PROJECT=proj/link-eng-root + eng spec', engSpec, projToEngRoot, 'reject_or_orphan', null],
+      ['FRAMEFORGE_PROJECT=proj/link-other-root + other spec', otherProjSpec, projToOtherRoot, 'reject_or_orphan', null],
       // Cross-owner symlinks: project folder -> engine (with and without FRAMEFORGE_PROJECT)
       ['proj folder -> engine/examples/samples (unset)', join(projToEngSub, 'cafe-morning/audio.json'), null, 'reject_or_orphan', null],
       ['proj folder -> engine/examples/samples (env=proj)', join(projToEngSub, 'cafe-morning/audio.json'), projReal, 'reject_or_orphan', null],
@@ -881,6 +936,8 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
       ['proj folder -> engine root (unset)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), null, 'reject_or_orphan', null],
       ['proj folder -> engine root (env=proj)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), projReal, 'reject_or_orphan', null],
       ['proj folder -> engine root (env=ENGINE)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), engine, 'reject_or_orphan', null],
+      ['nested-in-engine folder -> engine shared generated (unset)', join(nestedToEngGen, 'cafe-morning/audio.json'), null, 'reject_or_orphan', null],
+      ['nested-in-engine folder -> engine shared generated (env=nested)', join(nestedToEngGen, 'cafe-morning/audio.json'), realpathSync.native(nestedInEngine), 'reject_or_orphan', null],
       // Cross-owner symlinks: project folder -> other project (with and without FRAMEFORGE_PROJECT)
       ['proj folder -> otherProj root (unset)', join(projToOtherRoot, 'films/spot/audio.json'), null, 'reject_or_orphan', null],
       ['proj folder -> otherProj root (env=proj)', join(projToOtherRoot, 'films/spot/audio.json'), projReal, 'reject_or_orphan', null],
@@ -895,6 +952,12 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
       ['engine folder -> nestedInEngine (unset)', join(engToNestedProj, 'films/spot/audio.json'), null, 'reject_or_orphan', null],
       ['engine folder -> nestedInEngine (env=ENGINE)', join(engToNestedProj, 'films/spot/audio.json'), engine, 'reject_or_orphan', null],
       ['engine folder -> nestedInEngine (env=nestedInEngine)', join(engToNestedProj, 'films/spot/audio.json'), realpathSync.native(nestedInEngine), 'reject_or_orphan', null],
+      // Spec file itself is a symlink
+      ['engine spec file itself is symlink', engFileLink, null, 'reject_or_orphan', null],
+      ['proj spec file itself is symlink -> self (unset)', projSelfFileLink, null, 'reject_or_orphan', null],
+      ['proj spec file itself is symlink -> self (env=proj)', projSelfFileLink, projReal, 'reject_or_orphan', null],
+      ['proj spec file itself is symlink -> engine (unset)', projEngFileLink, null, 'reject_or_orphan', null],
+      ['orphan spec file itself is symlink -> orphan2', orphanFileLink, null, 'reject_or_orphan', null],
     ];
     for (const [label, specP, envP, expectKind, expectRoot] of ownerCases) {
       if (envP) process.env.FRAMEFORGE_PROJECT = envP; else delete process.env.FRAMEFORGE_PROJECT;
@@ -902,11 +965,19 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
       const nPr = projectRoot(engine, specP);
       const nodeKind = !nExt ? 'engine' : (nPr ? 'project' : 'reject_or_orphan');
       const pOwner = pyEval(`
+out = {}
 try:
   kind, root = audio_guard._owner_of_spec(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
-  print(json.dumps({"ok": True, "kind": kind, "root": root}))
+  out = {"ok": True, "kind": kind, "root": root}
+  try:
+    pr, out_root = audio_guard.resolve_audio_output(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
+    out["dest"] = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot")
+  except SystemExit as e:
+    out["dest"] = None
+    out["destErr"] = str(e)
 except SystemExit as e:
-  print(json.dumps({"ok": False, "err": str(e)}))
+  out = {"ok": False, "err": str(e), "dest": None}
+print(json.dumps(out))
 `, envP ? {FRAMEFORGE_PROJECT: envP} : {});
       const pyKind = !pOwner.ok || pOwner.kind === 'orphan' ? 'reject_or_orphan' : pOwner.kind;
       assert.equal(nodeKind, expectKind, `Node owner ${label}`);
@@ -914,8 +985,44 @@ except SystemExit as e:
       if (expectKind === 'project' && expectRoot) {
         assert.ok(nPr && sameEntity(nPr, expectRoot), `Node root ${label}`);
         assert.ok(pOwner.root && sameEntity(pOwner.root, expectRoot), `Python root ${label}`);
+        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(expectRoot, 'public/audio/generated/spot')), `Python write dest ${label}`);
+      } else if (expectKind === 'engine') {
+        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(engine, 'public/audio/generated/spot')), `Python engine write dest ${label}`);
+      } else {
+        assert.equal(pOwner.dest, null, `Python rejected/orphan must have no default write dest: ${label}`);
       }
     }
+
+    // 4b. FRAMEFORGE_PROJECT pointing to missing subdir / broken symlink without VIDEO_ENTRY returns null (Node/Python parity).
+    delete process.env.VIDEO_ENTRY;
+    for (const [label, badEnv] of [
+      ['missing subdir', join(projReal, 'missing')],
+      ['broken symlink subdir', brokenSub],
+      ['symlink inside proj -> engine', projToEngRoot],
+      ['symlink inside proj -> otherProj', projToOtherRoot],
+    ] as const) {
+      process.env.FRAMEFORGE_PROJECT = badEnv;
+      assert.equal(projectRoot(engine), null, `Node projectRoot without candidate must be null for ${label}`);
+      assert.equal(externalProject(engine), true, `Node externalProject without candidate must be true for ${label}`);
+    }
+
+    // 4c. --out through direct project symlink is authorized inside own project and rejected across owners.
+    const pyOutOk = pyEval(`
+pr, out_root = audio_guard.resolve_audio_output(${JSON.stringify(engine)}, ${JSON.stringify(projLinkSpec)}, ${JSON.stringify(join(projLink, 'custom-out'))})
+dest = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot")
+print(json.dumps({"pr": pr, "dest": dest}))
+`, {FRAMEFORGE_PROJECT: projLink});
+    assert.ok(sameEntity(pyOutOk.pr, projReal));
+    assert.ok(sameEntity(pyOutOk.dest, join(projReal, 'custom-out/spot')));
+
+    const pyOutCross = pyEval(`
+try:
+  audio_guard.authorize_destination(${JSON.stringify(engine)}, ${JSON.stringify(otherProjReal)}, ${JSON.stringify(join(engToOtherProj, 'custom-out'))})
+  print(json.dumps({"allowed": True}))
+except SystemExit as e:
+  print(json.dumps({"allowed": False, "err": str(e)}))
+`);
+    assert.equal(pyOutCross.allowed, false, 'authorize_destination must reject destination via engine symlink to otherProj');
 
     // 5. Symlink loops and deep chains end in clean rejection (not uncaught crash) in both Node and Python guards.
     process.env.FRAMEFORGE_PROJECT = projReal;
@@ -1030,5 +1137,121 @@ test('external project with symlinked films folder into engine cannot write engi
     rmSync(engDummyDir, {recursive: true, force: true});
     rmSync(engGenDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('direct root symlinks (engine & project), /var/tmp alias, --out via project symlink, and brief-check shared audio guard', {timeout: 90000}, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-root-alias-'));
+  const realTemp = realpathSync.native(temp);
+  const varTmpDir = existsSync('/var/tmp') ? mkdtempSync('/var/tmp/ff-vartmp-') : null;
+  const slug = `alias-${randomBytes(4).toString('hex')}`;
+  const engGenDir = join(engine, 'public/audio/generated', slug);
+  mkdirSync(engGenDir, {recursive: true});
+  const engSecret = join(engGenDir, 'SECRET.md');
+  writeFileSync(engSecret, '# Brief\n## Request\nTOP_SECRET_ENGINE_BRIEF_TOKEN\n');
+
+  const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
+  const envClean: NodeJS.ProcessEnv = {...process.env};
+  delete envClean.FRAMEFORGE_PROJECT;
+  delete envClean.VIDEO_ENTRY;
+
+  try {
+    // 1. Project accessed via direct symlink (proj-link -> projReal) with unset / real / alias FRAMEFORGE_PROJECT and --out via alias.
+    const projReal = join(realTemp, 'proj-real');
+    const projLink = join(realTemp, 'proj-link');
+    const filmDir = join(projReal, 'films', slug);
+    mkdirSync(filmDir, {recursive: true});
+    writeFileSync(join(projReal, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(filmDir, 'audio.json'), JSON.stringify({
+      slug, durationSeconds: 2, bpm: 120, key: 'C major', mood: 'warm', seed: 31,
+      loudness: {I: -16, TP: -1},
+      sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
+      hits: [1], sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+    }));
+    writeFileSync(join(filmDir, 'narration.json'), JSON.stringify({
+      slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'a', text: 'alias voice check'}],
+    }));
+    symlinkSync(projReal, projLink, 'dir');
+
+    for (const [label, envVal] of [['unset', undefined], ['real', projReal], ['alias', projLink]] as const) {
+      const env = {...envClean};
+      if (envVal) env.FRAMEFORGE_PROJECT = envVal;
+      rmSync(join(projReal, 'public/audio/generated', slug), {recursive: true, force: true});
+      const sc = spawnSync('python3', [join(engine, 'scripts/assets/score.py'), join(projLink, 'films', slug, 'audio.json')], {cwd: engine, env, encoding: 'utf8'});
+      assert.equal(sc.status, 0, `score.py via projLink (${label}): ${sc.stderr}`);
+      assert.ok(existsSync(join(projReal, 'public/audio/generated', slug, 'music.wav')), `music.wav written inside projReal (${label})`);
+
+      const vc = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(projLink, 'films', slug, 'narration.json')], {cwd: engine, env, encoding: 'utf8'});
+      assert.equal(vc.status, 0, `voice.py via projLink (${label}): ${vc.stderr}`);
+      assert.ok(existsSync(join(projReal, 'public/audio/generated', slug, 'voice.wav')), `voice.wav written inside projReal (${label})`);
+
+      const customOut = join(projLink, `custom-out-${label}`);
+      const vcOut = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(projLink, 'films', slug, 'narration.json'), '--out', customOut], {cwd: engine, env, encoding: 'utf8'});
+      assert.equal(vcOut.status, 0, `voice.py --out via projLink (${label}): ${vcOut.stderr}`);
+      assert.ok(existsSync(join(projReal, `custom-out-${label}`, slug, 'voice.wav')), `voice.wav written inside custom-out-${label}`);
+
+      if (envVal) process.env.FRAMEFORGE_PROJECT = envVal; else delete process.env.FRAMEFORGE_PROJECT;
+      process.env.VIDEO_ENTRY = join(projLink, 'films', slug, 'entry.tsx');
+      const args = encodeArgs([], [], 30, 1, [{clip: {src: `/audio/generated/${slug}/music.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}], 'out.mp4');
+      assert.ok(args.includes(realpathSync.native(join(projReal, 'public/audio/generated', slug, 'music.wav'))), `encodeArgs mixes project music (${label})`);
+    }
+    assert.ok(!existsSync(join(engGenDir, 'music.wav')) && !existsSync(join(engGenDir, 'voice.wav')), 'engine shared generated folder untouched');
+
+    // 2. /var/tmp alias parity if available.
+    if (varTmpDir) {
+      const vtReal = realpathSync.native(varTmpDir);
+      const vtFilm = join(varTmpDir, 'films', slug);
+      mkdirSync(vtFilm, {recursive: true});
+      writeFileSync(join(varTmpDir, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+      writeFileSync(join(vtFilm, 'narration.json'), JSON.stringify({
+        slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'a', text: 'var tmp alias'}],
+      }));
+      delete process.env.FRAMEFORGE_PROJECT;
+      delete process.env.VIDEO_ENTRY;
+      assert.ok(sameEntity(projectRoot(engine, join(vtFilm, 'narration.json')) ?? '', vtReal));
+      const vtRun = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(vtFilm, 'narration.json')], {cwd: engine, env: envClean, encoding: 'utf8'});
+      assert.equal(vtRun.status, 0, `voice.py under /var/tmp alias: ${vtRun.stderr}`);
+      assert.ok(existsSync(join(vtReal, 'public/audio/generated', slug, 'voice.wav')));
+    }
+
+    // 3. Direct engine symlink (eng-link -> engine): voice.py with --out and externalProject/projectRoot succeed.
+    const engLink = join(realTemp, 'eng-link');
+    symlinkSync(engine, engLink, 'dir');
+    delete process.env.FRAMEFORGE_PROJECT;
+    delete process.env.VIDEO_ENTRY;
+    assert.equal(externalProject(engLink, join(engLink, 'examples/samples/cafe-morning/entry.tsx')), false);
+    const engVoiceOut = join(realTemp, 'eng-voice-out');
+    const engVoiceRun = spawnSync('python3', [join(engLink, 'scripts/assets/voice.py'), join(engLink, 'examples/samples/narrated-explainer/narration.json'), '--out', engVoiceOut], {cwd: engLink, env: envClean, encoding: 'utf8'});
+    assert.equal(engVoiceRun.status, 0, `voice.py via engLink: ${engVoiceRun.stderr}`);
+    assert.ok(existsSync(join(engVoiceOut, 'narrated-explainer/voice.wav')));
+
+    // 4. brief-check.mjs rejects brief.md (and entry.tsx) symlinked to engine shared generated audio without leaking content.
+    const bcFilm = join(projReal, 'films/bc-symlink');
+    mkdirSync(bcFilm, {recursive: true});
+    symlinkSync(engSecret, join(bcFilm, 'brief.md'));
+    const bcRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), bcFilm, '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
+    assert.notEqual(bcRun.status, 0, 'brief-check must reject brief.md symlinked to engine shared generated folder');
+    assert.doesNotMatch(bcRun.stdout + bcRun.stderr, /TOP_SECRET_ENGINE_BRIEF_TOKEN/, 'brief-check must not leak symlinked engine file contents');
+
+    const bcEntryFilm = join(projReal, 'films/bc-entry-symlink');
+    mkdirSync(bcEntryFilm, {recursive: true});
+    writeFileSync(join(bcEntryFilm, 'brief.md'), '# Brief\n## Request\nMake a 5s spot.\n## Intent ledger\n| clause | kind | means | verify |\n| --- | --- | --- | --- |\n| Make a 5s spot. | must | 5s | entry |\n## Engine translation\n5s spot.\n## Gaps\nNone.\n');
+    symlinkSync(engSecret, join(bcEntryFilm, 'entry.tsx'));
+    const bcEntryRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), bcEntryFilm, '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
+    assert.notEqual(bcEntryRun.status, 0, 'brief-check must reject entry.tsx symlinked to engine shared generated folder');
+
+    // Normal project brief.md via symlinked project root still passes brief-check.
+    const bcOkFilm = join(projReal, 'films/bc-ok');
+    mkdirSync(bcOkFilm, {recursive: true});
+    writeFileSync(join(bcOkFilm, 'brief.md'), '# Brief\n## Request\nMake a 5s spot.\n## Intent ledger\n| clause | kind | means | verify |\n| --- | --- | --- | --- |\n| Make a 5s spot. | must | 5s | entry |\n## Engine translation\n5s spot.\n## Gaps\nNone.\n');
+    writeFileSync(join(bcOkFilm, 'entry.tsx'), '<Composition id="Ok" durationInFrames={150} fps={30} width={1920} height={1080} />\n');
+    const bcOkRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), join(projLink, 'films/bc-ok'), '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
+    assert.equal(bcOkRun.status, 0, `normal brief-check via projLink should pass: ${bcOkRun.stdout}\n${bcOkRun.stderr}`);
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(engGenDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+    if (varTmpDir) rmSync(varTmpDir, {recursive: true, force: true});
   }
 });

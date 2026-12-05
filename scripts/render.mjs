@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {isWithinEntity, projectPublicMedia, rejectSharedAudio} from './audio-guard.mjs';
+import {isWithinEntity, projectPublicMedia, rejectSharedAudio, sameEntity} from './audio-guard.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const ffmpegPath = () => process.env.FFMPEG_PATH || 'ffmpeg';
@@ -656,4 +656,4 @@ Every render prints {"audit": [...]} once with the layout findings (text outside
     }
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => {console.error(error.message); process.exitCode = 1;});
+if (process.argv[1] && sameEntity(process.argv[1], fileURLToPath(import.meta.url))) main().catch(error => {console.error(error.message); process.exitCode = 1;});

@@ -11,11 +11,6 @@ function statOrNull(path) {
   try { return statSync(path, {bigint: true}); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP') return null; throw error; }
 }
 
-function lstatKey(path) {
-  const st = lstatOrNull(path);
-  return st && st.ino !== 0n ? [st.dev, st.ino] : null;
-}
-
 /** Filesystem entity identity (device, inode) following symlinks, or null when missing / unsupported. */
 export function entityKey(path) {
   const st = statOrNull(path);
@@ -146,12 +141,17 @@ function findProjectMarker(start, stopAt = null, includeSelf = true) {
 export function hasSymlinkEscape(root, target) {
   const rootKey = entityKey(root);
   if (!rootKey || deepestExisting(target).symlinkError || !isWithinEntity(root, target)) return true;
-  const rootLinkKey = lstatKey(root);
   let cur = resolve(target);
   while (true) {
     const info = lstatOrNull(cur);
-    if (info?.isSymbolicLink()) return !(rootLinkKey && info.dev === rootLinkKey[0] && info.ino === rootLinkKey[1]);
     const curKey = entityKey(cur);
+    if (info?.isSymbolicLink()) {
+      if (curKey && curKey[0] === rootKey[0] && curKey[1] === rootKey[1]) {
+        const parent = dirname(cur);
+        return parent === cur || isWithinEntity(root, parent) || findProjectMarker(parent, null, true) !== null;
+      }
+      return true;
+    }
     if (curKey && curKey[0] === rootKey[0] && curKey[1] === rootKey[1]) return false;
     const parent = dirname(cur);
     if (parent === cur) return true;
@@ -177,7 +177,25 @@ function lexicalOwner(engineRoot, pathAbs) {
     if (info.isSymbolicLink()) {
       if (kind !== 'orphan') break;
       const d = deepestExisting(p);
-      if (d.symlinkError || !statOrNull(p) || isWithinEntity(engineRoot, p) || findProjectMarker(p, null, true) !== null) {
+      const targetInfo = statOrNull(p);
+      if (d.symlinkError || !targetInfo?.isDirectory()) break;
+      const realP = realpathSync.native(p);
+      if (sameEntity(realP, engineRoot)) {
+        kind = 'engine';
+        root = engineRoot;
+        continue;
+      }
+      if (lstatOrNull(resolve(realP, 'frameforge.json'))) {
+        if (hasValidProjectMarker(realP)) {
+          kind = 'project';
+          root = realP;
+        } else {
+          kind = 'invalid_project';
+          root = realP;
+        }
+        continue;
+      }
+      if (isWithinEntity(engineRoot, realP) || findProjectMarker(realP, null, true) !== null) {
         break;
       }
       continue;
@@ -231,16 +249,37 @@ function classifyOwner(engine, targetPath) {
   const engineRoot = canonicalNative(engine);
   const envProject = process.env.FRAMEFORGE_PROJECT;
   const candidate = targetPath ?? process.env.VIDEO_ENTRY;
-  if (envProject && !sameEntity(envProject, engineRoot)) {
-    const {existing, symlinkError} = deepestExisting(envProject);
-    if (symlinkError || !hasValidProjectMarker(existing)) return {kind: 'invalid', root: null};
-    const projRoot = realpathSync.native(existing);
-    if (candidate) {
-      if (deepestExisting(candidate).symlinkError) return {kind: 'invalid', root: null};
-      if (hasSymlinkEscape(envProject, candidate)) return {kind: 'invalid', root: null};
-      if (findProjectMarker(candidate, existing, false) !== null) return {kind: 'invalid', root: null};
+  if (envProject) {
+    const envInfo = deepestExisting(envProject);
+    if (envInfo.symlinkError || envInfo.tail.length > 0) return {kind: 'invalid', root: null};
+    const envLex = lexicalOwner(engineRoot, envProject);
+    const envReal = resolvedOwner(engineRoot, envProject);
+    if (envLex.kind === 'invalid_project' || envReal.kind === 'invalid_project' || !sameOwner(envLex, envReal)) {
+      return {kind: 'invalid', root: null};
     }
-    return {kind: 'project', root: projRoot};
+    if (envReal.kind === 'engine') {
+      if (!sameEntity(envInfo.existing, engineRoot) || hasSymlinkEscape(engineRoot, envProject)) {
+        return {kind: 'invalid', root: null};
+      }
+    } else if (envReal.kind === 'project') {
+      const projRoot = envReal.root;
+      if (!projRoot || !sameEntity(envInfo.existing, projRoot) || !hasValidProjectMarker(projRoot) || hasSymlinkEscape(projRoot, envProject)) {
+        return {kind: 'invalid', root: null};
+      }
+      if (candidate) {
+        if (deepestExisting(candidate).symlinkError) return {kind: 'invalid', root: null};
+        const lex = lexicalOwner(engineRoot, candidate);
+        const real = resolvedOwner(engineRoot, candidate);
+        if (lex.kind !== 'project' || real.kind !== 'project' || !sameOwner(lex, real) || !sameEntity(real.root, projRoot)) {
+          return {kind: 'invalid', root: null};
+        }
+        if (hasSymlinkEscape(projRoot, candidate)) return {kind: 'invalid', root: null};
+        if (findProjectMarker(candidate, projRoot, false) !== null) return {kind: 'invalid', root: null};
+      }
+      return {kind: 'project', root: projRoot};
+    } else {
+      return {kind: 'invalid', root: null};
+    }
   }
   if (!candidate) return {kind: 'engine', root: engineRoot};
   if (deepestExisting(candidate).symlinkError) return {kind: 'invalid', root: null};
@@ -249,13 +288,17 @@ function classifyOwner(engine, targetPath) {
   if (lex.kind === 'invalid_project' || real.kind === 'invalid_project' || !sameOwner(lex, real)) {
     return {kind: 'invalid', root: null};
   }
-  if (real.kind === 'engine') return {kind: 'engine', root: engineRoot};
+  if (real.kind === 'engine') {
+    if (hasSymlinkEscape(engineRoot, candidate)) return {kind: 'invalid', root: null};
+    return {kind: 'engine', root: engineRoot};
+  }
   if (real.kind === 'project') {
     if (envProject) return {kind: 'invalid', root: null};
     if (hasSymlinkEscape(real.root, candidate)) return {kind: 'invalid', root: null};
     return {kind: 'project', root: real.root};
   }
   if (envProject) return {kind: 'invalid', root: null};
+  if (lstatOrNull(candidate)?.isSymbolicLink()) return {kind: 'invalid', root: null};
   return {kind: 'orphan', root: null};
 }
 

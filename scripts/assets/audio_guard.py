@@ -17,15 +17,6 @@ _NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 _CI_CACHE = {}
 
 
-def _lstat_key(path):
-    """Return (st_dev, st_ino) without following symlinks, or None if missing or unsupported."""
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return None
-    return (st.st_dev, st.st_ino) if st.st_ino else None
-
-
 def _entity_key(path):
     """Return (st_dev, st_ino) following symlinks, or None if missing or unsupported."""
     try:
@@ -130,13 +121,14 @@ def _has_symlink_between(root_dir, path_abs):
     root_key = _entity_key(root_dir)
     if root_key is None or _deepest_existing_info(path_abs)[2] or not _is_within_entity(root_dir, path_abs):
         return True
-    root_link_key = _lstat_key(root_dir)
     cur = os.path.abspath(path_abs)
     while True:
-        if os.path.islink(cur):
-            cur_link_key = _lstat_key(cur)
-            return root_link_key is None or cur_link_key != root_link_key
         k = _entity_key(cur)
+        if os.path.islink(cur):
+            if k is not None and k == root_key:
+                parent = os.path.dirname(cur)
+                return parent == cur or _is_within_entity(root_dir, parent) or _find_project_at_or_above(parent, include_self=True) is not None
+            return True
         if k is not None and k == root_key:
             return False
         parent = os.path.dirname(cur)
@@ -193,12 +185,19 @@ def _lexical_owner(engine_root, path_abs):
         if stat.S_ISLNK(info.st_mode):
             if kind != 'orphan':
                 break
-            if (
-                _deepest_existing_info(p)[2]
-                or not os.path.exists(p)
-                or _is_within_entity(engine_root, p)
-                or _find_project_at_or_above(p, include_self=True) is not None
-            ):
+            if _deepest_existing_info(p)[2] or not os.path.isdir(p):
+                break
+            real_p = os.path.realpath(p)
+            if _same_entity(real_p, engine_root):
+                kind, root = 'engine', engine_root
+                continue
+            if os.path.lexists(os.path.join(real_p, 'frameforge.json')):
+                if _has_valid_project_marker(real_p):
+                    kind, root = 'project', real_p
+                else:
+                    kind, root = 'invalid_project', real_p
+                continue
+            if _is_within_entity(engine_root, real_p) or _find_project_at_or_above(real_p, include_self=True) is not None:
                 break
             continue
         if not stat.S_ISDIR(info.st_mode):
@@ -265,16 +264,35 @@ def _owner_of_spec(engine, spec):
     if _deepest_existing_info(spec_abs)[2]:
         raise SystemExit('Audio spec path contains a symlink loop or excessive symlink chain.')
 
-    if env_project and not _same_entity(env_project, engine_root):
-        if _deepest_existing_info(env_project)[2]:
+    if env_project:
+        env_existing, env_tail, env_err = _deepest_existing_info(env_project)
+        if env_err or env_tail:
             raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
-        project_root = os.path.realpath(env_project)
-        _require_valid_project(project_root)
-        if _has_symlink_between(env_project, spec_abs):
-            raise SystemExit('External project audio spec must stay within FRAMEFORGE_PROJECT and contain no symlinks.')
-        if _find_project_at_or_above(spec_abs, stop_at=project_root, include_self=False) is not None:
-            raise SystemExit('External project audio spec belongs to a nested project outside FRAMEFORGE_PROJECT.')
-        return 'project', project_root
+        env_lex = _lexical_owner(engine_root, env_project)
+        env_real = _resolved_owner(engine_root, env_project)
+        if env_lex[0] == 'invalid_project' or env_real[0] == 'invalid_project' or not _same_owner(env_lex, env_real):
+            raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
+        if env_real[0] == 'engine':
+            if not _same_entity(env_existing, engine_root) or _has_symlink_between(engine_root, env_project):
+                raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
+        elif env_real[0] == 'project':
+            project_root = env_real[1]
+            if project_root is None or not _same_entity(env_existing, project_root) or _has_symlink_between(project_root, env_project):
+                raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
+            _require_valid_project(project_root)
+            lex = _lexical_owner(engine_root, spec_abs)
+            real = _resolved_owner(engine_root, spec_abs)
+            if lex[0] == 'invalid_project' or real[0] == 'invalid_project':
+                raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
+            if not _same_owner(lex, real) or real[0] != 'project' or _has_symlink_between(project_root, spec_abs):
+                raise SystemExit('External project audio spec must stay within FRAMEFORGE_PROJECT and contain no symlinks.')
+            if _find_project_at_or_above(spec_abs, stop_at=project_root, include_self=False) is not None or not _same_entity(real[1], project_root):
+                if _is_within_entity(project_root, spec_abs):
+                    raise SystemExit('External project audio spec belongs to a nested project outside FRAMEFORGE_PROJECT.')
+                raise SystemExit('External project audio spec must stay within FRAMEFORGE_PROJECT and contain no symlinks.')
+            return 'project', project_root
+        else:
+            raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
 
     lex = _lexical_owner(engine_root, spec_abs)
     real = _resolved_owner(engine_root, spec_abs)
@@ -286,6 +304,8 @@ def _owner_of_spec(engine, spec):
         raise SystemExit('Audio spec path crosses a symlink into a different project or engine.')
 
     if real[0] == 'engine':
+        if _has_symlink_between(engine_root, spec_abs):
+            raise SystemExit('Engine audio spec must stay within the engine and contain no symlinks.')
         return 'engine', engine_root
 
     if real[0] == 'project':
@@ -299,6 +319,8 @@ def _owner_of_spec(engine, spec):
 
     if env_project:
         raise SystemExit('External project audio spec is outside the engine.')
+    if os.path.islink(spec_abs):
+        raise SystemExit('Audio spec path cannot be a symlink.')
     return 'orphan', None
 
 
@@ -331,7 +353,14 @@ def authorize_destination(engine, project_root, target_dir):
 
     if project_root is not None:
         proj_real = os.path.realpath(project_root)
-        if _has_symlink_between(proj_real, target_abs):
+        lex = _lexical_owner(engine_root, target_abs)
+        real = _resolved_owner(engine_root, target_abs)
+        if (
+            not _same_owner(lex, real)
+            or real[0] != 'project'
+            or not _same_entity(real[1], proj_real)
+            or _has_symlink_between(proj_real, target_abs)
+        ):
             raise SystemExit('Project generated audio path must stay within the project and contain no symlinks.')
         if _is_within_entity(engine_out, target_abs):
             raise SystemExit('External project generated audio cannot target the engine shared output.')
