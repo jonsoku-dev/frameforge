@@ -13,7 +13,11 @@ Providers, in `auto` order (a spec's voice.provider pins one):
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, wave
 import numpy as np
 import score, sfx
-from audio_guard import require_local_output
+from audio_guard import (
+    assert_safe_entry, is_engine_project, is_safe_regular_file, open_in_dir,
+    remove_in_dir, replace_in_dir, resolve_audio_output, safe_generated_folder,
+    safe_subdir, write_text_in_dir,
+)
 
 ROOT, SR, OUT = score.ROOT, score.SR, score.OUT
 FFPROBE = os.environ.get('FFPROBE_PATH') or os.environ.get('FFPROBE', 'ffprobe')
@@ -135,10 +139,13 @@ def line_hash(provider, voice, language, rate, text):
     return hashlib.sha256(json.dumps([provider, voice, language, rate, text, GENERATION]).encode()).hexdigest()[:16]
 
 
-def generate(path, force, out_root=OUT):
-    require_local_output(ROOT, path, os.path.realpath(out_root) == os.path.realpath(OUT))
+def generate(path, force, out_root=None):
+    explicit_out = None if out_root is None else out_root
+    project_root, resolved_out = resolve_audio_output(ROOT, path, explicit_out)
+    allow_engine = is_engine_project(ROOT, project_root)
     began = time.time()
-    with open(path, 'rb') as f:
+    spec_dir, spec_name = os.path.split(os.path.abspath(path))
+    with open_in_dir(spec_dir, spec_name, 'rb', reject_hardlinks=False) as f:
         try:
             spec = json.loads(f.read())
         except ValueError as error:
@@ -146,15 +153,21 @@ def generate(path, force, out_root=OUT):
     validate(spec, path)
     provider, voice, skipped = pick(spec)
     language, rate = spec['language'], spec.get('rate')
-    folder = os.path.join(out_root, spec['slug'], 'voice')
+    slug_folder = safe_generated_folder(ROOT, project_root, resolved_out, spec['slug'])
+    os.makedirs(slug_folder, exist_ok=True)
+    folder = safe_subdir(slug_folder, 'voice', engine=ROOT, project_root=project_root, allow_engine=allow_engine)
     os.makedirs(folder, exist_ok=True)
+    assert_safe_entry(slug_folder, 'voice.wav', engine=ROOT, allow_engine=allow_engine)
+    assert_safe_entry(folder, 'manifest.json', engine=ROOT, allow_engine=allow_engine)
+    assert_safe_entry(spec_dir, 'narration.timing.json', reject_hardlinks=False)
     pieces, lines, cached = [], [], 0
     cursor = spec.get('leadMs', 0)
     with tempfile.TemporaryDirectory(dir=folder, prefix='.tmp-') as tmp:
         for line in spec['lines']:
             key = line_hash(provider, voice, language, rate, line['text'])
-            cache = os.path.join(folder, key + '.wav')
-            if force or not os.path.exists(cache):
+            cache_name = key + '.wav'
+            has_cache = is_safe_regular_file(folder, cache_name, engine=ROOT, allow_engine=allow_engine)
+            if force or not has_cache:
                 try:
                     x = speak(provider, voice, language, rate, line['text'], tmp)
                 except (subprocess.CalledProcessError, OSError, ValueError) as error:
@@ -165,12 +178,17 @@ def generate(path, force, out_root=OUT):
                     except ValueError as error:
                         fail(f"{path}: line '{line['id']}' on {provider}: {error}")
                     x = x * (10 ** (PEAK_DB / 20) / np.abs(x).max())
-                write_wav(os.path.join(tmp, key), x)
-                os.replace(os.path.join(tmp, key), cache)
+                tmp_line = os.path.join(tmp, key)
+                write_wav(tmp_line, x)
+                replace_in_dir(tmp_line, folder, cache_name, engine=ROOT, allow_engine=allow_engine)
             else:
                 cached += 1
-            ms = probe_ms(cache)
-            x = sfx.decode(cache)
+            # Copy through an O_NOFOLLOW-opened handle into the private temp dir before probing/decoding.
+            staged = os.path.join(tmp, f'read-{key}.wav')
+            with open_in_dir(folder, cache_name, 'rb', engine=ROOT, allow_engine=allow_engine) as src_f, open(staged, 'wb') as dst_f:
+                shutil.copyfileobj(src_f, dst_f)
+            ms = probe_ms(staged)
+            x = sfx.decode(staged)
             pieces.append(np.zeros((2, max(0, cursor * SR // 1000 - sum(p.shape[1] for p in pieces)))))  # silence up to this line's start
             pieces.append(x)
             record = {'id': line['id'], 'text': line['text'], 'startMs': cursor, 'endMs': cursor + ms, 'estimated': provider == 'silent'}
@@ -180,7 +198,6 @@ def generate(path, force, out_root=OUT):
         total_ms = lines[-1]['endMs']
         mix = np.concatenate(pieces, axis=1)[:, :total_ms * SR // 1000]
         mix = np.pad(mix, ((0, 0), (0, total_ms * SR // 1000 - mix.shape[1])))
-        final = os.path.join(out_root, spec['slug'], 'voice.wav')
         src, out = os.path.join(tmp, 'raw.wav'), os.path.join(tmp, 'voice.wav')
         loudness = {}
         if np.abs(mix).max() > 0:
@@ -191,16 +208,18 @@ def generate(path, force, out_root=OUT):
             loudness = {'I': float(m['input_i']), 'TP': float(m['input_tp']), 'linear': linear}
         else:
             write_wav(out, mix)
-        os.replace(out, final)
+        replace_in_dir(out, slug_folder, 'voice.wav', engine=ROOT, allow_engine=allow_engine)
     timing = {'slug': spec['slug'], 'provider': provider, 'voice': voice, 'totalMs': total_ms, 'lines': lines}
-    with open(os.path.join(os.path.dirname(os.path.abspath(path)), 'narration.timing.json'), 'w') as f:
-        json.dump(timing, f, indent=2, ensure_ascii=False)
-        f.write('\n')
-    with open(os.path.join(folder, 'manifest.json'), 'w') as f:
-        json.dump({'provider': provider, 'voice': voice, 'skipped': skipped, 'loudness': loudness, 'lines': {l['id']: l['endMs'] - l['startMs'] for l in lines}}, f, indent=1, ensure_ascii=False)
+    write_text_in_dir(spec_dir, 'narration.timing.json', json.dumps(timing, indent=2, ensure_ascii=False) + '\n', reject_hardlinks=False)
+    write_text_in_dir(
+        folder, 'manifest.json',
+        json.dumps({'provider': provider, 'voice': voice, 'skipped': skipped, 'loudness': loudness, 'lines': {l['id']: l['endMs'] - l['startMs'] for l in lines}}, indent=1, ensure_ascii=False),
+        engine=ROOT, allow_engine=allow_engine,
+    )
+    keep_hashes = {line_hash(provider, voice, language, rate, l['text']) for l in spec['lines']}
     for name in os.listdir(folder):  # drop cache entries no line uses any more
-        if name.endswith('.wav') and name[:-4] not in {line_hash(provider, voice, language, rate, l['text']) for l in spec['lines']}:
-            os.remove(os.path.join(folder, name))
+        if name.endswith('.wav') and name[:-4] not in keep_hashes:
+            remove_in_dir(folder, name, engine=ROOT, allow_engine=allow_engine)
     print(json.dumps({'slug': spec['slug'], 'provider': provider, 'voice': voice, 'skipped': skipped, 'totalMs': total_ms, 'lines': len(lines), 'cached': cached, **loudness, 'seconds': round(time.time() - began, 2)}, ensure_ascii=False))
     return timing
 
@@ -241,7 +260,7 @@ if __name__ == '__main__':
     if args == ['--self-check']:
         self_check()
         sys.exit(0)
-    out_root = OUT
+    out_root = None
     if '--out' in args:  # self-check only: keep generated files out of public/
         i = args.index('--out')
         out_root = args[i + 1]

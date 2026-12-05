@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Checks a film's brief.md (the intent ledger written before the concept): npm run brief-check -- examples/samples/<slug> [--json]
 import {existsSync, readFileSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {rejectSharedAudio} from './audio-guard.mjs';
 
 export const KINDS = ['must', 'forbid', 'taste', 'implied'];
 
@@ -108,10 +109,13 @@ export function compositionOf(entry) {
 function main(argv) {
   const folder = argv.find(arg => !arg.startsWith('--'));
   if (!folder || !existsSync(folder)) { console.error('usage: npm run brief-check -- examples/samples/<slug> [--json]'); process.exit(2); }
+  const root = dirname(dirname(fileURLToPath(import.meta.url)));
   const file = join(folder, 'brief.md');
   // predates the brief step: in-repo samples and films copied from a project template made before it
   if (!existsSync(file)) { console.log(`SKIP: ${file} 없음 (브리프 단계 이전 작품; 새 작품은 examples/samples/_template/brief.md를 복사)`); process.exit(0); }
+  rejectSharedAudio(root, file, folder);
   const entry = join(folder, 'entry.tsx');
+  if (existsSync(entry)) rejectSharedAudio(root, entry, folder);
   const composition = existsSync(entry) ? compositionOf(readFileSync(entry, 'utf8')) : {};
   const findings = checkBrief(readFileSync(file, 'utf8'), composition);
   if (argv.includes('--json')) console.log(JSON.stringify({ok: findings.length === 0, composition, findings}, null, 1));

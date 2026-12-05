@@ -35,7 +35,7 @@
 
 - **읽기 전용 검토 서브에이전트 `frameforge-reviewer`** 저장된 MP4를 사용자 요청 원문과 브리프에 비추어 독립 검토하는 `agents/frameforge-reviewer.md`를 추가했습니다. 도구 권한을 `Read`와 `readOnlyHint: true`인 MCP 도구(`film_list`, `brief_check`, `lint`, `video_frames`, `check`, `read_skill`)로 제한하며, 읽기 전용 규칙이 검토 스킬의 쓰기·셸·렌더 단계보다 우선하고 수행 불가 단계나 미제공 입력(`audit`, `motionSounds` 등)에 걸린 판단은 `NOT VERIFIED`로 보고합니다. MCP `film_list`의 각 작품 항목에 기존 필드를 유지한 채 작품 폴더 절대 경로(`folder`)를 추가해 `Read` 경로를 추측 없이 얻을 수 있게 했습니다. `/frameforge:make`가 저장 MP4 검토와 수정 구간·최종 렌더 재검토를 `frameforge-reviewer`에 맡기도록 연결하고(미지원 호스트의 기존 대체 경로 유지), 정적·라이브 MCP 도구 권한·경로 테스트를 추가했습니다.
 
-- **MCP 제작 도구 4종과 `film_files` 파일 삭제** MCP 서버(`mcp/server.mjs`)에 CLI 제작 명령을 감싸는 `art`, `voice`, `blender`(선택 인자 `frames: "a-b"` 지원), `models` 도구를 추가해 총 20개 도구를 제공합니다. `film_files`에 단일 파일 `delete` 동작을 추가했으며 폴더 밖 경로, `..`, 심볼릭 링크, 디렉터리 삭제는 거부합니다. `agents/frameforge-maker.md`, `mcpb/manifest.json`, `README.md`, `docs/install.md`, `docs/plugin.md`의 도구 목록과 스킬 개수(17개)를 실제 저장소에 맞췄습니다. `art`·`blender`·`models`의 생성물은 아직 엔진 공용 `public/assets/generated/`에 기록됩니다.
+- **MCP 제작 도구 4종과 `film_files` 파일 삭제** MCP 서버(`mcp/server.mjs`)에 CLI 제작 명령을 감싸는 `art`, `voice`, `blender`(선택 인자 `frames: "a-b"` 지원), `models` 도구를 추가했습니다. `film_files`에 단일 파일 `delete` 동작을 추가했으며 폴더 밖 경로, `..`, 심볼릭 링크, 디렉터리 삭제는 거부합니다. `agents/frameforge-maker.md`, `mcpb/manifest.json`, `README.md`, `docs/install.md`, `docs/plugin.md`의 도구 목록과 스킬 개수(17개)를 실제 저장소에 맞췄습니다. `art`·`blender`·`models`의 생성물은 아직 엔진 공용 `public/assets/generated/`에 기록됩니다.
 
 - **검사 명령의 품질 검토 연결** `/frameforge:check`가 수치 FAIL 여부와 무관하게 기존 검토 스킬을 먼저 읽고 저장 영상·브리프·이전 거절 사유를 확인합니다. 실제 관찰 범위와 재생·청취 공백을 남기며 수치 PASS를 창작 품질 수락으로 취급하지 않습니다. 정적 회귀 검사는 이 지침 연결만 검증하며 실제 영상 품질이나 호스트 실행을 증명하지 않습니다.
 
@@ -64,9 +64,9 @@
 
 ### 고침
 
-- **프로젝트 이미지 경로** 외부 프로젝트 `public/`의 PNG·JPEG·WebP·AVIF URL이 엔진 디렉터리로 빠져 이미지 로딩에 실패하던 문제를 수정합니다. 기존 프로젝트 경로·심볼릭 링크 검사와 공용 생성 오디오 보호는 유지합니다.
+- **외부 프로젝트별 생성 음향 격리** 외부 프로젝트에서 `score`, `voice`와 일반 렌더 자동 생성이 엔진 공용 경로 대신 `<project>/public/audio/generated/<slug>/`에 쓰고, 스튜디오·렌더·`narration-check`가 그 프로젝트 경로에서 읽도록 고칩니다. 엔진 공용 생성 음향(`public/audio/generated/`)에 대한 실경로 기반 HTTP 차단(`//`, `/public/...`, `/%2e%2e/...`, 심볼릭 링크 별칭 포함), 다른 프로젝트 경로 차단, 생성 폴더 내 파일 단위 심볼릭 링크(유효·깨진 링크 포함) 및 `--out` 탈출 차단을 유지·강화합니다. 명시적으로 준비한 프로젝트 `public/`의 비생성 미디어도 사용 가능하며 동명 엔진 미디어보다 우선합니다. 생성 이미지·3D(`public/assets/generated`)의 공용 경로와 임의 사용자 코드·운영체제 전체 격리는 이 범위 밖입니다.
 
-- **외부 프로젝트 오디오 보호** 같은 slug의 프로젝트가 엔진의 공용 생성 오디오를 덮어쓰거나 다른 프로젝트의 파일을 읽을 수 있어, 프로젝트별 생성이 구현될 때까지 외부 프로젝트의 공용 생성 오디오 쓰기·표준 서빙·믹싱을 차단합니다. 외부 `audio.json`·`narration.json`의 일반 렌더 preflight도 실패합니다. 명시적으로 준비한 프로젝트 `public/`의 비생성 미디어는 사용 가능하며, 동명 엔진 미디어보다 우선합니다. 이미지·3D 생성 경로, 임의 사용자 코드 및 운영체제 전체 접근은 이 보호 범위가 아닙니다.
+- **프로젝트 이미지 경로** 외부 프로젝트 `public/`의 PNG·JPEG·WebP·AVIF URL이 엔진 디렉터리로 빠져 이미지 로딩에 실패하던 문제를 수정합니다. 기존 프로젝트 경로·심볼릭 링크 검사와 공용 생성 오디오 보호는 유지합니다.
 - 타격이 들리지 않음: 곡과 타격이 리미터 하나를 함께 지나 둘 다 같은 천장에 눌렸다(첨두 기준 0 dB). 곡은 천장에서, 타격 층은 그 위 4 dB까지 제한한다. 촘촘한 타격의 무게는 0.4 아래로 내려가지 않는다. 생성 때 타격이 앞 200ms보다 4 dB 이상 커야 한다. `GENERATION` v4.
 - 템플릿의 장면 첫 등장이 컷보다 몇 프레임 먼저 시작해 컷 프레임이 비지 않는다.
 - `blockMask`가 아래 0.4em, 좌우 0.3em 여유를 둔다(Bodoni Moda 이탤릭 j가 왼쪽으로 잘림). `Clipped text` 오류가 블록 이름과 고칠 방법을 말한다.

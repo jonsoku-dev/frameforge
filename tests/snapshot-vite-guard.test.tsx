@@ -24,16 +24,20 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
   const slug = `snapshot${randomBytes(8).toString('hex')}`;
   const film = join(root, 'films', slug);
   const images = join(engine, 'public/assets/generated', slug);
-  const audio = join(engine, 'public/audio/generated', slug);
+  const sharedAudio = join(engine, 'public/audio/generated', slug);
+  const projectAudio = join(root, 'public/audio/generated', slug);
   mkdirSync(film, {recursive: true});
   mkdirSync(images, {recursive: true});
-  mkdirSync(audio, {recursive: true});
+  mkdirSync(sharedAudio, {recursive: true});
+  mkdirSync(projectAudio, {recursive: true});
   writeFileSync(join(root, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
   // Invalid JSON fails before any provider lookup; default-mode logs prove each generator was attempted.
   writeFileSync(join(film, 'assets.json'), '{');
   writeFileSync(join(film, 'audio.json'), '{');
   writeFileSync(join(images, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-  writeFileSync(join(audio, 'existing.wav'), 'existing audio');
+  writeFileSync(join(sharedAudio, 'existing.wav'), 'engine shared audio');
+  writeFileSync(join(sharedAudio, 'shared-only.wav'), 'engine shared audio');
+  writeFileSync(join(projectAudio, 'existing.wav'), 'project audio');
 
   try {
     for (const snapshot of [true, false]) {
@@ -54,20 +58,24 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
         }
         assert.ok(ready, `Vite did not start: ${logs}`);
         assert.equal(await (await get(`/assets/generated/${slug}/existing.svg`)).text(), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-        assert.equal((await get(`/audio/generated/${slug}/existing.wav`)).status, 403, 'shared generated audio is unavailable to outside projects');
+        assert.equal(await (await get(`/audio/generated/${slug}/existing.wav`)).text(), 'project audio', 'project-local generated audio wins over engine shared audio');
+        const sharedOnly = await get(`/audio/generated/${slug}/shared-only.wav`);
+        assert.doesNotMatch(await sharedOnly.text(), /engine shared audio/, 'engine shared audio is never served to outside projects');
         const missingArt = await get(`/assets/generated/${slug}/missing.svg`);
         const missingAudio = await get(`/audio/generated/${slug}/missing.wav`);
         if (snapshot) {
           assert.equal(missingArt.status, 404);
           assert.match(await missingArt.text(), /Snapshot render requires existing asset/);
-          assert.equal(missingAudio.status, 403);
-          assert.match(await missingAudio.text(), /External project access to engine-generated audio is disabled/);
+          assert.equal(missingAudio.status, 404);
+          assert.match(await missingAudio.text(), /Snapshot render requires existing audio/);
+          assert.equal(sharedOnly.status, 404);
           assert.doesNotMatch(logs, /\[(art|score)\]/);
         } else {
-          for (let tries = 0; tries < 40 && !logs.includes(`[art] ${slug}`); tries++) await pause(50);
+          for (let tries = 0; tries < 40 && (!logs.includes(`[art] ${slug}`) || !logs.includes(`[score] ${slug}`)); tries++) await pause(50);
           assert.match(logs, new RegExp(`\\[art\\] ${slug}`));
+          assert.match(logs, new RegExp(`\\[score\\] ${slug}`));
+          assert.equal(sharedOnly.status, 403);
           assert.equal(missingAudio.status, 403);
-          assert.doesNotMatch(logs, /\[score\]/);
         }
       } finally {
         child.kill('SIGTERM');
@@ -77,6 +85,6 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
   } finally {
     rmSync(root, {recursive: true, force: true});
     rmSync(images, {recursive: true, force: true});
-    rmSync(audio, {recursive: true, force: true});
+    rmSync(sharedAudio, {recursive: true, force: true});
   }
 });

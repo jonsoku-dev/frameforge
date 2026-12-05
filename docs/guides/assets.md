@@ -77,7 +77,7 @@ LRA에는 주의할 점이 있다. 조용한 훅과 사라지는 꼬리 때문�
 
 ### 생성 시점
 
-아래는 엔진 내 샘플의 생성 경로다. 결과는 엔진의 `public/audio/generated/<slug>/`이며 `.gitignore`에 있다. 외부 프로젝트의 자동 score·voice 생성 및 공용 생성 오디오 읽기는 충돌 방지를 위해 임시 차단된다. 외부 프로젝트는 직접 준비한 프로젝트 로컬 음원이나 명시적 전체 믹스 스냅샷을 사용한다.
+엔진 내 샘플의 생성 결과는 엔진의 `public/audio/generated/<slug>/`이며 `.gitignore`에 있다. 외부 프로젝트의 `score`·`voice` 및 일반 렌더 자동 생성 결과는 그 프로젝트의 `public/audio/generated/<slug>/`에 저장되고, 스튜디오·렌더도 그 프로젝트 경로에서 읽는다. 외부 프로젝트에서 엔진의 공용 생성 오디오를 읽거나 덮어쓰는 경로와 다른 프로젝트·심볼릭 링크 접근은 차단한다. 외부 프로젝트는 생성 음향 외에도 직접 준비한 프로젝트 로컬 음원이나 명시적 전체 믹스 스냅샷을 사용할 수 있다.
 
 1. 개발 서버. `vite.config.ts`의 `scoreOnDemand` 미들웨어가 `/audio/generated/<slug>/<file>` 요청에 파일이 없으면 사양을 찾아 생성기를 동기로 돌린다. 서버 로그에 `[score] <slug>: ...`가 남는다.
 2. 렌더. `npm run render`가 Vite를 띄우기 전에 진입 파일 폴더의 `audio.json`을 생성한다. 기본 진입은 `examples/samples/index.tsx`이고 그 폴더에는 `audio.json`이 없으므로 아무것도 생성하지 않는다(`scripts/render.mjs`). 사양은 `examples/samples/<slug>/audio.json`에만 둔다.

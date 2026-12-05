@@ -72,7 +72,7 @@ MCP `render`에 `idempotent_frames: [0, 30, 59]`처럼 출력에 포함된 프�
 
 MCP `render`의 `frame_range`는 양 끝을 포함하는 두 개의 0 이상 정수 `[시작, 끝]`이며 시작이 끝보다 클 수 없다. 생략하면 전체 영상을 렌더한다.
 
-외부 프로젝트에서 `score`, `voice` 및 일반 렌더의 자동 음향 생성은 다른 프로젝트와 공유하는 엔진 경로에 덮어쓰지 않도록 임시 실패한다. 공용 생성 음향을 읽는 경로도 차단한다. 프로젝트별 생성 기능이 구현된 것은 아니며, 생성 이미지·3D의 공용 경로는 별도의 미해결 문제다. 지정된 스냅샷을 쓰는 부분 렌더에서는 자동 생성을 실행하지 않는다.
+외부 프로젝트에서 `score`, `voice` 및 일반 렌더의 자동 음향 생성은 `<project>/public/audio/generated/<slug>/`에 쓰며, 스튜디오와 렌더도 같은 프로젝트 경로에서 읽는다. 엔진의 공용 생성 음향을 읽거나 덮어쓰는 경로와 다른 프로젝트 경로 접근은 계속 차단한다. 생성 이미지·3D(`public/assets/generated`)의 공용 경로는 아직 격리되지 않은 별도 문제다. 지정된 스냅샷을 쓰는 부분 렌더에서는 자동 생성을 실행하지 않는다.
 
 POSIX 환경의 부분 렌더에서 사용자가 선택한 프로젝트 상대경로 WAV와 버전 1 매니페스트(composition, fps, durationInFrames, sha256)를 `audio_snapshot`, `audio_snapshot_manifest`로 함께 지정할 수 있다. 두 인자는 모두 부분 `frame_range`와 함께 필요하며 무음이나 시트 출력과 결합할 수 없다. 최신 스냅샷을 자동 선택하지 않는다. 반환된 summary의 실제 음원과 범위를 보고한다. 스냅샷 사용만으로 현재 소스와의 일치, 실제 청취, 완전한 오프라인 실행이나 범위 밖 바이트 미접근이 증명되지는 않는다.
 
@@ -92,7 +92,7 @@ MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailu
 
 ## 아직 아닌 것
 
-- npm 배포: 엔진은 아직 npm 레지스트리에 올리지 않았다. 저장소 밖 프로젝트는 `bin/frameforge.mjs`(`frameforge init/new/studio/render/score/art/lint/check`)로 만들 수 있고, `npm link`로 PATH에 올린다(`docs/reference/cli.md`, 설치는 `docs/install.md`). `npx frameforge`처럼 설치 없이 부르는 길과 생성물을 프로젝트 쪽에 두는 일은 남았다.
+- npm 배포: 엔진은 아직 npm 레지스트리에 올리지 않았다. 저장소 밖 프로젝트는 `bin/frameforge.mjs`(`frameforge init/new/studio/render/score/art/lint/check`)로 만들 수 있고, `npm link`로 PATH에 올린다(`docs/reference/cli.md`, 설치는 `docs/install.md`). `npx frameforge`처럼 설치 없이 부르는 길과 생성 이미지·3D(`public/assets/generated`)·캐시를 프로젝트 쪽에 두는 일은 남았다.
 - Codex 플러그인은 로컬 마켓플레이스로 검증했고, ChatGPT 디렉터리 등록은 하지 않았다.
 - MCP 서버는 stdio(테스트와 실제 렌더 세션)와 HTTP(curl)로 확인했다. Claude Desktop에 .mcpb를 실제로 설치하는 것, ChatGPT 개발자 모드·Responses API의 터널 연결, Agents SDK 예제 실행(키 필요)은 확인하지 않았다.
 - HTTP 모드에는 인증이 없다. 터널은 쓸 때만 연다.

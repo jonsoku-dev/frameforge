@@ -98,6 +98,9 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     }
     assert.deepEqual(tools.find(item => item.name === 'doctor')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'doctor annotations');
     assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, 'setup annotations');
+    for (const name of ['score', 'voice']) {
+      assert.match(tools.find(item => item.name === name)?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);
+    }
     assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
     assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
     for (const name of ['still', 'contact_sheet']) {
@@ -202,7 +205,24 @@ test('MCP art, voice, blender and models propagate missing-spec and script failu
     const badVoice = await call('voice', {slug: 'demo-spot'});
     assert.equal(badVoice.isError, true);
     assert.match(body(badVoice), /exit 1/);
-    assert.match(body(badVoice), /External project generated audio|voice\.py/);
+    assert.match(body(badVoice), /voice\.py/);
+    assert.match(body(badVoice), /slug must equal the folder name 'demo-spot'/);
+
+    const voiceSlug = `voice-ext-${process.pid}`;
+    const engineVoiceDir = join(ENGINE, 'public/audio/generated', voiceSlug);
+    assert.equal(existsSync(engineVoiceDir), false, 'engine generated audio folder starts absent');
+    assert.ok(!(await call('film_new', {slug: voiceSlug})).isError);
+    await call('film_files', {
+      slug: voiceSlug,
+      action: 'write',
+      path: 'narration.json',
+      content: JSON.stringify({slug: voiceSlug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'intro', text: 'External project voice test.'}]}),
+    });
+    const goodVoice = await call('voice', {slug: voiceSlug});
+    assert.ok(!goodVoice.isError, body(goodVoice));
+    assert.ok(existsSync(join(project, 'public/audio/generated', voiceSlug, 'voice.wav')), 'voice writes voice.wav into the external project');
+    assert.ok(existsSync(join(project, 'films', voiceSlug, 'narration.timing.json')), 'voice writes narration.timing.json into the external film folder');
+    assert.equal(existsSync(engineVoiceDir), false, 'voice does not write into engine public/audio/generated');
 
     await call('film_files', {slug: 'demo-spot', action: 'write', path: '3d.json', content: '{"slug":"BadSlug","shots":[]}'});
     const badBlender = await call('blender', {slug: 'demo-spot', frames: '0-1'});

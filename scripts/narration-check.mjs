@@ -3,7 +3,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {externalProject} from './audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, rejectSharedAudio} from './audio-guard.mjs';
 
 export const RATES = {ko: 8, en: 4, ja: 7};
 const UNIT = {ko: 'syllables', en: 'words', ja: 'characters'};
@@ -50,16 +50,32 @@ function main(argv) {
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   const timingPath = join(folder, 'narration.timing.json');
   if (!existsSync(timingPath)) { console.error(`FAIL timing_missing: ${timingPath} does not exist\n  fix: write narration.json and run npm run voice -- ${join(folder, 'narration.json')}`); process.exit(1); }
+  rejectSharedAudio(root, timingPath, folder);
   const timing = JSON.parse(readFileSync(timingPath, 'utf8'));
   const specPath = join(folder, 'narration.json');
+  if (existsSync(specPath)) rejectSharedAudio(root, specPath, folder);
   const language = existsSync(specPath) ? JSON.parse(readFileSync(specPath, 'utf8')).language : guessLanguage(timing.lines.map(line => line.text).join(' '));
   const entry = join(folder, 'entry.tsx');
+  if (existsSync(entry)) rejectSharedAudio(root, entry, folder);
   const duration = existsSync(entry) ? /durationInFrames=\{(\d+)\}/.exec(readFileSync(entry, 'utf8')) : null;
   const prompt = flag('--prompt');
-  const scenes = flag('--scenes') ? flag('--scenes').split(',').map(Number) : prompt ? scenesFromPrompt(readFileSync(resolve(folder, prompt), 'utf8')) : [];
+  const promptPath = prompt ? resolve(folder, prompt) : null;
+  if (promptPath) rejectSharedAudio(root, promptPath, folder);
+  const scenes = flag('--scenes') ? flag('--scenes').split(',').map(Number) : promptPath ? scenesFromPrompt(readFileSync(promptPath, 'utf8')) : [];
   const rates = {...RATES};
   for (const language of Object.keys(RATES)) if (flag(`--rate-${language}`)) rates[language] = Number(flag(`--rate-${language}`));
-  const findings = checkNarration({timing, language, durationInFrames: duration ? Number(duration[1]) : null, fps: Number(flag('--fps') ?? 30), scenes, rates, voiceExists: !externalProject(root) && existsSync(join(root, 'public', 'audio', 'generated', timing.slug, 'voice.wav'))});
+  let voiceExists = false;
+  if (typeof timing.slug === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(timing.slug)) {
+    if (!externalProject(root, folder)) {
+      voiceExists = existsSync(join(root, 'public', 'audio', 'generated', timing.slug, 'voice.wav'));
+    } else {
+      const project = projectRoot(root, folder);
+      if (project && !hasSymlinkEscape(project, folder)) {
+        try { voiceExists = projectPublicMedia(root, `/audio/generated/${timing.slug}/voice.wav`, project) !== null; } catch { voiceExists = false; }
+      }
+    }
+  }
+  const findings = checkNarration({timing, language, durationInFrames: duration ? Number(duration[1]) : null, fps: Number(flag('--fps') ?? 30), scenes, rates, voiceExists});
   if (argv.includes('--json')) console.log(JSON.stringify({ok: findings.length === 0, language, lines: timing.lines.length, totalMs: timing.totalMs, scenes, findings}, null, 1));
   else {
     for (const f of findings) console.log(`FAIL ${f.code}: ${f.message}\n  fix: ${f.fix}`);

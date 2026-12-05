@@ -1,7 +1,10 @@
 import type {IncomingMessage} from 'node:http';
 import {realpath, stat} from 'node:fs/promises';
 import {extname, isAbsolute, resolve, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {externalProject, isWithinEntity, projectRoot, rejectSharedAudio, sameEntity} from '../../../scripts/audio-guard.mjs';
 
+const ENGINE = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
@@ -33,7 +36,7 @@ export function sameOriginOk(req: IncomingMessage): boolean {
 export const COMPOSITION_ID = /^[A-Za-z][A-Za-z0-9-]*$/;
 
 /** Resolves a project-relative path and proves it stays inside the project after symlinks (7.1). */
-export async function safePath(root: string, input: unknown, allowed: readonly string[], maxBytes: number): Promise<{file: string; relative: string; size: number; mtime: number}> {
+export async function safePath(root: string, input: unknown, allowed: readonly string[], maxBytes: number, engineRoot: string = ENGINE): Promise<{file: string; relative: string; size: number; mtime: number}> {
   if (typeof input !== 'string' || !input || input.length > 512) throw new Fault(400, '경로 형식이 맞지 않습니다.');
   const relative = input.replace(/\\/g, '/');
   if (relative.includes('\0') || isAbsolute(relative) || /^[A-Za-z]:/.test(relative)) throw new Fault(403, '프로젝트 밖의 파일은 열 수 없습니다.');
@@ -41,10 +44,24 @@ export async function safePath(root: string, input: unknown, allowed: readonly s
   if (parts.includes('..') || parts.includes('node_modules') || parts.includes('.git')) throw new Fault(403, '이 경로는 열 수 없습니다.');
   if (parts.some((part, index) => part.startsWith('.') && !(index === 0 && part === '.scratch'))) throw new Fault(403, '점으로 시작하는 파일은 열 수 없습니다.');
   const realRoot = await realpath(root);
+  const candidate = resolve(realRoot, relative);
+  try { rejectSharedAudio(engineRoot, candidate); }
+  catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
   let file: string;
-  try { file = await realpath(resolve(realRoot, relative)); }
+  try { file = await realpath(candidate); }
   catch { throw new Fault(404, '파일이 없습니다.'); }
-  if (!file.startsWith(realRoot + sep)) throw new Fault(403, '프로젝트 밖의 파일은 열 수 없습니다.');
+  try { rejectSharedAudio(engineRoot, file); }
+  catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
+  if (!isWithinEntity(realRoot, file) || !file.startsWith(realRoot + sep)) throw new Fault(403, '프로젝트 밖의 파일은 열 수 없습니다.');
+  if (externalProject(engineRoot)) {
+    const fileOwner = projectRoot(engineRoot, file);
+    if (fileOwner && !sameEntity(fileOwner, realRoot) && isWithinEntity(resolve(fileOwner, 'public/audio/generated'), file)) {
+      throw new Fault(403, '다른 프로젝트의 생성 음향에는 접근할 수 없습니다.');
+    }
+    if (!fileOwner && !sameEntity(realRoot, engineRoot)) {
+      throw new Fault(403, '다른 프로젝트의 파일에는 접근할 수 없습니다.');
+    }
+  }
   const realParts = file.slice(realRoot.length + 1).split(sep);
   if (realParts.includes('node_modules') || realParts.some((part, index) => part.startsWith('.') && !(index === 0 && part === '.scratch'))) throw new Fault(403, '이 경로는 열 수 없습니다.');
   if (!allowed.includes(extname(file).toLowerCase())) throw new Fault(415, '이 형식의 파일은 열 수 없습니다.');

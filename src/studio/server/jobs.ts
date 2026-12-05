@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
 import {exec, runChecks, type CheckResult} from './checks.ts';
 
 export type RenderKind = 'mp4' | 'sheet';
@@ -39,6 +40,7 @@ export function faultInKorean(error: unknown, frame?: number): string {
 
 /** Appends a run through scripts/process.mjs, the single writer of process.json (3.7). */
 export async function appendRun(root: string, folder: string, run: Record<string, unknown>): Promise<Record<string, unknown>> {
+  rejectSharedAudio(ENGINE, join(root, folder, 'process.json'));
   const file = join(ENGINE, 'scripts/process.mjs');
   if (!existsSync(file)) throw new Error('scripts/process.mjs가 없어 기록하지 못했습니다.');
   const module = await import(`${pathToFileURL(file).href}?v=${Date.now()}`) as ProcessModule;
@@ -50,7 +52,9 @@ export async function appendRun(root: string, folder: string, run: Record<string
 export async function versionOf(root: string, folder: string | null): Promise<number> {
   if (!folder) return 1;
   try {
-    const log = JSON.parse(await readFile(join(root, folder, 'process.json'), 'utf8')) as {runs?: {kind?: string}[]};
+    const file = join(root, folder, 'process.json');
+    rejectSharedAudio(ENGINE, file);
+    const log = JSON.parse(await readFile(file, 'utf8')) as {runs?: {kind?: string}[]};
     return Math.max(1, (log.runs ?? []).filter(run => run.kind === 'author' || run.kind === 'fix').length);
   } catch { return 1; }
 }
@@ -124,7 +128,10 @@ async function pump(root: string) {
 }
 
 async function readJson(file: string): Promise<Record<string, unknown> | null> {
-  try { return JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>; } catch { return null; }
+  try {
+    rejectSharedAudio(ENGINE, file);
+    return JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  } catch { return null; }
 }
 
 async function execute(job: Job, root: string) {

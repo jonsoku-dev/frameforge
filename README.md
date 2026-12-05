@@ -75,7 +75,7 @@ frameforge render demo-spot DemoSpot out.mp4 --frame-range 0-59
 frameforge check out.mp4          # frame-check와 flash-check
 ```
 
-생성 에셋과 캐시는 엔진 저장소의 `public/assets/generated/<slug>`, `.cache`를 공유합니다. 외부 프로젝트의 생성 오디오는 공용 경로에서 다른 프로젝트 파일을 덮어쓰거나 잘못 읽을 수 있어 생성·공용 음원 읽기를 임시로 차단합니다. 오디오 사양이 있으면 일반 렌더·시트의 자동 생성도 실패합니다. 사용자가 직접 준비한 프로젝트의 `public/music.wav`는 `<Audio src="/music.wav" />`로 사용할 수 있습니다. 생성 이미지·3D 등의 공용 경로는 아직 격리되지 않았으므로 다른 프로젝트와 slug를 겹치지 않게 하고 사용자 파일을 확인하세요. 자세한 동작은 [docs/reference/cli.md](docs/reference/cli.md)에 있습니다.
+외부 프로젝트의 생성 오디오(음악·효과음·음성)는 그 프로젝트의 `public/audio/generated/<slug>/`에 저장되며 스튜디오·렌더·`narration-check`도 그 경로에서 읽습니다. 엔진의 공용 생성 오디오(`public/audio/generated/`)나 다른 프로젝트 경로·심볼릭 링크 접근은 차단합니다. 사용자가 직접 준비한 프로젝트의 `public/music.wav`도 `<Audio src="/music.wav" />`로 사용할 수 있습니다. 생성 이미지·3D(`public/assets/generated/<slug>`)와 캐시(`.cache`)는 아직 엔진 저장소를 공유하므로 다른 프로젝트와 slug를 겹치지 않게 하고 사용자 파일을 확인하세요. 자세한 동작은 [docs/reference/cli.md](docs/reference/cli.md)에 있습니다.
 
 ### 3. 에이전트 플러그인으로
 

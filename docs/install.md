@@ -218,9 +218,9 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 | `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id·폴더 절대 경로(`folder`) |
 | `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기·단일 파일 삭제. 절대 경로, `..`, 심볼릭 링크, 폴더 삭제는 거부 |
 | `brief_check`, `lint` | 브리프 검사, 결정성 린트 |
-| `score` | `audio.json`으로 음악과 효과음 생성 |
+| `score` | `audio.json`으로 `<프로젝트>/public/audio/generated/<slug>/`(엔진 샘플은 엔진 경로)에 음악과 효과음 생성 |
 | `art` | `assets.json`으로 그림 에셋 해결(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
-| `voice` | `narration.json`으로 나레이션 음성과 `narration.timing.json` 생성(CLI 스크립트 동작을 그대로 노출) |
+| `voice` | `narration.json`으로 `<프로젝트>/public/audio/generated/<slug>/`(엔진 샘플은 엔진 경로)에 나레이션 음성과 `narration.timing.json` 생성 |
 | `blender` | `3d.json`의 샷을 헤드리스 Blender로 PNG 시퀀스 렌더(`frames`로 `a-b` 구간 지정 가능, 생성물은 엔진 공용 `public/assets/generated/<slug>/3d/`에 기록) |
 | `models` | `models.json`의 Poly Haven CC0 모델·HDRI·텍스처 내려받기와 `models.lock.json` 고정(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
 | `audio_snapshot_prepare` | 지정된 프로젝트 WAV 전체를 읽어 명시한 새 매니페스트를 만듦(POSIX 전용, 출처와 현재 소스 일치는 미검증) |
@@ -346,7 +346,7 @@ python3 examples/agents/openai-agents.py ~/my-films "12초 제품 런칭 모션�
 | --- | --- | --- | --- |
 | `FRAMEFORGE_PORT` | `4318` | `scripts/render.mjs` | `npm run render`가 띄우는 Vite 서버 포트. 렌더를 동시에 여러 개 돌릴 때 바꿉니다. 스튜디오 포트(4317)와 스튜디오 출력 탭의 렌더 포트(4318 고정)는 바꾸지 않습니다. |
 | `FRAMEFORGE_MCP_TOKEN` | 없음 | `mcp/server.mjs` | HTTP MCP 서버의 접근 토큰(16자 이상). `--allow-host`(터널)를 쓸 때 필수입니다. 요청은 `Authorization: Bearer <토큰>` 또는 `/mcp/<토큰>` 경로로 보냅니다. 파일에 적지 않습니다. |
-| `FRAMEFORGE_PROJECT` | 없음 | `vite.config.ts` | 저장소 밖 프로젝트 루트. 그 폴더에 `frameforge.json`이 있어야 합니다. `frameforge` CLI가 프로젝트 안에서 실행될 때 자동으로 넣습니다. |
+| `FRAMEFORGE_PROJECT` | 없음 | `vite.config.ts`, `scripts/render.mjs`, `scripts/assets/score.py`, `scripts/assets/voice.py`, `scripts/narration-check.mjs` | 저장소 밖 프로젝트 루트. 그 폴더에 `frameforge.json`이 있어야 합니다. `frameforge` CLI가 프로젝트 안에서 실행될 때 자동으로 넣으며, 생성 음향의 저장·읽기 경계를 이 프로젝트로 고정합니다. |
 | `FRAMEFORGE_PROJECT_DIR` | 현재 폴더 | `mcp/server.mjs` | MCP 서버의 기본 프로젝트(`frameforge.json`이 있는 폴더). `--project`가 먼저입니다. 프로젝트가 아니면 엔진의 `examples/samples`를 씁니다. |
 | `FRAMEFORGE_ENGINE` | `mcp/`의 위 폴더 | `mcp/server.mjs`, `mcpb/server/index.mjs` | MCP 서버가 쓰는 엔진 클론. Desktop 확장이 설정 값으로 넣습니다. |
 | `VIDEO_ENTRY` | `examples/samples/index.tsx` | `vite.config.ts` | 스튜디오와 렌더가 읽는 진입 파일. `npm run render`는 첫 인자로 이 값을 정합니다. |
