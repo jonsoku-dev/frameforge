@@ -1,4 +1,4 @@
-import {parseProject, parseRun, type Artifact, type Overrides, type Project, type Run} from './model';
+import {parseProject, parseRun, type Artifact, type CheckStatus, type Overrides, type Project, type Run} from './model';
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly detail?: string) { super(message); }
@@ -46,7 +46,7 @@ export type JobEvent =
   | {event: 'queued'; data: {position: number}}
   | {event: 'stage'; data: {stage: string}}
   | {event: 'progress'; data: {rendered: number; total: number}}
-  | {event: 'check'; data: {name: string; pass: boolean; summary: string}}
+  | {event: 'check'; data: {name: string; status: CheckStatus; summary: string}}
   | {event: 'done'; data: {artifact: Artifact; runId: string | null; checkRunId?: string}}
   | {event: 'failed'; data: {fault: string; detail: string; frame?: number}}
   | {event: 'log'; data: {line: string}}

@@ -8,11 +8,12 @@ import {lengthLabel} from './state';
 
 export type RailItem = {
   info: Info; title: string; actor: string | null; version: number; openRequests: number; unsaved: boolean;
-  check: 'pass' | 'fail' | 'stale' | 'none'; progress: number | null; thumb: {src: string} | null;
+  check: 'pass' | 'info' | 'fail' | 'stale' | 'none'; progress: number | null; thumb: {src: string} | null;
 };
 
 const DOT: Record<RailItem['check'], {className: string; label: string}> = {
   pass: {className: 'bg-pass border-pass', label: '검사 통과'},
+  info: {className: 'border-subtle-foreground bg-subtle-foreground', label: '검사 참고'},
   fail: {className: 'bg-fail border-fail', label: '검사 실패'},
   stale: {className: 'border-2 border-subtle-foreground bg-subtle-foreground/30', label: '결과가 지금 버전보다 오래됨'},
   none: {className: 'border-subtle-foreground bg-transparent', label: '결과 없음'},

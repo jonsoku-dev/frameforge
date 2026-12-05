@@ -112,7 +112,7 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
   const timing = folder && join(folder, 'narration.timing.json');
   const optional = (name, input, missing) => !existsSync(script(name)) ? `scripts/${name}.mjs 없음` : !input ? missing : !existsSync(input) ? `${basename(input)} 없음` : null;
   const plan = [
-    {check: 'frame-check', args: [script('frame-check'), video, ...(fps ? ['--fps', fps] : [])]},
+    {check: 'frame-check', args: [script('frame-check'), video, ...(fps ? ['--fps', fps] : []), '--json']},
     {check: 'flash-check', args: [script('flash-check'), video, ...(fps ? [fps] : [])]},
     {check: 'seam-check', skip: optional('seam-check', motion, ''), args: [script('seam-check'), motion, ...(brief ? ['--prompt', brief] : []), '--json']},
     {check: 'narration-check', skip: optional('narration-check', timing, '--film 없음'), args: [script('narration-check'), folder ?? '', ...(brief ? ['--prompt', resolve(brief)] : []), ...(fps ? ['--fps', fps] : [])]},
@@ -142,10 +142,16 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
         return {check, status: 'FAIL', detail: result.status === 0 ? `invalid seam-check report: ${error.message}` : summarize(check, result.stderr ?? '', result.stdout ?? '')};
       }
     }
-    const detail = result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '');
-    if (check === 'frame-check' && result.status === 1 && /^  FAIL: /m.test(result.stdout) && !result.stderr) {
-      return {check, status: 'INFO', detail: detail.replace(/^FAIL: /, '')};
+    if (check === 'frame-check' && (result.status === 0 || result.status === 1) && !result.error && !result.stderr) {
+      try {
+        const report = JSON.parse(result.stdout);
+        if (report.pass) return {check, status: 'PASS', detail: `${report.file} ${report.width}x${report.height} ${report.frames}f (hold ${report.hold})`};
+        return {check, status: report.blank ? 'FAIL' : 'INFO', detail: report.fails.join('; ')};
+      } catch (error) {
+        return {check, status: 'FAIL', detail: `invalid frame-check report: ${error.message}`};
+      }
     }
+    const detail = result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '');
     if (check === 'narration-check' && result.status === 1 && !result.stderr) {
       const findings = result.stdout.split('\n').filter(line => /^FAIL \w+:/.test(line));
       if (findings.length && findings.every(line => /^FAIL (line_too_fast|embed_adjacent|scene_inside_line):/.test(line))) {

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Check, Copy, Minus, TriangleAlert, X} from 'lucide-react';
+import {Check, Copy, Info as InfoIcon, Minus, TriangleAlert, X} from 'lucide-react';
 import {BorderBeam} from '@/components/magicui/border-beam';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -7,7 +7,7 @@ import {Separator} from '@/components/ui/separator';
 import {cn} from '@/lib/utils';
 import {api} from '../api';
 import {normalizeFrames} from '../brief';
-import {checkLines, versions, type CheckLine, type CheckName, type ImportedResults, type Run} from '../model';
+import {CHECK_STATUS_LABEL, checkLines, versions, type CheckLine, type CheckName, type CheckStatus, type ImportedResults, type Run} from '../model';
 import type {Info} from '../runtime';
 import {when, type Drawer} from '../state';
 import {Panel} from './Inspector';
@@ -16,7 +16,7 @@ import {SheetStrip} from './ProcessTab';
 export type JobView = {
   id: string; compositionId: string; kind: 'mp4' | 'sheet'; state: 'queued' | 'running' | 'done' | 'failed' | 'gone';
   stage: string; position: number; rendered: number; total: number; startedAt: number | null; log: string[];
-  checks: {name: string; pass: boolean; summary: string}[]; fault?: {fault: string; detail: string; frame?: number};
+  checks: {name: string; status: CheckStatus; summary: string}[]; fault?: {fault: string; detail: string; frame?: number};
   artifact?: {kind: string; path: string; frames?: number[]}; endedAt?: number;
 };
 export const RENDER_BUTTON = 'render-mp4';
@@ -28,22 +28,23 @@ type Props = {
   onRender: (kind: 'mp4' | 'sheet', frames?: number[]) => void; onSaveAndRender: () => void; onSeek: (frame: number) => void; onDrawer: (drawer: Drawer) => void; onTune: () => void;
 };
 
-function StatusIcon({pass}: {pass: boolean | null}) {
-  if (pass === null) return <Minus className="size-4 shrink-0 text-subtle-foreground" aria-label="기록 없음" />;
-  return pass ? <Check className="size-4 shrink-0 text-pass" aria-label="통과" /> : <X className="size-4 shrink-0 text-fail" aria-label="실패" />;
+function StatusIcon({status}: {status: CheckStatus | null}) {
+  if (status === null) return <Minus className="size-4 shrink-0 text-subtle-foreground" aria-label="기록 없음" />;
+  const Icon = {PASS: Check, INFO: InfoIcon, FAIL: X}[status];
+  return <Icon className={cn('size-4 shrink-0', {PASS: 'text-pass', INFO: 'text-muted-foreground', FAIL: 'text-fail'}[status])} aria-label={CHECK_STATUS_LABEL[status]} />;
 }
 
 function CheckRows({lines, stale, onSeek, onTune}: {lines: Record<CheckName, CheckLine>; stale: boolean; onSeek: (frame: number) => void; onTune: () => void}) {
   return <ul className="flex flex-col gap-1" aria-label="검사 결과">
     {(Object.keys(CHECK_LABELS) as CheckName[]).map(name => {
       const line = lines[name];
-      const failed = line.pass === false;
-      return <li key={name} className="flex items-start gap-2" data-check={name} data-pass={String(line.pass)}>
-        <StatusIcon pass={stale && failed ? null : line.pass} />
+      const failed = line.status === 'FAIL';
+      return <li key={name} className="flex items-start gap-2" data-check={name} data-status={line.status}>
+        <StatusIcon status={stale && failed ? null : line.status} />
         <span className="w-16 shrink-0 font-bold">{CHECK_LABELS[name]}</span>
         <span className={cn('min-w-0 flex-1 break-words tnum', failed && !stale ? 'text-fail' : 'text-muted-foreground')}>{line.summary}
-          {failed && line.frame !== undefined ? <Button size="sm" variant="ghost" className="ml-1 h-6" onClick={() => onSeek(line.frame!)}>{line.frame}으로 이동</Button> : null}
-          {failed && name === 'loudness' ? <Button size="sm" variant="ghost" className="ml-1 h-6" onClick={onTune}>음악 음량 조정</Button> : null}
+          {(failed || line.status === 'INFO') && line.frame !== undefined ? <Button size="sm" variant="ghost" className="ml-1 h-6" onClick={() => onSeek(line.frame!)}>{line.frame}으로 이동</Button> : null}
+          {line.status === 'INFO' && name === 'loudness' ? <Button size="sm" variant="ghost" className="ml-1 h-6" onClick={onTune}>음악 음량 조정</Button> : null}
         </span>
       </li>;
     })}
@@ -73,7 +74,7 @@ function JobCard({job, perFrame}: {job: JobView; perFrame: number | null}) {
     <p className="text-[12px] text-muted-foreground tnum">경과 {Math.round(elapsed)}초{remaining !== null && job.stage === 'frames' ? ` · 남은 시간 약 ${remaining}초` : ''}</p>
     <button type="button" className="mt-1 text-[12px] text-muted-foreground" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>{showLog ? '▾' : '▸'} 로그</button>
     {showLog ? <pre className="mono mt-1 max-h-40 overflow-auto break-words whitespace-pre-wrap">{job.log.slice(-20).join('\n')}</pre> : null}
-    {job.checks.length ? <ul className="mt-1 text-[12px]">{job.checks.map(check => <li key={check.name} className={check.pass ? 'text-pass' : 'text-fail'}>{check.pass ? '✓' : '✗'} {check.name} {check.summary}</li>)}</ul> : null}
+    {job.checks.length ? <ul className="mt-1 text-[12px]">{job.checks.map(check => <li key={check.name} className="flex items-center gap-2"><StatusIcon status={check.status} /> {check.name} {check.summary}</li>)}</ul> : null}
   </div>;
 }
 
@@ -103,7 +104,7 @@ export function OutputTab({info, runs, imported, initialFrames, frame, clippedNo
       <p className="flex items-center gap-2 font-bold">{index === 0 ? '결과' : '이전 결과'} · <time title={run.at}>{when(run.at)}</time> · v{version}{stale ? <Badge className="text-muted-foreground" data-stale>v{version} 결과. 지금은 v{current}</Badge> : null}</p>
       {mp4 ? <video className="w-full rounded-md bg-black" src={api.media(mp4.path)} controls preload="metadata" /> : sheet ? <SheetStrip artifact={sheet} aspect={info.width / info.height} onOpen={() => onDrawer({kind: 'sheet', path: sheet.path, frames: sheet.frames})} /> : null}
       <div className="flex items-center gap-1"><span className="mono min-w-0 flex-1 break-all text-muted-foreground">{artifact.path}</span><Button size="icon" variant="ghost" aria-label="경로 복사" onClick={() => { void navigator.clipboard?.writeText(artifact.path); }}><Copy aria-hidden="true" /></Button></div>
-      {mp4 ? <CheckRows lines={checkLines(check?.metrics ?? null, null)} stale={stale} onSeek={onSeek} onTune={onTune} /> : <p className="flex items-center gap-2 text-[13px]"><StatusIcon pass={true} /><span className="font-bold">글자 잘림</span><span className="text-muted-foreground">렌더 중 0곳</span></p>}
+      {mp4 ? <CheckRows lines={checkLines(check?.metrics ?? null, null)} stale={stale} onSeek={onSeek} onTune={onTune} /> : <p className="flex items-center gap-2 text-[13px]"><StatusIcon status="PASS" /><span className="font-bold">글자 잘림</span><span className="text-muted-foreground">렌더 중 0곳</span></p>}
     </div>;
   };
   return <Panel>

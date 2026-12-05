@@ -187,12 +187,12 @@ async function execute(job: Job, root: string) {
     }
     if (job.kind === 'mp4') {
       stage(job, 'checks');
-      const results = await runChecks(ENGINE, output, job.fps, target, line => log(job, line), (result: CheckResult) => send(job, 'check', {name: result.name, pass: result.pass, summary: result.summary}));
+      const results = await runChecks(ENGINE, output, job.fps, target, line => log(job, line), ({name, status, summary}: CheckResult) => send(job, 'check', {name, status, summary}));
       const logRel = outputRel.replace(/\.mp4$/, '.checks.json');
       await writeFile(join(root, logRel), JSON.stringify(Object.fromEntries(results.map(result => [result.name, {...result.metrics, raw: result.raw}])), null, 1));
       if (job.folder && runId) {
         try {
-          const run = await appendRun(root, job.folder, {actor: 'script', kind: 'check', summary: results.map(result => `${result.name} ${result.pass ? '통과' : '실패'}`).join(', '), artifacts: [{kind: 'log', path: logRel}], metrics: {of: runId, ...Object.fromEntries(results.map(result => [result.name, result.metrics]))}});
+          const run = await appendRun(root, job.folder, {actor: 'script', kind: 'check', summary: results.map(result => `${result.name} ${result.status}`).join(', '), artifacts: [{kind: 'log', path: logRel}], metrics: {of: runId, ...Object.fromEntries(results.map(result => [result.name, result.metrics]))}});
           checkRunId = typeof run.id === 'string' ? run.id : undefined;
         } catch (error) { log(job, `기록 실패: ${error instanceof Error ? error.message : String(error)}`); }
       }

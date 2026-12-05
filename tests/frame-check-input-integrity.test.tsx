@@ -4,8 +4,31 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
+import {checkLines} from '../src/studio/model.ts';
+import {runChecks as runStudioChecks} from '../src/studio/server/checks.ts';
 
 const engine = resolve(import.meta.dirname, '..');
+
+test('CLI and Studio fail a wholly flat MP4 and advise on partially flat footage', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'frameforge-flat-'));
+  try {
+    for (const [name, enabled, status, exit] of [['black', '0', 'FAIL', 1], ['partial', 'gte(n,30)', 'INFO', 0]] as const) {
+      const path = join(dir, `${name}.mp4`);
+      const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=320x180:r=30:d=2', '-vf',
+        `drawbox=x=20:y=20:w=100:h=80:color=red:t=fill:enable='${enabled}'`, '-c:v', 'libx264', '-threads', '1', '-colorspace', 'bt709', path], {encoding: 'utf8'});
+      assert.equal(encoded.status, 0, encoded.stderr);
+      const cli = spawnSync(process.execPath, [join(engine, 'bin/frameforge.mjs'), 'check', path], {encoding: 'utf8'});
+      assert.equal(cli.status, exit, cli.stdout + cli.stderr);
+      assert.match(cli.stdout, new RegExp(`^frame-check +${status} +`, 'm'));
+      const studio = await runStudioChecks(engine, path, 30, {I: -24, TP: -2}, () => {}, () => {});
+      assert.equal(studio.find(row => row.name === 'frame')?.status, status);
+      const lines = checkLines(Object.fromEntries(studio.map(row => [row.name, row.metrics])), null);
+      assert.equal(lines.frame.status, status);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
 
 test('frame-check validates its time inputs and rejects a partially decoded video', {timeout: 60000}, () => {
   const dir = mkdtempSync(join(tmpdir(), 'frameforge-frame-input-'));

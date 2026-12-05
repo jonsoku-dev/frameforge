@@ -364,10 +364,11 @@ export function App() {
     const version = currentVersion(itemRuns);
     const check = latestCheck(itemRuns);
     let state: RailItem['check'] = 'none';
-    if (check) {
-      const lines = Object.values(checkLines(check.run.metrics ?? {}, null));
-      state = check.renderVersion < version ? 'stale' : lines.some(line => line.pass === false) ? 'fail' : 'pass';
-    } else if (itemEntry?.importedResults) state = Object.values(checkLines(null, itemEntry.importedResults)).some(line => line.pass === false) ? 'fail' : 'pass';
+    if (check && check.renderVersion < version) state = 'stale';
+    else if (check || itemEntry?.importedResults) {
+      const lines = Object.values(checkLines(check ? check.run.metrics ?? {} : null, check ? null : itemEntry?.importedResults ?? null));
+      state = lines.some(line => line.status === 'FAIL') ? 'fail' : lines.some(line => line.status === 'INFO') ? 'info' : 'pass';
+    }
     const sheet = [...itemRuns].reverse().flatMap(run => run.artifacts).find(artifact => artifact.kind === 'sheet');
     const job = Object.values(jobs).find(candidate => candidate.compositionId === item.id && candidate.state === 'running');
     const itemDraft = desk.drafts[item.id];

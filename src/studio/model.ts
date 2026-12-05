@@ -12,7 +12,9 @@ export type Loaded<T> = {value: T} | {error: string};
 export type AudioSection = {from: number; to: number; energy: number; label: string};
 export type AudioSpec = {mood?: string; bpm?: number; key?: string; seed?: number; sections: AudioSection[]; hits: number[]; sfx: string[]; loudness?: {I: number; TP: number}};
 export type Overrides = Record<string, string | number | boolean>;
-export type CheckLine = {pass: boolean | null; summary: string; frame?: number};
+export type CheckStatus = 'PASS' | 'INFO' | 'FAIL';
+export const CHECK_STATUS_LABEL = {PASS: '통과', INFO: '참고', FAIL: '실패'};
+export type CheckLine = {status: CheckStatus | null; summary: string; frame?: number};
 export type ImportedResults = {flash?: {pass: boolean; worstSecondTransitions?: number}; loudness?: {I: number; TP: number; LRA?: number}; colorSpace?: string};
 export type CompositionEntry = {
   id: string; folder: string | null; title: string | null;
@@ -228,22 +230,31 @@ export function latestCheck(runs: Run[]): {run: Run; version: number; renderVers
 export type CheckName = 'clip' | 'flash' | 'frame' | 'loudness' | 'colorSpace';
 /** Reads a check run's metrics or imported results into the five result lines (5.1). */
 export function checkLines(metrics: Record<string, unknown> | null, imported: ImportedResults | null): Record<CheckName, CheckLine> {
-  const none: CheckLine = {pass: null, summary: '기록 없음'};
+  const none: CheckLine = {status: null, summary: '기록 없음'};
   const m = metrics ?? {};
   const flash = isObj(m.flash) ? m.flash : imported?.flash;
   const frame = isObj(m.frame) ? m.frame : undefined;
-  const loud = isObj(m.loudness) ? m.loudness : imported?.loudness;
+  const loud: Obj | undefined = isObj(m.loudness) ? m.loudness : imported?.loudness;
   const color = isObj(m.colorSpace) ? m.colorSpace : imported?.colorSpace ? {pass: imported.colorSpace === 'bt709', value: imported.colorSpace} : undefined;
   const fails = frame && Array.isArray(frame.fails) ? frame.fails.filter((item): item is string => typeof item === 'string') : [];
   const firstFail = fails[0] ? /(\d+)-(\d+)/.exec(fails[0]) : null;
   const target = isObj(loud) && isObj((loud as Obj).target) ? (loud as Obj).target as Obj : {I: -24, TP: -2};
   const lufs = isObj(loud) ? num((loud as Obj).I) : undefined;
   const tp = isObj(loud) ? num((loud as Obj).TP) : undefined;
+  const loudPass = isObj(loud) && typeof loud.pass === 'boolean' ? loud.pass
+    : lufs !== undefined && Math.abs(lufs - (num(target.I) ?? -24)) <= 2 && (tp ?? 0) <= (num(target.TP) ?? -2);
   return {
-    clip: metrics || imported ? {pass: true, summary: '렌더 중 0곳'} : none,
-    flash: isObj(flash) ? {pass: flash.pass === true, summary: `최악 1초 ${num(flash.worstSecondTransitions) ?? '?'}회 / 허용 6`, frame: int((flash as Obj).worstSecondStartFrame)} : none,
-    frame: frame ? {pass: frame.pass === true, summary: frame.pass === true ? '빈 구간, 긴 정지 없음' : fails.join(' · '), frame: firstFail ? Number(firstFail[1]) : undefined} : none,
-    loudness: lufs !== undefined ? {pass: isObj(loud) && typeof (loud as Obj).pass === 'boolean' ? (loud as Obj).pass as boolean : Math.abs(lufs - (num(target.I) ?? -24)) <= 2 && (tp ?? 0) <= (num(target.TP) ?? -2), summary: `${lufs.toFixed(1).replace('-', '−')} LKFS · TP ${tp?.toFixed(1).replace('-', '−') ?? '?'}`} : none,
-    colorSpace: isObj(color) ? {pass: color.pass === true, summary: color.pass === true ? String(color.value) : '색 태그 없음. 디코드하면 색이 어두워집니다'} : none,
+    clip: metrics || imported ? {status: 'PASS', summary: '렌더 중 0곳'} : none,
+    flash: isObj(flash) ? {status: flash.pass === true ? 'PASS' : 'FAIL', summary: `최악 1초 ${num(flash.worstSecondTransitions) ?? '?'}회 / 허용 6`, frame: int((flash as Obj).worstSecondStartFrame)} : none,
+    frame: frame ? {
+      status: frame.pass === true ? 'PASS' : frame.status === 'FAIL' || !fails.length ? 'FAIL' : 'INFO',
+      summary: str(frame.summary) ?? (frame.pass === true ? '빈 구간, 긴 정지 없음' : fails.join(' · ') || '화면 구성 검사를 실행하지 못했습니다'),
+      frame: firstFail ? Number(firstFail[1]) : undefined,
+    } : none,
+    loudness: isObj(loud) && loud.status === 'FAIL' ? {status: 'FAIL', summary: str(loud.summary) ?? '음량 검사를 실행하지 못했습니다'} : lufs !== undefined ? {
+      status: loudPass ? 'PASS' : 'INFO',
+      summary: `${lufs.toFixed(1).replace('-', '−')} LKFS · TP ${tp?.toFixed(1).replace('-', '−') ?? '?'}`,
+    } : none,
+    colorSpace: isObj(color) ? {status: color.pass === true ? 'PASS' : 'FAIL', summary: color.pass === true ? String(color.value) : '색 태그 없음. 디코드하면 색이 어두워집니다'} : none,
   };
 }

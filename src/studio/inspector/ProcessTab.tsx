@@ -4,7 +4,7 @@ import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import {cn} from '@/lib/utils';
 import {api} from '../api';
-import {checkLines, resolutions, versions, type Artifact, type Run} from '../model';
+import {CHECK_STATUS_LABEL, checkLines, resolutions, versions, type Artifact, type Run} from '../model';
 import {when, type Drawer} from '../state';
 
 const KIND: Record<Run['kind'], {label: string; icon: React.ComponentType<{className?: string}>}> = {
@@ -48,7 +48,7 @@ export function ProcessList({runs, selectedRun, aspect, onSelect, onSeek, onDraw
       const review = run.artifacts.find(item => item.kind === 'review');
       const lines = run.kind === 'check' ? checkLines(run.metrics ?? {}, null) : null;
       if (run.kind === 'render' && !mp4) Icon = LayoutGrid;
-      if (lines && Object.values(lines).some(line => line.pass === false)) Icon = ShieldAlert;
+      if (lines && Object.values(lines).some(line => line.status === 'FAIL')) Icon = ShieldAlert;
       const status = run.kind === 'request' ? (resolved.has(run.id) ? `해결 v${resolved.get(run.id)}` : '열림') : null;
       const selected = selectedRun === run.id;
       return <li key={run.id} className={cn('rounded-lg border border-border bg-card p-3', selected && 'ring-1 ring-primary', fresh.has(run.id) && 'fresh-card')} data-run={run.id} data-kind={run.kind}>
@@ -69,7 +69,10 @@ export function ProcessList({runs, selectedRun, aspect, onSelect, onSeek, onDraw
           {run.kind === 'fix' && run.changes?.length ? <div><p className="text-[12px] text-muted-foreground">바뀐 것</p><ul className="list-disc pl-4">{run.changes.map((change, index) => <li key={index}>{change}</li>)}</ul></div> : null}
           {run.kind !== 'request' && !(run.kind === 'fix' && run.changes?.length) && !lines ? <p className="break-words">{run.summary}</p> : null}
           {run.kind === 'fix' && run.resolves?.length ? <p className="text-[12px] text-muted-foreground">해결한 지적 {run.resolves.length}개{reviewActor(run.resolves[0]!) ? ` (리뷰 ${reviewActor(run.resolves[0]!)})` : ''}</p> : null}
-          {lines ? <p className="text-[12px]">{(['flash', 'frame', 'loudness', 'colorSpace'] as const).map(name => `${{flash: '플래시', frame: '화면 구성', loudness: '음량', colorSpace: '색 태그'}[name]} ${lines[name].pass === null ? '기록 없음' : lines[name].pass ? '통과' : '실패'}`).join(' · ')}</p> : null}
+          {lines ? <p className="text-[12px]">{(['flash', 'frame', 'loudness', 'colorSpace'] as const).map(name => {
+            const {status} = lines[name];
+            return `${{flash: '플래시', frame: '화면 구성', loudness: '음량', colorSpace: '색 태그'}[name]} ${status ? CHECK_STATUS_LABEL[status] : '기록 없음'}`;
+          }).join(' · ')}</p> : null}
           {run.findings?.length ? <ol className="flex flex-col gap-1">{run.findings.map((finding, index) => <li key={finding.id}><button type="button" className="flex w-full gap-2 text-left text-[12px] hover:text-primary" onClick={() => finding.from !== undefined && onSeek(finding.from)}>
             <span className="shrink-0 tnum">{index + 1}.{finding.from !== undefined ? ` ${finding.from}` : ''}{finding.to !== undefined ? `–${finding.to}` : ''}</span><span className="min-w-0 flex-1">{finding.text}</span>
             <span className={cn('shrink-0', resolved.has(finding.id) ? 'text-pass' : 'text-warn')}>{resolved.has(finding.id) ? `✓ v${resolved.get(finding.id)}` : '미해결'}</span>
