@@ -39,7 +39,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 | Chrome 또는 Chromium | 렌더 | 이 경로를 차례로 찾습니다. `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, `/Applications/Chromium.app/Contents/MacOS/Chromium`, `/usr/bin/chromium`, `/usr/bin/chromium-browser`, `/usr/bin/google-chrome`. 다른 곳에 있으면 `CHROME_PATH`를 지정합니다. Chrome 155에서 확인했습니다. |
 | FFmpeg, ffprobe | 렌더, 검사, `<Video>` | `PATH`에 있거나 `FFMPEG_PATH`, `FFPROBE_PATH`로 지정합니다. FFmpeg 7.1.1에서 확인했습니다. |
 | Python 3, numpy | 소리가 있는 작품, 에셋 해결 | `scripts/assets/score.py`가 numpy로 음악과 효과음을 합성합니다. Python 3.14.4, numpy 2.4.4에서 확인했습니다. |
-| vtracer | 선택 | `FRAMEFORGE_IMAGE_COMMAND`로 만든 PNG를 SVG로 바꿀 때만 씁니다. 없으면 `art.py`가 `pip install --user vtracer==0.6.15`를 한 번 시도하고, 실패하면 PNG를 그대로 씁니다. |
+| vtracer | 선택 | `FRAMEFORGE_IMAGE_COMMAND`로 만든 PNG를 SVG로 바꿀 때만 씁니다. `art.py`는 자동 설치하지 않으며, 없으면 설치 명령(`python3 -m pip install --user vtracer==0.6.15`)을 안내하고 PNG를 그대로 씁니다. |
 | 네트워크 | 선택 | `googleFont()`는 Google Fonts에서 글꼴을 받습니다. Openverse 검색과 https 미디어 다운로드도 네트워크를 씁니다. |
 
 환경 변수 전체 목록과 기본값은 [docs/install.md](docs/install.md#환경-변수)에 있습니다.
@@ -96,7 +96,7 @@ npm run skill:install
 
 설치 후 새 세션에서 `/frameforge:frameforge-create 20초 제품 소개 모션그래픽`(Claude Code)이나 `$frameforge-create ...`(Codex)로 시작합니다. Cursor 설치와 각 단계의 확인 방법은 [docs/install.md](docs/install.md), 플러그인 구조는 [docs/plugin.md](docs/plugin.md)에 있습니다.
 
-스킬을 못 읽는 호스트를 위해 MCP 서버도 있습니다. `frameforge mcp`(이 클론에서는 `npm run mcp`)가 stdio로, `frameforge mcp --http --port 4319`가 127.0.0.1의 Streamable HTTP로 열리고, 작품 만들기부터 에셋·음성·3D·렌더, 컨택트 시트, 저장된 MP4 프레임 확인(POSIX), 검사, 스튜디오까지 20개 도구와 프롬프트 `make_motion_film`, `make_explainer`를 냅니다. Claude Code 플러그인은 이 서버와 `/frameforge:make`, `/frameforge:check`, `/frameforge:studio`, 서브에이전트 `frameforge-maker`를 함께 싣고, Claude Desktop은 `npm run pack:mcpb`로 만든 `dist/frameforge.mcpb`, Codex는 플러그인이나 `codex mcp add`, ChatGPT 개발자 모드와 OpenAI Responses·Agents SDK는 HTTP 서버나 `examples/agents/openai-agents.py`로 연결합니다. 호스트별 순서는 [docs/install.md의 7번](docs/install.md#7-mcp-서버)입니다.
+스킬을 못 읽는 호스트를 위해 MCP 서버도 있습니다. `frameforge mcp`(이 클론에서는 `npm run mcp`)가 stdio로, `frameforge mcp --http --port 4319`가 127.0.0.1의 Streamable HTTP로 열리고, 환경 진단(`doctor`)·의존성 설치(`setup`)와 작품 만들기부터 에셋·음성·3D·렌더, 컨택트 시트, 저장된 MP4 프레임 확인(POSIX), 검사, 스튜디오까지 22개 도구와 프롬프트 `make_motion_film`, `make_explainer`를 냅니다. Claude Code 플러그인은 이 서버와 `/frameforge:make`, `/frameforge:check`, `/frameforge:studio`, 서브에이전트 `frameforge-maker`를 함께 싣고, Claude Desktop은 `npm run pack:mcpb`로 만든 `dist/frameforge.mcpb`, Codex는 플러그인이나 `codex mcp add`, ChatGPT 개발자 모드와 OpenAI Responses·Agents SDK는 HTTP 서버나 `examples/agents/openai-agents.py`로 연결합니다. 호스트별 순서는 [docs/install.md의 7번](docs/install.md#7-mcp-서버)입니다.
 
 ## 무엇이 들어 있나
 

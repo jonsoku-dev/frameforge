@@ -185,9 +185,13 @@ export function buildServer(state) {
   tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, numpy, optional Blender, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands.', {}, ro, async () => {
     return text(runDoctor({engine: ENGINE, project: state.project}));
   });
-  tool('setup', 'Run `npm ci` in the Frameforge engine folder to install engine Node dependencies into <engine>/node_modules. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, Python packages or Blender; call doctor for their status and install commands.', {}, {...writes, openWorldHint: true}, async (_args, extra) => {
+  tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, Python packages or Blender; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
     if (extra?.signal?.aborted) return text('setup was cancelled.', true);
     if (state.setup) return text('setup is already running.', true);
+    if (state.studio) return text('Cannot run setup while the studio is running or starting; call studio_stop first.', true);
+    if ((state.activeRenders ?? 0) > 0) return text('Cannot run setup while a render is in progress; wait for it to finish or cancel it first.', true);
+    const existing = checkNodeModules(ENGINE);
+    if (existing.ok) return text({ok: true, skipped: true, reason: 'engine node_modules is already installed and intact; npm ci was not run', engine: ENGINE, command: null, node_modules: existing, next: 'doctor'});
     if (!existsSync(join(ENGINE, 'package-lock.json'))) throw new Error(`package-lock.json is missing in ${ENGINE}; cannot run npm ci.`);
     const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
     state.setup = {child: null};
@@ -308,9 +312,15 @@ export function buildServer(state) {
   });
 
   const renderTool = async (p, slug, out, flags, extra, timeoutMinutes) => {
+    if (state.setup) throw new Error('setup is currently running; wait for it to finish before rendering.');
     const folder = filmFolder(p, slug);
-    const run = await cli(p, ['render', join(folder, 'entry.tsx'), compositionId(folder, slug), out, ...flags], {timeout: timeoutMinutes * MINUTE, extra});
-    return {run, summary: run.code === 0 ? lastJson(run.stdout) : null, audit: /^\{"audit":.*$/m.exec(run.stdout)?.[0]};
+    state.activeRenders = (state.activeRenders ?? 0) + 1;
+    try {
+      const run = await cli(p, ['render', join(folder, 'entry.tsx'), compositionId(folder, slug), out, ...flags], {timeout: timeoutMinutes * MINUTE, extra});
+      return {run, summary: run.code === 0 ? lastJson(run.stdout) : null, audit: /^\{"audit":.*$/m.exec(run.stdout)?.[0]};
+    } finally {
+      state.activeRenders = Math.max(0, (state.activeRenders ?? 1) - 1);
+    }
   };
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
   tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. External-project audio.json or narration.json preflight fails because generated audio is shared; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
@@ -387,6 +397,7 @@ export function buildServer(state) {
   }, writes, async ({port, project}, extra) => {
     const p = pick(project);
     requireEngineDeps('studio_start');
+    if (state.setup) return text('setup is currently running; wait for it to finish before starting the studio.', true);
     const url = `http://127.0.0.1:${port}/`;
     if (extra?.signal?.aborted) return text('Studio start was cancelled.', true);
     if (state.studio) {
@@ -453,7 +464,7 @@ export async function serve(flags = []) {
   const value = name => { const at = flags.indexOf(name); return at < 0 ? undefined : flags[at + 1]; };
   if (flags.includes('--help')) return console.log(USAGE);
   if (value('--project') && !findProject(resolve(value('--project')))) throw new Error(`--project ${value('--project')} has no frameforge.json; run frameforge init there first.`);
-  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), studio: null, setup: null};
+  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), studio: null, setup: null, activeRenders: 0};
   const stopChildren = () => {
     if (state.studio) killGroup(state.studio.child);
     if (state.setup?.child && state.setup.child.exitCode === null && state.setup.child.signalCode === null) killGroup(state.setup.child);

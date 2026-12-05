@@ -188,4 +188,4 @@ rm -rf frameforge
 ls -d frameforge 2>/dev/null
 ```
 
-남는 것은 직접 설치한 Node, Chrome, FFmpeg, Python, numpy와 `art.py`가 설치했을 수 있는 `vtracer`뿐입니다. `vtracer`는 `python3 -m pip uninstall vtracer`로 지웁니다.
+남는 것은 직접 설치한 Node, Chrome, FFmpeg, Python, numpy와 선택으로 직접 설치한 `vtracer`뿐입니다. `vtracer`를 설치했다면 `python3 -m pip uninstall vtracer`로 지웁니다.

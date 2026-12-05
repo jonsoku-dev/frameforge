@@ -1,5 +1,7 @@
 export const MIN_NODE_MAJOR: number;
 export const VTRACER_VERSION: string;
+export const CHROME_CANDIDATES: string[];
+export const BLENDER_CANDIDATES: string[];
 
 export interface CheckEntry {
   ok: boolean;
@@ -53,4 +55,6 @@ export function runDoctor(options: {
   project: {root: string; films: string};
   env?: NodeJS.ProcessEnv;
   nodeVersion?: string;
+  chromeCandidates?: string[];
+  blenderCandidates?: string[];
 }): DoctorReport;

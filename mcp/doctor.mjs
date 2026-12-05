@@ -1,14 +1,15 @@
 // Read-only environment and project checks for the Frameforge MCP `doctor` tool.
-// Never installs packages, downloads files, or mutates the workspace.
+// Never installs packages, downloads files, writes bytecode caches, or mutates the workspace.
 import {spawnSync} from 'node:child_process';
-import {existsSync, statSync} from 'node:fs';
+import {accessSync, constants, existsSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 
 export const MIN_NODE_MAJOR = 24;
 export const VTRACER_VERSION = '0.6.15';
 
-const CHROME_CANDIDATES = [
+// Must match scripts/render.mjs's Chrome lookup order.
+export const CHROME_CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/chromium',
@@ -16,7 +17,8 @@ const CHROME_CANDIDATES = [
   '/usr/bin/google-chrome',
 ];
 
-const BLENDER_CANDIDATES = [
+// Must match scripts/assets/blender.py's CANDIDATES order.
+export const BLENDER_CANDIDATES = [
   '/opt/homebrew/bin/blender',
   '/Applications/Blender.app/Contents/MacOS/Blender',
   '/usr/bin/blender',
@@ -32,6 +34,12 @@ const CORE_NODE_PACKAGES = [
 
 const isFile = path => {
   try { return existsSync(path) && statSync(path).isFile(); } catch { return false; }
+};
+
+const isExecutableFile = path => {
+  if (!isFile(path)) return false;
+  if (process.platform === 'win32') return true;
+  try { accessSync(path, constants.X_OK); return true; } catch { return false; }
 };
 
 const quotePath = path => (/^[A-Za-z0-9_./:-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
@@ -67,11 +75,10 @@ function checkNode(nodeVersion) {
     };
 }
 
-function checkChrome(env) {
+function checkChrome(env, candidates = CHROME_CANDIDATES) {
   if (env.CHROME_PATH) {
-    return isFile(env.CHROME_PATH)
-      ? {ok: true, status: 'ok', path: env.CHROME_PATH, source: 'CHROME_PATH', detail: env.CHROME_PATH}
-      : {
+    if (!isFile(env.CHROME_PATH)) {
+      return {
         ok: false,
         status: 'missing',
         path: env.CHROME_PATH,
@@ -79,17 +86,41 @@ function checkChrome(env) {
         detail: `CHROME_PATH does not point to an existing file: ${env.CHROME_PATH}`,
         fix: 'Set CHROME_PATH to your installed Chrome/Chromium executable',
       };
+    }
+    if (!isExecutableFile(env.CHROME_PATH)) {
+      return {
+        ok: false,
+        status: 'invalid',
+        path: env.CHROME_PATH,
+        source: 'CHROME_PATH',
+        detail: `CHROME_PATH is not executable: ${env.CHROME_PATH}`,
+        fix: 'Set CHROME_PATH to an executable Chrome/Chromium binary (or restore execute permissions)',
+      };
+    }
+    return {ok: true, status: 'ok', path: env.CHROME_PATH, source: 'CHROME_PATH', detail: env.CHROME_PATH};
   }
-  const found = CHROME_CANDIDATES.find(isFile);
-  return found
-    ? {ok: true, status: 'ok', path: found, source: 'default', detail: found}
-    : {
-      ok: false,
-      status: 'missing',
-      path: null,
-      detail: 'Chrome/Chromium not found in default paths and CHROME_PATH is unset',
-      fix: 'Install Google Chrome or Chromium, or set CHROME_PATH=<path-to-chrome>',
-    };
+  // scripts/render.mjs picks the first existing default candidate via `.find(existsSync)`.
+  const existing = candidates.find(existsSync);
+  if (existing) {
+    if (!isExecutableFile(existing)) {
+      return {
+        ok: false,
+        status: 'invalid',
+        path: existing,
+        source: 'default',
+        detail: `Default Chrome candidate is not executable: ${existing}`,
+        fix: 'Install Google Chrome or Chromium, or set CHROME_PATH=<path-to-chrome>',
+      };
+    }
+    return {ok: true, status: 'ok', path: existing, source: 'default', detail: existing};
+  }
+  return {
+    ok: false,
+    status: 'missing',
+    path: null,
+    detail: 'Chrome/Chromium not found in default paths and CHROME_PATH is unset',
+    fix: 'Install Google Chrome or Chromium, or set CHROME_PATH=<path-to-chrome>',
+  };
 }
 
 function probeCommand(command, args, env, timeout = 5000) {
@@ -111,23 +142,31 @@ function checkBinary(command, args, {env, source, fix}) {
     : {ok: false, status: 'missing', command, ...(source ? {source} : {}), detail: probe.reason, fix};
 }
 
+function probePython(code, env) {
+  // -B + PYTHONDONTWRITEBYTECODE prevents Python from writing __pycache__/*.pyc during read-only checks.
+  return probeCommand('python3', ['-B', '-c', code], {...env, PYTHONDONTWRITEBYTECODE: '1'});
+}
+
 function checkPythonModule(pythonOk, moduleName, versionCode, env, {detailMissing, fix, optional = false, purpose}) {
   const base = {...(optional ? {optional: true} : {}), ...(purpose ? {purpose} : {})};
   if (!pythonOk) {
     return {ok: false, status: 'missing', ...base, detail: 'python3 is unavailable', fix};
   }
-  const probe = probeCommand('python3', ['-c', versionCode], env);
+  const probe = probePython(versionCode, env);
   return probe.ok
     ? {ok: true, status: 'ok', ...base, version: probe.output, detail: `${moduleName} ${probe.output}`}
     : {ok: false, status: 'missing', ...base, detail: detailMissing, fix};
 }
 
-function checkBlender(env) {
+function checkBlender(env, candidates = BLENDER_CANDIDATES) {
   const purpose = 'Render 3D shots in 3d.json via the blender tool';
   const fix = 'Install Blender (`brew install --cask blender` on macOS or https://www.blender.org/download/) or set BLENDER_PATH';
   if (env.BLENDER_PATH) {
     if (!isFile(env.BLENDER_PATH)) {
       return {ok: false, status: 'missing', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', detail: `BLENDER_PATH does not exist: ${env.BLENDER_PATH}`, purpose, fix};
+    }
+    if (!isExecutableFile(env.BLENDER_PATH)) {
+      return {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', detail: `BLENDER_PATH is not executable: ${env.BLENDER_PATH}`, purpose, fix};
     }
     const probe = probeCommand(env.BLENDER_PATH, ['--version'], env, 10_000);
     return probe.ok
@@ -138,14 +177,23 @@ function checkBlender(env) {
   if (onPath.ok) {
     return {ok: true, status: 'ok', optional: true, command: 'blender', source: 'PATH', version: onPath.output, detail: onPath.output, purpose};
   }
-  const candidate = BLENDER_CANDIDATES.find(isFile);
-  if (candidate) {
+  let lastFailure = null;
+  for (const candidate of candidates) {
+    if (!isExecutableFile(candidate)) continue;
     const probe = probeCommand(candidate, ['--version'], env, 10_000);
     if (probe.ok) {
       return {ok: true, status: 'ok', optional: true, path: candidate, source: 'default', version: probe.output, detail: probe.output, purpose};
     }
+    lastFailure = `${candidate}: ${probe.reason}`;
   }
-  return {ok: false, status: 'missing', optional: true, detail: 'Blender not found on PATH, BLENDER_PATH, or default locations', purpose, fix};
+  return {
+    ok: false,
+    status: 'missing',
+    optional: true,
+    detail: lastFailure ? `Blender candidates failed (${lastFailure})` : 'Blender not found on PATH, BLENDER_PATH, or default locations',
+    purpose,
+    fix,
+  };
 }
 
 function checkKokoro(pythonOk, env) {
@@ -157,7 +205,7 @@ function checkKokoro(pythonOk, env) {
   if (!pythonOk) {
     return {ok: false, status: 'missing', optional: true, detail: 'python3 is unavailable', purpose, fix: installFix};
   }
-  const probe = probeCommand('python3', ['-c', 'import kokoro_onnx; print("installed")'], env);
+  const probe = probePython('import kokoro_onnx; print("installed")', env);
   if (!probe.ok) {
     return {ok: false, status: 'missing', optional: true, detail: 'kokoro_onnx is not installed', purpose, fix: installFix};
   }
@@ -179,24 +227,25 @@ function checkKokoro(pythonOk, env) {
 }
 
 /** Runs every read-only requirement check and reports the active default project status. */
-export function runDoctor({engine, project, env = process.env, nodeVersion = process.versions.node}) {
+export function runDoctor({engine, project, env = process.env, nodeVersion = process.versions.node, chromeCandidates = CHROME_CANDIDATES, blenderCandidates = BLENDER_CANDIDATES}) {
   const nodeModules = checkNodeModules(engine);
   const node = checkNode(nodeVersion);
-  const chrome = checkChrome(env);
+  const chrome = checkChrome(env, chromeCandidates);
   const ffmpegCmd = env.FFMPEG_PATH || 'ffmpeg';
   const ffmpeg = checkBinary(ffmpegCmd, ['-version'], {
     env,
     source: env.FFMPEG_PATH ? 'FFMPEG_PATH' : undefined,
     fix: 'Install FFmpeg (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian/Ubuntu) or set FFMPEG_PATH',
   });
-  const ffprobeCmd = env.FFPROBE_PATH || (env.FFMPEG_PATH ? env.FFMPEG_PATH.replace(/ffmpeg$/, 'ffprobe') : 'ffprobe');
+  // Match scripts/render.mjs, vite.config.ts, and scripts/assets/art.py: FFPROBE_PATH || 'ffprobe' (never inferred from FFMPEG_PATH).
+  const ffprobeCmd = env.FFPROBE_PATH || 'ffprobe';
   const ffprobe = checkBinary(ffprobeCmd, ['-version'], {
     env,
-    source: env.FFPROBE_PATH ? 'FFPROBE_PATH' : env.FFMPEG_PATH ? 'FFMPEG_PATH' : undefined,
+    source: env.FFPROBE_PATH ? 'FFPROBE_PATH' : undefined,
     fix: 'Install FFmpeg/ffprobe (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian/Ubuntu) or set FFPROBE_PATH',
   });
   const python3 = checkBinary('python3', ['--version'], {
-    env,
+    env: {...env, PYTHONDONTWRITEBYTECODE: '1'},
     fix: 'Install Python 3 (`brew install python` on macOS, `sudo apt install python3` on Debian/Ubuntu)',
   });
   const numpy = checkPythonModule(
@@ -210,7 +259,7 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     },
   );
 
-  const blender = checkBlender(env);
+  const blender = checkBlender(env, blenderCandidates);
   const vtracer = checkPythonModule(
     python3.ok,
     'vtracer',

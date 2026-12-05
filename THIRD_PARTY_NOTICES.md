@@ -21,6 +21,10 @@ OFL에 따라 글꼴 파일만 따로 팔 수 없고, 수정한 글꼴은 예약
 
 `public/footage/`의 영상과 GIF는 FFmpeg 테스트 패턴(`testsrc2`, `mandelbrot`)으로 만든 것입니다. 제3자 저작물이 아닙니다.
 
+### 번들된 MCP 서버 `mcp/server.bundle.mjs`
+
+`node_modules` 없는 새 클론에서도 MCP 서버가 stdio로 바로 뜰 수 있도록 `mcp/server.mjs`와 런타임 의존성(`@modelcontextprotocol/sdk`, `zod` 및 간접 의존성)을 `scripts/build-mcp.mjs`(`npm run build:mcp`)로 단일 파일 `mcp/server.bundle.mjs`에 묶어 재배포합니다. 실제로 묶인 패키지 목록(이름·버전·라이선스 종류), 저작권 표시, 라이선스 전문은 같은 빌드가 자동 생성하는 [`mcp/server.bundle.THIRD_PARTY_NOTICES.txt`](mcp/server.bundle.THIRD_PARTY_NOTICES.txt)에 있으며 `npm test`가 원본·번들·고지의 동기화를 확인합니다.
+
 ## 의존성
 
 `npm ci`가 설치하는 직접 의존성입니다. 버전과 라이선스는 `node_modules/<패키지>/package.json`에서 읽었습니다(2026-10-20).
@@ -54,7 +58,7 @@ OFL에 따라 글꼴 파일만 따로 팔 수 없고, 수정한 글꼴은 예약
 
 간접 의존성의 라이선스는 `node_modules` 안 각 패키지의 `package.json`과 LICENSE 파일을 따릅니다.
 
-Python 쪽은 numpy(BSD-3-Clause 외 번들 구성 요소의 0BSD, MIT, Zlib, CC0-1.0)를 씁니다. `FRAMEFORGE_IMAGE_COMMAND`를 쓰면 `art.py`가 vtracer 0.6.15(MIT)를 설치할 수 있습니다. 두 라이선스는 설치된 패키지 메타데이터에서 읽었습니다.
+Python 쪽은 numpy(BSD-3-Clause 외 번들 구성 요소의 0BSD, MIT, Zlib, CC0-1.0)를 씁니다. `FRAMEFORGE_IMAGE_COMMAND`로 만든 PNG를 벡터화하려면 선택 패키지 vtracer 0.6.15(MIT)를 사용자가 직접 설치할 수 있습니다(`art.py`는 자동 설치하지 않습니다). 두 라이선스는 설치된 패키지 메타데이터에서 읽었습니다.
 
 Chrome과 FFmpeg는 저장소에 들어 있지 않습니다. 사용자가 설치한 프로그램을 실행만 합니다. 각 프로그램의 라이선스는 설치한 배포판을 따릅니다. FFmpeg는 빌드 설정에 따라 LGPL 또는 GPL입니다.
 

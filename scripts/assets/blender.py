@@ -44,8 +44,22 @@ def fail(where, message):
     sys.exit(1)
 
 
+def _usable_blender(path):
+    if not path or not os.path.isfile(path) or not os.access(path, os.X_OK):
+        return False
+    try:
+        return subprocess.run([path, '--version'], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def find_blender():
-    return os.environ.get('BLENDER_PATH') or shutil.which('blender') or next((p for p in CANDIDATES if os.path.isfile(p)), None)
+    if os.environ.get('BLENDER_PATH'):
+        return os.environ['BLENDER_PATH']
+    on_path = shutil.which('blender')
+    if on_path and _usable_blender(on_path):
+        return on_path
+    return next((p for p in CANDIDATES if _usable_blender(p)), None)
 
 
 def validate(spec, path):
