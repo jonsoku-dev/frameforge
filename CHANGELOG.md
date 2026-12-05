@@ -9,7 +9,6 @@
 ### 제거
 
 - 음악·효과음 합성기와 Openverse 효과음 검색, `score` CLI·MCP 도구, `audio.json` 생성 사양과 캐시, 박자 추출 CLI, 움직임 기반 자동 효과음 배치를 제거했습니다.
-
 - Blender·Three 기반 3D 샷, 모델·HDRI 다운로드, 3D 샘플과 스킬을 제거했습니다.
 - 음성 생성, 내레이션 검사, 전사와 관련 샘플을 제거했습니다.
 - 지도 블록, 지리 데이터 생성과 지도 샘플을 제거했습니다.
@@ -17,6 +16,7 @@
 
 ### 달라진 동작
 
+- 렌더 페이지는 Tailwind의 `theme`과 `utilities` CSS 레이어를 불러오지 않습니다. 해당 레이어에 의존하는 작품은 렌더 결과가 달라질 수 있습니다.
 - 새 작품은 음악과 효과음 없이 시작합니다. 제작자가 준비한 프로젝트 WAV를 `<Audio>`에 연결하면 렌더가 믹스와 음량을 처리합니다. 필수 제작 경로 여섯 진입점은 합계 8,000자 이내입니다.
 - `brief-check` 명령과 MCP `brief_check` 도구를 제거했습니다. 브리프에는 요청 원문과 정리할 빈틈을 남기고 제작 지침에 따라 검토합니다.
 - 렌더의 `--strict-audit` 옵션과 직접 배치한 효과음의 밀도 제한을 제거했습니다.
@@ -27,6 +27,7 @@
 
 ### 추가
 
+- MCP `media_info`가 저장된 MP4 오디오의 통합 음량(`integratedLufs`)과 실제 피크(`truePeakDbtp`)를 반환합니다.
 - CLI `frameforge style list|get|search`, MCP `style_list`·`style_get`과 `frameforge-styles` 스킬을 추가했습니다. 스킬은 9개, MCP 도구는 18개입니다. 검색은 ID, 번호, 팩, 스프링 등 카탈로그 값을 포함합니다. 스타일 조회는 각 키트 조각의 설명, 타입, 기본값, 열거형 입력과 샘플 경로를 반환합니다.
 - `springTokens`에 `gentle`, `quick`, `bouncy`, `slow`를 추가했습니다. `slow`의 최고 오버슈트는 0.08%로 문서화했습니다.
 - `/frameforge:make [style] <subject>`와 MCP 제작 프롬프트에서 스타일을 지정할 수 있습니다. CLI `frameforge new <slug> --style <id|number>`와 MCP `film_new`는 카탈로그의 기본 길이와 시작 장면을 생성합니다. 벤토 대시보드는 카드와 막대 차트, 글로우 스케치는 네온 궤적, 페이퍼 컷아웃은 시차가 있는 색지 지형으로 시작합니다.
