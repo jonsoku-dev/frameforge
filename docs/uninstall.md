@@ -103,7 +103,7 @@ ls ~/.cursor/plugins/local | grep frameforge
    grep -n frameforge ~/.claude/settings.json ~/.claude/plugins/known_marketplaces.json ~/.claude/plugins/installed_plugins.json
    ```
 
-   설치 상태에서는 `~/.claude/plugins/cache/frameforge/frameforge/0.1.0/`, `settings.json`의 `enabledPlugins`와 `extraKnownMarketplaces` 항목, `known_marketplaces.json`과 `installed_plugins.json`의 항목이 있습니다. 두 명령 뒤에 남은 것이 있으면 그 항목만 지웁니다.
+   설치 상태에서는 `~/.claude/plugins/cache/frameforge/frameforge/0.2.0/`, `settings.json`의 `enabledPlugins`와 `extraKnownMarketplaces` 항목, `known_marketplaces.json`과 `installed_plugins.json`의 항목이 있습니다. 두 명령 뒤에 남은 것이 있으면 그 항목만 지웁니다.
 
 `claude --plugin-dir`로만 썼다면 지울 것이 없습니다. 그 세션에만 불러온 것입니다.
 

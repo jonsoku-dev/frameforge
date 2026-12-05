@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "frameforge",
   "display_name": "Frameforge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Make deterministic motion-graphics and explainer videos with a local Frameforge engine.",
   "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, generate music, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python with numpy. Some assets and user code may access external sources.",
   "author": {
