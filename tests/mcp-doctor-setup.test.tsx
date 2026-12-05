@@ -508,6 +508,71 @@ test('checkNodeModules validates real checkout against package-lock.json quickly
   assert.ok(elapsedMs < 2000, `checkNodeModules should finish quickly, took ${elapsedMs.toFixed(1)} ms`);
 });
 
+test('checkNodeModules treats empty, array, or zero-package lockfiles as incomplete and setup does not skip them (L1)', {
+  skip: process.platform === 'win32' ? 'POSIX script stubs are used' : false,
+}, async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-lockfile-empty-')));
+  const fakeBin = join(scratch, 'bin');
+  const npmCalls = join(scratch, 'npm-calls');
+  mkdirSync(fakeBin, {recursive: true});
+  const fakeNpm = join(fakeBin, 'npm');
+  writeFileSync(fakeNpm, `#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(npmCalls)}, process.argv.slice(2).join(' ') + '\\n');
+process.stderr.write('fake npm ci invoked\\n');
+process.exit(1);
+`);
+  chmodSync(fakeNpm, 0o755);
+
+  const cases: {label: string; lock: unknown}[] = [
+    {label: 'empty-object', lock: {lockfileVersion: 3, packages: {}}},
+    {label: 'empty-array', lock: {lockfileVersion: 3, packages: []}},
+    {label: 'root-only', lock: {lockfileVersion: 3, packages: {'': {name: 'frameforge-local', version: '0.1.0'}}}},
+    {label: 'absent-optional-only', lock: {lockfileVersion: 3, packages: {'node_modules/opt-only': {version: '1.0.0', optional: true}}}},
+  ];
+
+  try {
+    for (const item of cases) {
+      const fakeEngine = join(scratch, item.label);
+      makeMinimalEngine(fakeEngine);
+      mkdirSync(join(fakeEngine, 'node_modules'), {recursive: true});
+      writeFileSync(join(fakeEngine, 'package-lock.json'), JSON.stringify(item.lock));
+
+      const check = checkNodeModules(fakeEngine);
+      assert.equal(check.ok, false, `${item.label}: ok must be false`);
+      assert.equal(check.status, 'incomplete', `${item.label}: status must be incomplete`);
+      assert.match(check.fix ?? '', /npm ci/, `${item.label}: fix must recommend npm ci`);
+    }
+
+    // Verify MCP setup does not treat empty-object or empty-array lockfiles as already intact (skipped: true).
+    let expectedCalls = 0;
+    for (const label of ['empty-object', 'empty-array']) {
+      const fakeEngine = join(scratch, label);
+      const client = new Client({name: `l1-setup-${label}`, version: '0'});
+      await client.connect(new StdioClientTransport({
+        command: process.execPath,
+        args: [join(fakeEngine, 'bin/frameforge.mjs'), 'mcp'],
+        cwd: scratch,
+        env: {...process.env, PATH: `${fakeBin}:${process.env.PATH}`} as Record<string, string>,
+        stderr: 'pipe',
+      }));
+      try {
+        const res = await client.callTool({name: 'setup', arguments: {}}) as Result;
+        expectedCalls++;
+        assert.equal(res.isError, true, `${label}: setup must attempt npm ci instead of skipping`);
+        assert.doesNotMatch(body(res), /"skipped":\s*true/, `${label}: setup must not return skipped: true`);
+        assert.match(body(res), /fake npm ci invoked/, `${label}: setup must invoke npm ci`);
+      } finally {
+        await client.close();
+      }
+    }
+    const recorded = readFileSync(npmCalls, 'utf8').trim().split('\n');
+    assert.deepEqual(recorded, Array(expectedCalls).fill('ci'));
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
 test('setup refuses while studio is starting/running or while a render is active, and skips intact node_modules even offline', {
   timeout: 20_000,
   skip: process.platform === 'win32' ? 'POSIX script stubs are used' : false,

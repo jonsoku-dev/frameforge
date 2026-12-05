@@ -93,7 +93,7 @@ export function checkNodeModules(engine) {
     return {ok: false, status: 'incomplete', path: dir, detail: 'package-lock.json is unreadable', fix};
   }
   const packages = lock?.packages;
-  if (!packages || typeof packages !== 'object') {
+  if (!packages || typeof packages !== 'object' || Array.isArray(packages)) {
     return {ok: false, status: 'incomplete', path: dir, detail: 'package-lock.json has no packages map', fix};
   }
 
@@ -145,6 +145,16 @@ export function checkNodeModules(engine) {
       path: dir,
       checked,
       detail: `${parts.join('; ')} (against package-lock.json)`,
+      fix,
+    };
+  }
+  if (checked === 0) {
+    return {
+      ok: false,
+      status: 'incomplete',
+      path: dir,
+      checked,
+      detail: 'package-lock.json has no verifiable node_modules packages',
       fix,
     };
   }
