@@ -53,7 +53,7 @@ Chrome과 FFmpeg는 저장소에 들어 있지 않습니다. 사용자가 설치
 
 ## 실행 중에 쓰는 외부 서비스
 
-아래 서비스의 결과물은 저장소에 커밋하지 않습니다. `public/audio/generated/`, `public/assets/generated/`, `.cache/`는 `.gitignore`에 있습니다. 결과물을 배포하기 전에 라이선스를 확인하는 것은 사용자의 몫입니다.
+아래 서비스의 결과물은 저장소에 커밋하지 않습니다. `public/audio/`, `public/assets/generated/`, `.cache/`는 `.gitignore`에 있습니다. 결과물을 배포하기 전에 라이선스를 확인하는 것은 사용자의 몫입니다.
 
 | 서비스 | 언제 쓰나 | 결과물의 라이선스 |
 | --- | --- | --- |

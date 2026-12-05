@@ -138,17 +138,17 @@ ls ~/.cursor/plugins/local | grep frameforge
 
 ## 6. 엔진 안의 생성물
 
-클론을 남기고 생성물만 지울 때도 이 단계를 씁니다. 엔진 저장소에서 실행합니다.
+클론을 남기고 생성물만 지울 때도 이 단계를 씁니다. 엔진 저장소에서 실행합니다. `public/audio/`에서 보관할 작품용 오디오는 삭제 전에 복사합니다.
 
 ```sh
-rm -rf public/audio/generated public/assets/generated .cache dist
+rm -rf public/audio public/assets/generated .cache dist
 find renders -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 rm -rf node_modules/.vite node_modules/.vite-*
 ```
 
 | 경로 | 무엇인가 |
 | --- | --- |
-| `public/audio/generated/<slug>/` | 이전 실행에서 남은 오디오 파일. 필요하면 삭제 전에 복사합니다. |
+| `public/audio/<slug>/` | 엔진 안에서 실행하는 작품의 오디오 파일 |
 | `public/assets/generated/<slug>/` | 엔진 안 작품의 `art.py` 생성물, 매니페스트, 호스트 원본(`.host/`). 밖 프로젝트의 생성 에셋은 각 프로젝트의 `public/assets/generated/<slug>/`에 있습니다. |
 | `.cache/video-frames/`, `.cache/remote/` | `<Video>` 프레임 PNG, 내려받은 https 미디어 |
 | `renders/` | 렌더 결과 |
@@ -166,7 +166,7 @@ find . -name '.frameforge-*' -prune -print          # 출력 파일 옆의 인�
 확인합니다.
 
 ```sh
-ls public/audio/generated public/assets/generated .cache dist 2>/dev/null
+ls public/audio public/assets/generated .cache dist 2>/dev/null
 ls renders
 ls -d node_modules/.vite* 2>/dev/null
 ```
