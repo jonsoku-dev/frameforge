@@ -1,3 +1,6 @@
+// Checks: read_skill names, docs/* MCP preamble, explicit MCP-tool slots (table column, MCP tool/도구, prefix, on-MCP-host, prompt steps), and clone-only markers per clause/fence/row.
+// Does not check: generic prose verbs/identifiers outside explicit MCP-tool slots, unmarked clone-only commands joined by a comma after a clone-only marker in the same clause,
+// or bogus tool names hidden inside parenthetical notes of an MCP tool table column.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync} from 'node:fs';
@@ -166,7 +169,7 @@ export function validateGuidanceTexts(
         if (!skillNames.has(ref)) errors.push(`${loc}: referenced guidance "${ref}" is not in read_skill list`);
       }
 
-      // 3. Every named MCP tool (single-word or snake_case) must exist in `tools/list`.
+      // 3. Every explicitly marked MCP tool (prefix, MCP tool/도구 label, on-MCP-host slot, table column, or prompt step) must exist in `tools/list`.
       if (!inFence) {
         const checkTool = (name: string, kind: string) => {
           if (!toolNames.has(name) && !promptNames.has(name)) {
@@ -176,21 +179,17 @@ export function validateGuidanceTexts(
         for (const m of line.matchAll(/mcp__plugin_frameforge_frameforge__([a-z0-9_]+)/g)) {
           if (!toolNames.has(m[1]!)) errors.push(`${loc}: MCP tool "${m[1]}" is not in tools/list`);
         }
-        for (const m of line.matchAll(/\bMCP(?:\s+tools?|:)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
+        for (const m of line.matchAll(/\bMCP(?:\s+(?:tools?|도구)|:)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
           for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP tool');
         }
-        // Catch "<tool> tool" / "<tool> MCP tool" (excluding explicit negations like "no MCP `geo` tool" and "<server> MCP tool `<name>`").
-        for (const m of line.matchAll(/`([a-z][a-z0-9_]*)`\s+(?:MCP\s+)?tool\b/g)) {
+        // Catch "`tool` MCP tool" / "`tool` MCP 도구" (excluding explicit negations like "no MCP `geo` tool" and "`frameforge` MCP tool `read_skill`").
+        for (const m of line.matchAll(/`([a-z][a-z0-9_]*)`\s+MCP\s+(?:tool\b|도구)/g)) {
           const at = m.index ?? 0;
           const before = line.slice(Math.max(0, at - 24), at);
           const after = line.slice(at + m[0].length);
           if (/\b(?:no|not\s+an?|without\s+(?:an?\s+)?)\s*(?:MCP\s+)?$/i.test(before)) continue;
           if (/^\s+`[a-z][a-z0-9_]*`/.test(after)) continue;
           checkTool(m[1]!, 'MCP tool');
-        }
-        // Catch "<verb> `tool`" (case-sensitive lowercase identifier, e.g. "Run `bogustool` on MCP hosts.").
-        for (const m of line.matchAll(/\b(?:[Rr]un|[Cc]all|[Ii]nvoke)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
-          for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'tool invocation');
         }
         // Catch "`tool` ... on MCP hosts" (single or slash/comma-separated tools; skip sub-action arg like "`film_files` `delete` on MCP hosts").
         for (const m of line.matchAll(/((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)(?:\s+with\b[^,;.)]*)?\s+on\s+MCP(?:-only)?\s+hosts?\b/g)) {
@@ -208,15 +207,14 @@ export function validateGuidanceTexts(
           const cell = cells[mcpToolColIndex] ?? '';
           for (const name of extractBacktickedTools(cell)) checkTool(name, 'Commands table MCP tool');
         }
-        // Catch unknown snake_case tool/prompt identifiers anywhere in guidance text.
-        for (const m of line.matchAll(/`([a-z][a-z0-9]*_[a-z0-9_]+)`/g)) {
-          const ident = m[1]!;
-          // Ignore known non-tool snake_case identifiers (GLSL uniforms, audit codes, seam codes, narration codes, env/props).
-          if (/^(?:u_|seam_|line_|scene_|embed_|voice_|text_|element_|subject_|corner_|contrast_|audio_snapshot(?:_manifest)?$|frame_range$|idempotent_frames$|max_dimension$|timeout_minutes$|iso_a3$|adm0_a3$|marble_bust_01$|horse_statue_01$|rubber_duck_toy$|vintage_pocket_watch$|ceramic_vase_01$|transient_db$|over_before_db$|node_modules$|no_)/.test(ident)) {
-            continue;
+        // Catch tool names invoked in MCP prompt workflow steps.
+        if (source.startsWith('prompt:') && /^\d+\.\s/.test(trimmed)) {
+          for (const m of line.matchAll(/\b(?:[Rr]un|[Cc]all|[Ii]nvoke)\s+`?([a-z][a-z0-9_]*)`?/g)) {
+            checkTool(m[1]!, 'prompt step MCP tool');
           }
-          if (ident === 'frameforge_frameforge' || ident.startsWith('mcp__')) continue;
-          checkTool(ident, 'snake_case tool reference');
+          for (const m of line.matchAll(/\b([a-z][a-z0-9]*_[a-z0-9_]+)\b/g)) {
+            checkTool(m[1]!, 'prompt step MCP tool');
+          }
         }
       }
 
@@ -333,6 +331,8 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     const bespoke = body(await call('read_skill', {name: 'frameforge-best-practices/bespoke'}));
     const bestPractices = body(await call('read_skill', {name: 'frameforge-best-practices'}));
     const samplesRules = body(await call('read_skill', {name: 'docs/samples-rules'}));
+    const motionGraphics = body(await call('read_skill', {name: 'docs/motion-graphics'}));
+    const productExplainer = body(await call('read_skill', {name: 'docs/product-explainer'}));
     assert.doesNotMatch(kinetic, /never a system face/i);
     assert.doesNotMatch(kinetic, /for DOM and canvas alike/i);
     assert.match(kinetic, /frameforge-best-practices\/bespoke/);
@@ -342,6 +342,10 @@ test('all skill, reference, prompt, agent, and command references resolve via re
     assert.match(bespoke, /cannot serve custom font files/i);
     assert.match(bespoke, /does not await `loadFont\(\)`/);
     assert.match(samplesRules, /frameforge-best-practices\/bespoke/);
+    assert.match(motionGraphics, /frameforge-best-practices\/bespoke/);
+    assert.doesNotMatch(motionGraphics, /Google Fonts에서 두 가족까지/);
+    assert.doesNotMatch(motionGraphics, /docs\/guides\/assets\.md` 3절/);
+    assert.match(productExplainer, /frameforge-best-practices\/bespoke/);
     // Verify selective-reading rule is preserved (not inverted to "read every referenced").
     assert.match(bestPractices, /Read only the reference file your step needs\./);
     assert.doesNotMatch(bestPractices, /read every referenced/i);
@@ -396,4 +400,26 @@ test('guidance validator fails on unresolved refs, nonexistent single-word or sn
     {skillNames, toolNames},
   );
   assert.ok(tableErrors.some(e => e.includes('bogustabletool')), `expected table MCP tool error, got: ${tableErrors.join('; ')}`);
+
+  // Korean "MCP 도구" label and bogus prompt-step tools must fail.
+  const labelAndPromptErrors = validateGuidanceTexts(
+    [
+      {source: 'synthetic/ko.md', text: 'MCP 도구 `bogus_ko` 또는 `ghost_ko` MCP 도구를 호출한다.'},
+      {source: 'prompt:sample', text: '1. Run bogus_step and call ghostcmd.\n'},
+    ],
+    {skillNames, toolNames},
+  );
+  assert.ok(labelAndPromptErrors.some(e => e.includes('bogus_ko')), `expected Korean MCP 도구 error, got: ${labelAndPromptErrors.join('; ')}`);
+  assert.ok(labelAndPromptErrors.some(e => e.includes('ghost_ko')), `expected trailing Korean MCP 도구 error, got: ${labelAndPromptErrors.join('; ')}`);
+  assert.ok(labelAndPromptErrors.some(e => e.includes('bogus_step')), `expected prompt step snake_case error, got: ${labelAndPromptErrors.join('; ')}`);
+  assert.ok(labelAndPromptErrors.some(e => e.includes('ghostcmd')), `expected prompt step verb error, got: ${labelAndPromptErrors.join('; ')}`);
+
+  // Normal prose citing engine JS helpers or CLI binaries must pass (no false positives).
+  const proseErrors = validateGuidanceTexts(
+    [
+      {source: 'synthetic/prose.md', text: 'Call `interpolate` or `spring` with the current frame.\nOn a repository clone, run `ffmpeg` to inspect streams.\n'},
+    ],
+    {skillNames, toolNames},
+  );
+  assert.deepEqual(proseErrors, [], `expected legitimate prose to pass, got: ${proseErrors.join('; ')}`);
 });

@@ -1,6 +1,6 @@
 # 모션 그래픽 스팟 작성법
 
-이 문서는 Frameforge 엔진으로 15–30초 스팟 한 편을 만드는 전체 과정이다. 근거는 `docs/samples/rules.md`, 샘플 `examples/samples/cafe-morning/`와 `examples/samples/_template/`, 샘플 교차 리뷰(`docs/samples/README.md`), 그리고 실제 코드다. 파일에서 읽은 사실은 그대로 적었다. 추정은 "추정"이라고 표시했다. 에셋(소리, 아이콘, 글꼴, 화면 캡처, 색)은 `docs/guides/assets.md`에 따로 있다.
+이 문서는 Frameforge 엔진으로 15–30초 스팟 한 편을 만드는 전체 과정이다. 근거는 `docs/samples/rules.md`, 샘플 `examples/samples/cafe-morning/`와 `examples/samples/_template/`, 샘플 교차 리뷰(`docs/samples/README.md`), 그리고 실제 코드다. 파일에서 읽은 사실은 그대로 적었다. 추정은 "추정"이라고 표시했다. 글꼴 규칙은 `frameforge-best-practices/bespoke`(Fonts 절)에, 나머지 에셋(소리, 아이콘, 화면 캡처, 색)은 `docs/guides/assets.md`에 따로 있다.
 
 ## 1. 목적 한 문장과 다섯 구간
 
@@ -28,7 +28,7 @@ cafe-morning 20초는 이 표와 조금 다르게 나뉜다. 훅 0–150, 카드
 
 1. 목적 한 문장.
 2. 형식. 크기, fps, 길이, 총 프레임, 장면 ID, 그림 파일 경로, 소리 유무.
-3. 화면. 색 3–4개와 hex 값, 글꼴 2가족과 굵기, 헤드라인 최소 크기, 세이프 영역 픽셀.
+3. 화면. 색 3–4개와 hex 값, 글꼴과 굵기, 헤드라인 최소 크기, 세이프 영역 픽셀.
 4. 모션 언어. 쓰는 가족 셋과 카메라 푸시 위치, 플래시 위치.
 5. 이야기. 초 단위로 무엇이 무엇이 되는지.
 6. 참고 레퍼런스와 이유.
@@ -44,7 +44,7 @@ cafe-morning 20초는 이 표와 조금 다르게 나뉜다. 훅 0–150, 카드
 
 **색.** 3–4개로 정한다. 배경 둘, 강조 하나, 글자 하나가 상한이다(`docs/samples/rules.md`). cafe-morning은 잉크 `#1C1917`, 종이 `#FAF7F2`, 강조 `#D97706`, 연한 노랑 `#FDE68A` 네 개다. 깊이가 필요하면 같은 색의 투명도만 쓴다. 그라데이션은 배경 한 곳까지만 허용된다. cafe-morning 브리프는 그라데이션을 아예 금지했다.
 
-**글꼴.** Google Fonts에서 두 가족까지 쓴다. 디스플레이 하나, UI 하나다. 화면에 한글이 있으면 두 가족 모두 한글 글리프가 있어야 한다. 샘플 네 편이 한글 없는 글꼴(Manrope, Roboto Mono, DM Serif Display, DM Sans)을 썼다가 시스템 글꼴로 폴백했다(`docs/samples/README.md`). 샘플에서 쓴 한글 가능 가족은 아래와 같다. 여섯 가족 모두 2026-10-20에 Google Fonts CSS에 한글 `unicode-range`가 있는 것을 확인했다(검사 방법은 `docs/guides/assets.md` 3절).
+**글꼴.** 글꼴 선택·로딩(로컬 글꼴, `googleFont`, `<Canvas2D>` 대기 범위, 글리프 지원, 시스템 대체 글꼴 보고)은 `frameforge-best-practices/bespoke`(Fonts 절)의 단일 규칙을 따른다. 과거 샘플 네 편이 한글 없는 글꼴(Manrope, Roboto Mono, DM Serif Display, DM Sans)을 썼다가 시스템 글꼴로 폴백했다(`docs/samples/README.md`). 참고로 샘플에서 쓴 한글 지원 가족은 아래와 같으며, 여섯 가족 모두 2026-10-20에 Google Fonts CSS의 한글 `unicode-range`를 확인했다.
 
 | 가족 | 성격 | 쓴 곳 |
 | --- | --- | --- |
@@ -265,7 +265,7 @@ ffmpeg -i renders/samples/<slug>.mp4 -vf "select='not(mod(n\,15))',scale=320:-1,
 
 **화면**
 - [ ] 색이 4개 이하이고 hex로 적혀 있다.
-- [ ] 글꼴이 2가족 이하이고 한글 문자열의 글꼴에 한글 글리프가 있다.
+- [ ] 글꼴 선택·로딩과 글리프 지원이 `frameforge-best-practices/bespoke`(Fonts 절) 규칙을 따른다.
 - [ ] 헤드라인이 짧은 변의 10% 이상이다.
 - [ ] 라벨과 보조 텍스트가 축소 뒤에도 3.5% 이상이다.
 - [ ] 아이콘이 6% 이상, 장면 주인공 형태가 35% 이상이다. 둘 다 직접 그렸고 선 굵기와 모서리가 같다.
