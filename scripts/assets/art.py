@@ -165,7 +165,7 @@ def library(intent, allow_engine=True):
 
 
 def kit_catalog():
-    """{component name: search words} from src/assets/catalog.ts. Needs the engine's npm install, like render and the studio."""
+    """{component name: search words} from src/assets/catalog.ts. Needs the engine's npm install, like the renderer."""
     script = 'import {CATALOG} from "./src/assets/catalog.ts"; console.log(JSON.stringify(CATALOG.map(c => [c.name, (c.tags || []).join(" ")])))'
     result = subprocess.run(['node', '--import', 'tsx', '--input-type=module', '-e', script], cwd=ROOT, capture_output=True, text=True)
     try:

@@ -15,6 +15,6 @@
 - A process film can evolve a camera, tracker, subject or layout as each step changes. Make cause and effect clear rather than repeating unrelated copy.
 - Transitions: `TransitionSeries` from `@/packages/transitions` (fade, slide, wipe, flip, clockWipe, iris; linearTiming/springTiming).
 - Shapes, paths, noise, blur: `makeStar/makePolygon/...`, `getPointAtLength/evolvePath/interpolatePath`, `noise2D/3D`, `<Trail>`/`<CameraMotionBlur>` all import from `frameforge`.
-- Media: `<Video src trimBefore volume playbackRate>`, `<AnimatedImage>`, `<Lottie src>`, `<Img>`; captions via `parseSrt` + `createTikTokStyleCaptions`.
+- Media: `<Video src trimBefore volume playbackRate>`, `<AnimatedImage>`, `<Lottie src>`, `<Img>`.
 - Existing animation code only: `<Seekable animate={el => el.animate(keyframes, {duration, fill: 'both'})}>` or `useSeekable(ref, factory)` seeks it per frame (`docs/seekable`, read via `read_skill`); new motion stays a frame function.
 - Full guide: `docs/motion-graphics`; explainers: `docs/product-explainer` (both read via `read_skill`).

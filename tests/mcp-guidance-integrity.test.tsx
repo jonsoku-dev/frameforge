@@ -64,8 +64,6 @@ const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bnpx\s+tsx\s+--test\b/g, label: 'npx tsx --test'},
   {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
   {pattern: /\bnpm\s+run\s+skill:install\b/g, label: 'npm run skill:install'},
-  {pattern: /(?<![a-zA-Z0-9-])--inspect\b/g, label: '--inspect', flag: '--inspect'},
-  {pattern: /(?<![a-zA-Z0-9-])--review\b/g, label: '--review', flag: '--review'},
   {pattern: /(?<![a-zA-Z0-9-])--pipe\b/g, label: '--pipe', flag: '--pipe'},
   {pattern: /(?<![a-zA-Z0-9-])--force\b/g, label: '--force', flag: '--force'},
   {pattern: /(?<![a-zA-Z0-9-])--hold\b/g, label: '--hold', flag: '--hold'},
@@ -510,7 +508,7 @@ test('guidance validator fails on unresolved refs, nonexistent single-word or sn
 
   const identifierErrors = validateGuidanceTexts(
     [
-      {source: 'docs/synthetic', text: 'Use `video_frames sample_arg`; reports use `line_overlap`.\nInspect with ``missing_frames() wrong_arg``.'},
+      {source: 'docs/synthetic', text: 'Use `video_frames sample_arg`; reports use `text_overlap`.\nInspect with ``missing_frames() wrong_arg``.'},
       {source: 'prompt:sample', text: '1. Call video_frames with sample_arg.\n2. Run `sample_arg` through the workflow.'},
     ],
     {skillNames, toolNames, argumentNames: new Set(['sample_arg'])},

@@ -107,19 +107,7 @@ h264,1920,1080,90
 
 `Set CHROME_PATH to your installed Chrome/Chromium executable.`이 나오면 Chrome 경로를 `CHROME_PATH`로 지정하고 다시 실행합니다. `Output already exists`가 나오면 출력 파일 이름을 바꿉니다.
 
-## 4. 스튜디오 열기
-
-```sh
-VIDEO_ENTRY=examples/samples/index.tsx npm run dev
-```
-
-브라우저에서 http://127.0.0.1:4317 을 엽니다. 왼쪽 목록에서 작품을 고르고 재생합니다. 오른쪽 탭은 기획, 과정, 조정, 출력입니다. 출력 탭에서 렌더를 요청하면 결과가 `renders/studio/<slug>/`에 생깁니다. 끌 때는 터미널에서 Ctrl+C를 누릅니다.
-
-`Port 4317 is already in use`가 나오면 다른 스튜디오가 이미 떠 있는 것입니다. 그 창을 쓰거나 `npm run dev -- --port 4330`으로 띄우고 http://127.0.0.1:4330 을 엽니다.
-
-탭별 설명은 [reference/studio.md](reference/studio.md)에 있습니다.
-
-## 5. 템플릿으로 작품 만들기
+## 4. 템플릿으로 작품 만들기
 
 엔진 저장소를 건드리지 않도록 밖 폴더에 프로젝트를 만듭니다.
 
@@ -146,13 +134,9 @@ frameforge new demo-spot
 | `assets.tsx` | 직접 그린 그림(필요할 때) |
 | `entry.tsx` | 이 작품만 등록하는 진입 파일 |
 
-규칙은 [samples/rules.md](samples/rules.md), 쓰는 법은 [guides/motion-graphics.md](guides/motion-graphics.md)에 있습니다. 고치는 동안 스튜디오로 봅니다.
+규칙은 [samples/rules.md](samples/rules.md), 쓰는 법은 [guides/motion-graphics.md](guides/motion-graphics.md)에 있습니다.
 
-```sh
-frameforge studio
-```
-
-## 6. 렌더와 검사
+## 5. 렌더와 검사
 
 ```sh
 frameforge lint demo-spot
@@ -177,7 +161,7 @@ out.mp4 1920x1080 600f (hold 60)
 
 검사 도구 설명은 [reference/quality-checks.md](reference/quality-checks.md)에 있습니다.
 
-## 7. 지우기
+## 6. 지우기
 
 전체 순서와 확인 명령은 [uninstall.md](uninstall.md)에 있습니다. 이 문서대로만 설치했다면 아래로 끝납니다.
 

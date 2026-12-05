@@ -6,7 +6,7 @@ Purpose: a 30 s explainer that introduces a fictional video app (Moru) to a firs
 Format: 1920x1080, 30 fps, 900 frames, composition id `ScreenIntro`, port 4415.
 Palette: ink #0F0F0F (opening and ending background, shadow block, label cards), paper #FFFFFF (text), accent #FF4D4D (callout stroke), muted #AAAAAA (stage behind the screen card). Dim overlay is ink at 0.55.
 Fonts: Noto Sans KR 900 headlines (Glyphs rise), Noto Sans KR 500 labels. The screenshots carry the app's own type.
-Icons: lucide-react (ISC). Search, Menu, Bell, ThumbsUp, Share2, Bookmark, Play, MessageSquare.
+Icons: Drawn SVG. Search, Menu, Bell, ThumbsUp, Share2, Bookmark, Play, MessageSquare.
 
 Screen card: screenshot at its natural 1920x1080 inside a container scaled 0.82 and centred, ink block offset 24 px behind it. Camera: translate then scale so the target centre lands at frame centre, spring 18 frames, overshoot clamped. The focus is clamped so the screenshot never leaves a gap at the frame edge when pushed, so a target near the screen edge settles off-centre. The player push uses 1/0.82 instead of 1.15 so the screenshot fills the frame exactly (1.15 would leave a gap).
 

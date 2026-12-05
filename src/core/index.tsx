@@ -25,7 +25,7 @@ export type CalculateMetadata = (options: CalculateMetadataOptions) => Compositi
 export type CompositionDefinition = VideoConfig & {
   component: React.ComponentType<any>;
   calculateMetadata?: CalculateMetadata;
-  /** Studio-tunable inputs declared by the composition; the engine only carries them through. */
+  /** Input metadata declared by a composition and passed through by the engine. */
   variables?: readonly Record<string, unknown>[];
 };
 export type ResolvedComposition = CompositionDefinition & {props: Record<string, unknown>};
@@ -136,7 +136,7 @@ export const absoluteFillSchema: Readonly<React.CSSProperties> = Object.freeze({
 export const AbsoluteFill = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(function AbsoluteFill({style, ...props}, ref) {
   return <div {...props} ref={ref} style={{...absoluteFillSchema, ...style}} />;
 });
-/** Stage zoom the studio provides around the composition; 1 elsewhere. */
+/** Scale supplied by a composition host; defaults to 1. */
 export const CurrentScaleContext = createContext(1);
 type OutsideOption = {dontThrowIfOutsideOfFrameforge?: boolean};
 function useInsideComposition(options: OutsideOption | undefined, hook: string): boolean {
@@ -144,20 +144,20 @@ function useInsideComposition(options: OutsideOption | undefined, hook: string):
   if (!inside && !options?.dontThrowIfOutsideOfFrameforge) throw new Error(`${hook} must be called inside a composition, or pass {dontThrowIfOutsideOfFrameforge: true}`);
   return inside;
 }
-/** The studio stage zoom (1 at 100%); 1 while rendering and outside a composition when allowed. */
+/** The composition scale (1 at 100%); 1 outside a composition when allowed. */
 export function useCurrentScale(options?: OutsideOption): number {
   const scale = useContext(CurrentScaleContext);
   return useInsideComposition(options, 'useCurrentScale') ? scale : 1;
 }
-/** `devicePixelRatio` in the studio; 1 while rendering, because the renderer captures at device scale 1. */
+/** `devicePixelRatio` in a browser host; 1 while rendering, because the renderer captures at device scale 1. */
 export function usePixelDensity(options?: OutsideOption): number {
   useInsideComposition(options, 'usePixelDensity');
   return getFrameforgeEnvironment().isRendering || typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 }
 export type DelayPlaybackHandle = {unblock: () => void};
-/** The studio's playback blocker; the default (render, tests) blocks nothing. */
+/** Playback blocker supplied by a host; the default blocks nothing. */
 export const BufferContext = createContext<{delayPlayback: () => DelayPlaybackHandle}>({delayPlayback: () => ({unblock: () => {}})});
-/** `delayPlayback()` pauses studio playback until every returned handle is unblocked; a no-op while rendering. Call it in an effect. */
+/** `delayPlayback()` pauses playback when a host supplies a blocker until every returned handle is unblocked; a no-op while rendering. Call it in an effect. */
 export const useBufferState = () => useContext(BufferContext);
 export type SequenceProps = {
   children?: React.ReactNode; from?: number; durationInFrames?: number; layout?: 'none' | 'absolute-fill';
@@ -247,11 +247,11 @@ export const IFrame = forwardRef<HTMLIFrameElement, IFrameProps>(function IFrame
 export type StaticFile = {name: string; src: string; sizeInBytes: number; lastModified: number};
 const STATIC_FILES_URL = '/__frameforge/static-files';
 let staticFiles: StaticFile[] = [];
-/** Host API: the studio and renderer load the public/ listing once at boot. */
+/** Host API: the renderer loads the public/ listing once at boot. */
 export function setStaticFiles(files: StaticFile[]): void { staticFiles = files.map(file => ({...file})); }
 /** Files under public/ as loaded at boot; empty when the host loaded none. */
 export const getStaticFiles = (): StaticFile[] => staticFiles.map(file => ({...file}));
-/** Polls the public/ listing every 2 s in the studio and calls back with the file, or null once it is gone; never fires while rendering. */
+/** Polls the public/ listing every 2 s in a browser host and calls back with the file, or null once it is gone; never fires while rendering. */
 export function watchStaticFile(name: string, onChange: (file: StaticFile | null) => void): {cancel: () => void} {
   if (getFrameforgeEnvironment().isRendering || typeof window === 'undefined') return {cancel: () => {}};
   const stamp = (file: StaticFile | undefined) => file ? `${file.lastModified}:${file.sizeInBytes}` : null;

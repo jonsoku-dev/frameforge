@@ -262,5 +262,5 @@ export default defineConfig({
   plugins: [generatedAssets(), projectMedia(), engineGeneratedMediaGuard(), staticFiles(), videoFrames(), mediaMetadata(directory)],
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},
-  server: {host: '127.0.0.1', port: 4317, strictPort: true, ...(project ? {fs: {allow: [directory, project]}} : {})},
+  server: {host: '127.0.0.1', strictPort: true, ...(project ? {fs: {allow: [directory, project]}} : {})},
 });

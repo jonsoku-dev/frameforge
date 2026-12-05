@@ -76,7 +76,7 @@ DOM 장면의 글자나 층을 감싼다. 자식을 한 번만 그리므로(복�
 
 ## 시스템
 
-모든 시스템은 `GENERATIVE_SYSTEMS`에 들어 있고 `{id, title, schema, geometry, paint}` 모양이다. `schema`의 각 항목은 스튜디오 조정 탭의 변수 모양(`{key, label, type: 'number', default, min, max, step}`)이라 그대로 `variables`에 펼칠 수 있다. `geometry(seed, params, t)`는 캔버스 없이 단위 좌표(0..1)의 도형을 돌려주고, `paint`가 그린다. `clampParams(system, params)`, `getGenerativeSystem(id)`, `fitBox(fit, w, h)`, `paintGenerative(ctx, system, {...})`를 내보낸다.
+모든 시스템은 `GENERATIVE_SYSTEMS`에 들어 있고 `{id, title, schema, geometry, paint}` 모양이다. `schema`의 각 항목은 숫자 변수의 모양(`{key, label, type: 'number', default, min, max, step}`)이라 그대로 `variables`에 펼칠 수 있다. `geometry(seed, params, t)`는 캔버스 없이 단위 좌표(0..1)의 도형을 돌려주고, `paint`가 그린다. `clampParams(system, params)`, `getGenerativeSystem(id)`, `fitBox(fit, w, h)`, `paintGenerative(ctx, system, {...})`를 내보낸다.
 
 | id | 기하 함수 | 인자(기본) | 그림 |
 | --- | --- | --- | --- |

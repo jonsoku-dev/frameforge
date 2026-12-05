@@ -41,7 +41,7 @@ test('addFilm adds one import and one Composition line and keeps existing films'
 
 test('parseArgs keeps positionals up to the first flag and passes flags on verbatim', () => {
   assert.deepEqual(parseArgs(['render', 'demo-spot', 'DemoSpot', 'out.mp4', '--frame-range', '0-59', '--pipe']), {command: 'render', positional: ['demo-spot', 'DemoSpot', 'out.mp4'], flags: ['--frame-range', '0-59', '--pipe']});
-  assert.deepEqual(parseArgs(['studio', '--port', '4330']), {command: 'studio', positional: [], flags: ['--port', '4330']});
+  assert.deepEqual(parseArgs(['mcp', '--port', '4330']), {command: 'mcp', positional: [], flags: ['--port', '4330']});
   assert.deepEqual(parseArgs([]), {command: 'help', positional: [], flags: []});
 });
 

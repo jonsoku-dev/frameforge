@@ -28,7 +28,7 @@ const STATEMENT_WAVE = 600;
 const MARK = 600;
 const PLATE_RADIUS = RADIUS * 3;
 
-/** Studio tune tab: the aurora's seed and two of its parameters, taken from the system's own schema so the ranges stay in one place. */
+/** The aurora's seed and two of its parameters, taken from the system's own schema so the ranges stay in one place. */
 export const variables = [
   {key: 'auroraSeed', type: 'string', label: '오로라 시드', default: 'mulgyeol', maxLength: 24, group: '배경', help: '같은 시드는 같은 그림을 그립니다'},
   ...aurora.schema.filter(entry => entry.key === 'bands' || entry.key === 'speed').map(entry => ({...entry, key: `aurora${entry.key[0]!.toUpperCase()}${entry.key.slice(1)}`, label: `오로라 ${entry.label}`, group: '배경'})),

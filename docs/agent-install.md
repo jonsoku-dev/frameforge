@@ -6,7 +6,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 
 | 프롬프트 | 결과 |
 | --- | --- |
-| 설치하고 실행하기 | 클론, 의존성, 테스트, 첫 렌더, 스튜디오 URL |
+| 설치하고 실행하기 | 클론, 의존성, 테스트, 첫 렌더 |
 | 이 에이전트에 플러그인으로 설치하기 | 지금 쓰는 호스트에 플러그인이나 스킬 설치 |
 | 이 브리프로 첫 작품 만들기 | `examples/samples/<slug>/` 작품, 렌더, 검사 결과 |
 | 모두 지우기 | [uninstall.md](uninstall.md) 순서대로 제거하고 확인 |
@@ -16,7 +16,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### 설치하고 실행하기
 
 ```text
-<REPO_URL> 저장소를 클론하고, 저장소 루트의 AGENTS.md를 먼저 끝까지 읽어. 그다음 AGENTS.md의 "클론부터 첫 렌더와 스튜디오까지" 1~6단계를 순서대로 실행해. 각 단계의 성공 조건을 확인하고, 실패하면 AGENTS.md의 "실패했을 때" 표대로 고쳐서 다시 해. 끝나면 렌더한 MP4 경로, ffprobe 결과, 스튜디오 URL, 실행하지 못한 단계와 이유를 알려 줘.
+<REPO_URL> 저장소를 클론하고, 저장소 루트의 AGENTS.md를 먼저 끝까지 읽어. 그다음 AGENTS.md의 "클론부터 첫 렌더 확인까지" 1~5단계를 순서대로 실행해. 각 단계의 성공 조건을 확인하고, 실패하면 AGENTS.md의 "실패했을 때" 표대로 고쳐서 다시 해. 끝나면 렌더한 MP4 경로, ffprobe 결과, 실행하지 못한 단계와 이유를 알려 줘.
 ```
 
 ### 이 에이전트에 플러그인으로 설치하기
@@ -45,7 +45,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### Install and run
 
 ```text
-Clone <REPO_URL> and read AGENTS.md at the repository root in full before doing anything else. Then run steps 1 to 6 of "클론부터 첫 렌더와 스튜디오까지" in AGENTS.md in order. Check each step's success condition. If a step fails, fix it as the "실패했을 때" table in AGENTS.md says and retry. When you finish, report the rendered MP4 path, the ffprobe output, the studio URL, and any step you could not run and why.
+Clone <REPO_URL> and read AGENTS.md at the repository root in full before doing anything else. Then run steps 1 to 5 of "클론부터 첫 렌더 확인까지" in AGENTS.md in order. Check each step's success condition. If a step fails, fix it as the "실패했을 때" table in AGENTS.md says and retry. When you finish, report the rendered MP4 path, the ffprobe output, and any step you could not run and why.
 ```
 
 ### Install as a plugin in this agent
@@ -74,7 +74,7 @@ Read AGENTS.md and docs/uninstall.md in the <REPO_URL> repository first. Remove 
 ### インストールして実行する
 
 ```text
-<REPO_URL> をクローンし、作業を始める前にリポジトリ直下の AGENTS.md を最後まで読んでください。次に AGENTS.md の「클론부터 첫 렌더와 스튜디오까지」の手順 1〜6 を順番に実行してください。各手順の成功条件を確認し、失敗したら AGENTS.md の「실패했을 때」の表に従って直してからやり直してください。終わったら、レンダリングした MP4 のパス、ffprobe の出力、スタジオの URL、実行できなかった手順とその理由を報告してください。
+<REPO_URL> をクローンし、作業を始める前にリポジトリ直下の AGENTS.md を最後まで読んでください。次に AGENTS.md の「클론부터 첫 렌더 확인까지」の手順 1〜5 を順番に実行してください。各手順の成功条件を確認し、失敗したら AGENTS.md の「실패했을 때」の表に従って直してからやり直してください。終わったら、レンダリングした MP4 のパス、ffprobe の出力、実行できなかった手順とその理由を報告してください。
 ```
 
 ### このエージェントにプラグインとしてインストールする

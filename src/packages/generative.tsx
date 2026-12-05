@@ -8,7 +8,7 @@ import {noise2D, noise3D} from './noise';
  * for the frame, never accumulated, so the same frame and seed give the same pixels in any order of rendering. */
 
 export type Palette = {ink: string; paper: string; accent: string; soft: string};
-/** One parameter in the shape the studio's tune tab reads, so a Spot can spread a system's schema into `variables`. */
+/** One parameter in the shape a composition's `variables` accepts. */
 export type ParamSchema = {key: string; label: string; type: 'number'; default: number; min: number; max: number; step: number; group?: string};
 export type Params = Record<string, number>;
 export type PaintArgs<P extends Params> = P & {
@@ -325,7 +325,7 @@ export const aurora: GenerativeSystem<AuroraParams, Band[]> = {
   },
 };
 
-/** Every system by id; the studio reads `schema` to build tune controls. */
+/** Every system by ID, with its input schema. */
 export const GENERATIVE_SYSTEMS: readonly GenerativeSystem<any, any>[] = [flowField, particles, starfield, meshGradient, halftone, ripples, voronoi, noiseLines, aurora];
 export function getGenerativeSystem(id: string): GenerativeSystem<any, any> {
   const system = GENERATIVE_SYSTEMS.find(item => item.id === id);

@@ -2,6 +2,7 @@ import React from 'react';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {clippedTextMessage} from '../src/render/textGuard';
+import {CATALOG} from '../src/blocks/catalog';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {FrameProvider} from '../src/core/index';
 import {Bell} from '@/assets';
@@ -139,4 +140,9 @@ test('a clipped-text failure names the block whose mask clips it and says what t
   assert.match(inBlock, /intentional clipping, set data-clip="allow"/);
   assert.match(clippedTextMessage([{text: 'jam', side: 'bottom', px: 3, block: null}]), /^Clipped text: "jam" bottom 3px\. Fix: grow the clipping box/);
   assert.match(render(34, <text.GlyphRise {...base} frame={34} text="jam" />), /^<div data-block="GlyphRise"/);
+});
+
+test('the block catalogue lists 30 unique entries', () => {
+  assert.equal(CATALOG.length, 30);
+  assert.equal(new Set(CATALOG.map(entry => entry.id)).size, CATALOG.length);
 });

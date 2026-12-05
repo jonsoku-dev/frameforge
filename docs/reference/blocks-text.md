@@ -240,4 +240,4 @@ import {WordBeat, Thread, WhipPan} from '@/blocks';
 
 ## 카탈로그
 
-`TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS`, `KINETIC_BLOCKS`(`BlockEntry[]`)가 각 파일에서 나가고 `CATALOG`가 모읍니다. 항목은 `{id, title, family, props, when}`이며 스튜디오와 스킬이 같은 목록을 읽습니다. 검사는 `npx tsx --test tests/blocks-text.test.tsx`입니다. 등장 전 숨김, 같은 프레임 두 번 같은 마크업, 정착 뒤 정지, `out` 없이 영구 유지, 카탈로그 id 유일성과 모든 블록의 등재를 봅니다.
+`TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS`, `KINETIC_BLOCKS`(`BlockEntry[]`)가 각 파일에서 나가고 `CATALOG`가 모읍니다. 항목은 `{id, title, family, props, when}`이며 에이전트는 목록에서 블록의 ID와 입력을 확인할 수 있습니다. 검사는 `npx tsx --test tests/blocks-text.test.tsx`입니다. 등장 전 숨김, 같은 프레임 두 번 같은 마크업, 정착 뒤 정지, `out` 없이 영구 유지, 카탈로그 id 유일성과 모든 블록의 등재를 봅니다.

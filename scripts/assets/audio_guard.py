@@ -435,11 +435,6 @@ def resolve_generated_output(engine, spec, category='audio', explicit_out=None):
     )
 
 
-def resolve_audio_output(engine, spec, explicit_out=None):
-    """Return (project_root, out_root) for generating audio from `spec` using the single destination policy."""
-    return resolve_generated_output(engine, spec, category='audio', explicit_out=explicit_out)
-
-
 def resolve_assets_output(engine, spec, explicit_out=None):
     """Return (project_root, out_root) for generating assets from `spec` using the single destination policy."""
     return resolve_generated_output(engine, spec, category='assets', explicit_out=explicit_out)
@@ -510,32 +505,6 @@ def ensure_safe_subdir(parent, name, engine=None, project_root=None, allow_engin
         except FileExistsError:
             pass
     return safe_subdir(parent, name, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
-
-
-def safe_nested_file(root_dir, rel_path, engine=None, project_root=None, allow_engine=True, create_dirs=False, reject_hardlinks=True, category='assets'):
-    """Validate a POSIX relative file path inside `root_dir`, walking every segment without following symlinks.
-
-    Returns (parent_dir, filename, target_path). When `create_dirs` is False and an intermediate directory does not
-    exist yet, returns (None, filename, None) without creating anything (still rejecting any existing symlink along the prefix).
-    """
-    if not isinstance(rel_path, str) or not rel_path or rel_path.startswith('/') or '\\' in rel_path or '\0' in rel_path:
-        raise SystemExit(f'Invalid relative path inside generated {category} folder: {rel_path!r}')
-    parts = rel_path.split('/')
-    if any(not p or p in ('.', '..') for p in parts):
-        raise SystemExit(f'Invalid relative path inside generated {category} folder: {rel_path!r}')
-    if os.path.islink(root_dir):
-        raise SystemExit(f'Refusing to use symlinked {category} directory: {root_dir}')
-    cur = os.path.realpath(root_dir)
-    for part in parts[:-1]:
-        if create_dirs:
-            cur = ensure_safe_subdir(cur, part, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
-        else:
-            cur = safe_subdir(cur, part, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
-            if not os.path.lexists(cur):
-                return None, parts[-1], None
-    filename = parts[-1]
-    target = assert_safe_entry(cur, filename, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
-    return cur, filename, target
 
 
 def assert_safe_entry(folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
@@ -638,16 +607,3 @@ def remove_in_dir(folder, name, engine=None, allow_engine=True, reject_hardlinks
     target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     if os.path.lexists(target):
         os.unlink(target)
-
-
-def assert_not_symlink(path, label='path'):
-    if os.path.islink(path):
-        raise SystemExit(f'Refusing to write through symlink {label}: {path}')
-
-
-def require_local_output(engine, spec, output_is_shared=True):
-    """Backward-compatible helper that validates spec/project isolation and returns the resolved output root."""
-    if not output_is_shared:
-        return None
-    _, out_root = resolve_audio_output(engine, spec)
-    return out_root

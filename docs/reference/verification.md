@@ -8,7 +8,7 @@ README에서 옮긴 검증 기록입니다. 각 절의 날짜에 측정한 값�
 
 ## 검증 결과 (2026-10-20)
 
-이 절에 나오는 20초 TV 스팟은 실제 브랜드를 써서 공개판에서 빠졌습니다. 당시 측정 기록으로만 남깁니다. 지금 저장소의 테스트 수와 벤치마크 수는 `verification.json`에 있습니다.
+이 절에 나오는 20초 TV 스팟은 실제 브랜드를 써서 공개판에서 빠졌습니다. 당시 측정 기록으로만 남깁니다. 당시 테스트 수와 벤치마크 수는 `verification.json`에 있습니다.
 
 - TypeScript strict 검사와 Vite 프로덕션 빌드 통과. `npm test` 138건 통과(그중 `tests/core.test.tsx` 32건).
 - 기준 엔진 4.0.537 실행값 1554건(interpolate와 그 `posterize`·구간별 `easing`, Easing, random, spring 옵션 조합, overshootClamping 격자, measureSpring, interpolateColors 413건, 두 검증 함수 12건, `Easing.circle`/`bounce` 입력 고정 20건) 전부 `1e-6` 이내 일치. 오류를 기록한 39건은 같은 입력에서 오류를 내는지 확인합니다. 회귀 0.
@@ -23,7 +23,8 @@ README에서 옮긴 검증 기록입니다. 각 절의 날짜에 측정한 값�
 
 ```sh
 npm test
-npm run build
+npx tsc --noEmit
+node scripts/build-mcp.mjs --check
 npm run benchmark
 ```
 

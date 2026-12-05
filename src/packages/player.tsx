@@ -106,7 +106,7 @@ export function createPlayback(initial: PlaybackOptions & {initialFrame?: number
   };
 }
 
-/** Keeps one `<audio>` per mounted `<Audio>` clip aligned with the frame; same approach as the studio's playback. */
+/** Keeps one `<audio>` per mounted `<Audio>` clip aligned with the frame. */
 function useAudioSync(playback: Playback, fps: number, playbackRate: number) {
   const elements = useRef(new Map<string, HTMLAudioElement>());
   useLayoutEffect(() => {

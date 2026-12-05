@@ -5,7 +5,7 @@ description: Pick and place ready motion-graphics blocks (titles, lower thirds, 
 
 # Frameforge blocks
 
-`src/blocks/` holds frame-function React components that already meet the repository's bar (sizes, masks, probes, exits). Search the catalogue before hand-writing a title, lower third, counter, card or ticker. Hand-drawn versions of these are the first thing that makes a film look amateur. This skill covers the text, lower-third and card families; the chart, code and diagram families are listed in `frameforge-blocks/data`, and the map family (world outlines, routes, markers from Natural Earth data) in `frameforge-blocks/maps` (both read via `read_skill`).
+`src/blocks/` holds frame-function React components that already meet the repository's bar (sizes, masks, probes, exits). Search the catalogue before hand-writing a title, lower third, counter, card or ticker. Hand-drawn versions of these are the first thing that makes a film look amateur. This skill covers the text, lower-third and card families; the chart, code and diagram families are listed in `frameforge-blocks/data` (read via `read_skill`).
 
 ```tsx
 import {GlyphRise, LowerThird, StatCard} from '@/blocks';
@@ -65,7 +65,7 @@ Helpers exported from `@/blocks` for your own scene code: `blockRise(frame, from
 
 Kinetic blocks act out the words in calm or data films (`frameforge-best-practices/utilities`); a motion-graphics film writes its own type animation (`frameforge-best-practices/kinetic-type`). The full-frame ones (`WordBeat`, `TextField`, `WhipPan`, `BauhausMosaic`) fill their parent and take `frame`, `at`, `palette` but no `size`/`align`.
 
-The same list is `TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS` and `KINETIC_BLOCKS` (`BlockEntry[]` with `id`, `title`, `family`, `props`, `when`) merged into `CATALOG` from `@/blocks`, so an agent or the studio can read it at runtime.
+The same list is `TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS` and `KINETIC_BLOCKS` (`BlockEntry[]` with `id`, `title`, `family`, `props`, `when`) merged into `CATALOG` from `@/blocks`, so an agent can inspect the entries.
 
 ## Placing a block in a scene
 

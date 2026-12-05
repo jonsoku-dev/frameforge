@@ -16,8 +16,6 @@ export interface CheckEntry {
   verification?: string;
   optional?: boolean;
   purpose?: string;
-  model?: string;
-  voices?: string;
   fix?: string;
 }
 

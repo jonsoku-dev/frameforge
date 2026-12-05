@@ -1,6 +1,6 @@
 # Utilities (optional appendix)
 
-Utilities you may use when a calm explainer, captions, charts or a data film needs them. They are not the path for a motion-graphics film (`frameforge-best-practices/showreel`, `frameforge-best-practices/bespoke`), and none of them is a scene, a palette or a look to reuse: every parameter below is the film's own choice.
+Utilities you may use when a calm explainer, charts or a data film needs them. They are not the path for a motion-graphics film (`frameforge-best-practices/showreel`, `frameforge-best-practices/bespoke`), and none of them is a scene, a palette or a look to reuse: every parameter below is the film's own choice.
 
 | Need | Utility | Reference (`read_skill`) |
 | --- | --- | --- |
@@ -11,8 +11,6 @@ Utilities you may use when a calm explainer, captions, charts or a data film nee
 | Algorithmic backgrounds | `<Generative system="...">` | `frameforge-generative` |
 | DOM post effects | `<Glow>`, `<ChromaticShift>`, `<Scanlines>`, `<VhsGlitch>`, `<Extrude>`, `grainEffect`, `vignetteEffect` | `docs/effects` |
 | Seams between scenes | `<Seam>`, `cutTheCurve`, `zoomThrough`, `inverseZoom` | `frameforge-best-practices/seams` |
-| A rendered 3D hero or turntable | `3d.json` + `blender` (CLI: `npm run blender`) + `<ImageSequence>` | `frameforge-3d` |
-| Narration and captions | `narration.json`, `voice` (CLI: `npm run voice`), `<Voiceover>`, `<Subtitles>` | `frameforge-voice`, `frameforge-best-practices/captions` |
 | A process shown with cause and effect | `<Stream>` (a pour from a lip), labels inside the `data-subject` element | `frameforge-best-practices/motion` |
 | Transitions | `TransitionSeries` from `@/packages/transitions` | `frameforge-best-practices/motion` |
 

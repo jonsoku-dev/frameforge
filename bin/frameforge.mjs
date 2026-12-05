@@ -187,10 +187,10 @@ const README = `# Frameforge 프로젝트
 
 이 폴더는 Frameforge 엔진 밖에서 영상을 만드는 프로젝트다. 엔진 위치는 \`frameforge.json\`의 \`engine\`에 적혀 있다.
 
-- \`films/index.tsx\` 스튜디오와 렌더가 읽는 진입 파일. \`frameforge new <slug>\`가 import 한 줄과 \`<Composition>\` 한 줄을 더한다.
+- \`films/index.tsx\` 프로젝트의 전체 작품 진입 파일. \`frameforge new <slug>\`가 import 한 줄과 \`<Composition>\` 한 줄을 더한다.
 - \`films/<slug>/\` 영상 하나: \`Spot.tsx\`(프레임 함수), \`entry.tsx\`(이 영상만 등록), \`brief.md\`(요청 원문과 빈틈), \`prompt.md\`(기획).
 - \`films/_template/\` \`frameforge new\`가 복사하는 원본. 고치면 이후 새 영상에 반영된다.
-- \`renders/\` 스튜디오에서 요청한 렌더 결과.
+- \`renders/\` MCP에서 요청한 렌더 결과.
 
 명령:
 
@@ -202,7 +202,7 @@ frameforge check out.mp4                                # 빈 화면, 정지, �
 
 \`frameforge\`가 PATH에 없으면 \`node <engine>/bin/frameforge.mjs\`로 부른다. 엔진 저장소에서 \`npm link\`를 한 번 하면 PATH에 올라간다.
 
-생성 내레이션와 생성 에셋(이미지·3D·모델·지도)은 이 프로젝트의 \`public/audio/generated/<slug>/\`과 \`public/assets/generated/<slug>/\`에 저장되며 엔진의 공용 생성 폴더에 쓰거나 다른 프로젝트의 같은 slug 파일로 대신 풀리지 않는다.
+생성 에셋은 이 프로젝트의 \`public/assets/generated/<slug>/\`에 저장된다. 렌더는 프로젝트에 준비한 음원과 에셋을 읽으며 엔진의 공용 생성물을 차단한다.
 `;
 
 const INDEX = `import {Composition, registerRoot} from 'frameforge';

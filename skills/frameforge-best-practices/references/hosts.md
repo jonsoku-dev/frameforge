@@ -1,6 +1,6 @@
 # Hosts
 
-The skills are the 17 `skills/frameforge-*/` folders in the repository. As a plugin they install with the repository (`docs/plugin`, read via `read_skill`); as plain skills, link each folder where your agent looks:
+The skills are the 9 `skills/frameforge-*/` folders in the repository. As a plugin they install with the repository (`docs/plugin`, read via `read_skill`); as plain skills, link each folder where your agent looks:
 
 | Agent | Personal | Project |
 | --- | --- | --- |

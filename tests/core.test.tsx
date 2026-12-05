@@ -191,7 +191,7 @@ test('delayRender gates whenRenderReady until continued, cancelled, or timed out
   assert.throws(() => cancelRender(new Error('stop')), /stop/);
   await assert.rejects(whenRenderReady(), /stop/);
 });
-test('Still registers one frame at 1 fps; environment reports Node as studio', () => {
+test('Still registers one frame at 1 fps; Node uses the non-render compatibility environment', () => {
   const found: CompositionDefinition[] = [];
   renderToStaticMarkup(<RegistryContext.Provider value={c => found.push(c)}><Still id="Poster" component={Probe} width={100} height={50} /></RegistryContext.Provider>);
   assert.equal(found[0].fps, 1); assert.equal(found[0].durationInFrames, 1);
@@ -290,7 +290,7 @@ test('useCurrentScale and usePixelDensity read the stage and refuse to run outsi
   const Density = () => <b>{usePixelDensity()}</b>;
   assert.equal(render(0, <Density />), '<b>1</b>');
 });
-test('useBufferState is a no-op outside the studio', () => {
+test('useBufferState is a no-op with its default context', () => {
   let handle: {unblock: () => void} | null = null;
   const Block = () => { handle = useBufferState().delayPlayback(); return null; };
   render(0, <Block />);
@@ -303,7 +303,7 @@ test('getStaticFiles returns the host-loaded listing as copies', () => {
   assert.equal(getStaticFiles()[0]!.name, 'a b.png');
   setStaticFiles([]);
 });
-test('watchStaticFile polls every 2 s in the studio and reports changes and removal', async (t) => {
+test('watchStaticFile polls every 2 s outside the renderer and reports changes and removal', async (t) => {
   assert.doesNotThrow(() => watchStaticFile('x.png', () => {}).cancel()); // no window: nothing to poll
   const listings = [[{name: 'x.png', src: '/x.png', sizeInBytes: 1, lastModified: 1}], [{name: 'x.png', src: '/x.png', sizeInBytes: 1, lastModified: 1}], [{name: 'x.png', src: '/x.png', sizeInBytes: 2, lastModified: 5}], []];
   setStaticFiles(listings.shift()!);

@@ -15,7 +15,7 @@ const palette = {ink: '#111111', paper: '#F4F4F1', accent: '#2F5BFF', soft: '#CF
 const config = {id: 'Test', width: 320, height: 180, fps: 30, durationInFrames: 100};
 const render = (frame: number, children: React.ReactNode) => renderToStaticMarkup(<FrameProvider config={config} frame={frame}>{children}</FrameProvider>);
 
-test('registry ids are unique and every schema entry is a studio number variable', () => {
+test('registry ids are unique and every schema entry is a numeric composition variable', () => {
   const ids = GENERATIVE_SYSTEMS.map(system => system.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids, ['flowField', 'particles', 'starfield', 'meshGradient', 'halftone', 'ripples', 'voronoi', 'noiseLines', 'aurora']);

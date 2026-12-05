@@ -50,10 +50,10 @@ cafe-morning 20초는 이 표와 조금 다르게 나뉜다. 훅 0–150, 카드
 | --- | --- | --- |
 | Noto Sans KR | UI 기본. 400–900 | 대부분의 샘플 UI |
 | Black Han Sans | 굵은 디스플레이 | cafe-morning, light-festival |
-| Do Hyeon | 둥근 디스플레이 | kit-launch, shape-noise, three-spin |
-| Jua | 부드러운 디스플레이 | route-story, video-collage |
+| Do Hyeon | 둥근 디스플레이 | kit-launch, shape-noise |
+| Jua | 부드러운 디스플레이 | video-collage |
 | Gowun Batang | 명조 디스플레이 | transitions-reel |
-| IBM Plex Sans KR | 숫자와 데이터 | kit-launch, shape-noise, three-spin |
+| IBM Plex Sans KR | 숫자와 데이터 | kit-launch, shape-noise |
 
 **세이프 영역.** 글자는 가로 5%, 세로 5% 안에 둔다. 1920×1080에서 좌우 96px, 상하 54px다.
 
@@ -101,7 +101,7 @@ cafe-morning의 헤드라인은 120–360px, 카드 제목은 52px, 훅의 컵�
 | `Date`, `performance.now` | 벽시계 시간은 프레임과 무관하다 |
 | React state, effect | 재생 기록에 의존한다. 프레임을 건너뛰어 캡처하면 값이 틀린다 |
 | CSS transition, animation | 브라우저 시계로 움직여 캡처 시점마다 다르다 |
-| 아이콘 웹폰트·아이콘 라이브러리 | 로드 시점이 비결정이거나 그려 둔 주인공과 선이 맞지 않는다. 모티프 키트(`@/assets`)나 `assets.json`을 `npm run art`로 해결해 `<Art>`로 그린 SVG, 또는 직접 그린 인라인 SVG를 쓴다. 예외는 실제 화면 설명 영상의 콜아웃 표식으로 쓰는 `lucide-react`뿐이다 |
+| 아이콘 웹폰트·아이콘 라이브러리 | 로드 시점이 비결정이거나 그려 둔 주인공과 선이 맞지 않는다. 모티프 키트(`@/assets`)나 `assets.json`을 `npm run art`로 해결해 `<Art>`로 그린 SVG, 또는 직접 그린 인라인 SVG를 쓴다. |
 | 글로우, 먼지 파티클, 렌즈 플레어 | "AI처럼 보이는" 기본값 목록(`docs/samples/rules.md`) |
 | 프레임 테두리, 가짜 휴대폰 베젤, 얼굴, 보석 | 같은 이유. `rules.md` 금지 항목 |
 | 모든 요소의 바운스 | 오버슈트는 헤드라인 글자 올리기에만 작게 허용 |
@@ -128,13 +128,12 @@ cafe-morning의 헤드라인은 120–360px, 카드 제목은 52px, 훅의 컵�
 | Gothic A1 900 | 1.15em | 0.1em | 0 | 0.06em | `examples/samples/explainer-patterns/Spot.tsx` |
 | Black Han Sans | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/cafe-morning/Spot.tsx` |
 | Do Hyeon | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/kit-launch/Spot.tsx` |
-| Jua | 1.4em | 0.3em | 0 | 0.12em | `examples/samples/route-story/Spot.tsx` |
 | Gowun Batang | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/transitions-reel/Spot.tsx` |
 | Black Han Sans | 1.2em | 0.1em | 0.1em | 0.06em | `examples/samples/light-festival/Spot.tsx` |
 
 Noto Sans KR의 괄호는 1.15em 상자 아래로 내려간다. 괄호가 잘리면 아래에도 0.1em을 둔다.
 
-**가드가 하는 일.** `src/studio/textGuard.ts`의 `findClippedText`가 검사한다. 순서는 다음과 같다.
+**가드가 하는 일.** `src/render/textGuard.ts`의 `findClippedText`가 검사한다. 순서는 다음과 같다.
 
 1. 모든 텍스트 노드에서 가장 가까운 잘림 조상을 찾는다. `overflow`가 visible이 아니거나 `clip-path`가 있는 요소, 또는 컴포지션 루트다.
 2. 캔버스 `measureText`로 그 글자의 실제 잉크 범위를 잰다.
@@ -142,7 +141,7 @@ Noto Sans KR의 괄호는 1.15em 상자 아래로 내려간다. 괄호가 잘리
 
 표시가 없는 글자는 글자와 마스크 사이의 CSS 변환을 잠시 지우고 원래 위치에서 잰다. `data-clip="allow"`가 붙은 글자는 화면에 그려진 위치에서 잰다.
 
-**보고 방식.** 표시가 없는 글자가 원래 위치에서 잘리면 렌더는 `Clipped text: "퍼즐" top 8.3px` 오류로 멈춘다(`src/studio/main.tsx`). 글자와 마스크 사이의 CSS `transform` 때문에 생긴 잘림만으로는 오류나 INFO가 나오지 않는다. 스튜디오는 현재 프레임의 잘림 수를 표시하고, 오류는 빨간 테두리, 허용된 잘림은 파란 테두리로 표시한다. 목록에서 각 판정을 볼 수 있다. 웹폰트가 바뀌면 `document.fonts.ready` 뒤에 한 번 더 검사한다.
+**보고 방식.** 표시가 없는 글자가 원래 위치에서 잘리면 렌더는 `Clipped text: "퍼즐" top 8.3px` 오류로 멈춘다(`src/render/main.tsx`). 글자와 마스크 사이의 CSS `transform` 때문에 생긴 잘림만으로는 오류나 INFO가 나오지 않는다.
 
 **`data-clip="allow"`.** 의도적으로 잘리는 글자나 그 래퍼에 붙인다. 렌더 감사는 구간을 처음 다섯 개까지 INFO로 남긴다. 구간이 더 있으면 전체 구간 수도 표시한다. 컴포지션의 마지막 프레임에서의 잘림 여부도 기록하며, 그 프레임을 렌더하지 않았다면 미확인으로 표시한다. CLI와 MCP의 `check`는 저장 영상과 함께 기록된 INFO를 보여 준다.
 
@@ -292,7 +291,7 @@ ffmpeg -i renders/samples/<slug>.mp4 -vf "select='not(mod(n\,15))',scale=320:-1,
 - [ ] 15프레임 스트립을 봤다.
 - [ ] `node scripts/flash-check.mjs`가 통과했다.
 - [ ] 통합 음량이 −24 ±2 LKFS 안이다.
-- [ ] `npm run build`와 `npm test`가 통과했다.
+- [ ] `npx tsc --noEmit`와 `npm test`가 통과했다.
 - [ ] 작성하지 않은 모델이 여섯 기준으로 리뷰했고 목록을 모두 적용했다.
 
 ## 접촉과 동작 결과

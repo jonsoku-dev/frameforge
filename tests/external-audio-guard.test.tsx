@@ -245,7 +245,7 @@ test('audio-guard detects broken symlinks consistently in hasSymlinkEscape, proj
     assert.equal(projectRoot(engine, innerFilm), null);
 
     // hasSymlinkEscape must return true for a broken symlink and paths beneath a broken symlink.
-    const brokenFile = join(outer, 'broken-narration.json');
+    const brokenFile = join(outer, 'broken-audio.json');
     symlinkSync(join(temp, 'missing-target'), brokenFile);
     assert.equal(hasSymlinkEscape(outer, brokenFile), true);
     assert.equal(hasSymlinkEscape(outer, join(brokenFile, 'child.wav')), true);
@@ -511,8 +511,8 @@ try:
   kind, root = audio_guard._owner_of_spec(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
   out = {"ok": True, "kind": kind, "root": root}
   try:
-    pr, out_root = audio_guard.resolve_audio_output(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
-    out["dest"] = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot")
+    pr, out_root = audio_guard.resolve_assets_output(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
+    out["dest"] = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot", category="assets")
   except SystemExit as e:
     out["dest"] = None
     out["destErr"] = str(e)
@@ -526,9 +526,9 @@ print(json.dumps(out))
       if (expectKind === 'project' && expectRoot) {
         assert.ok(nPr && sameEntity(nPr, expectRoot), `Node root ${label}`);
         assert.ok(pOwner.root && sameEntity(pOwner.root, expectRoot), `Python root ${label}`);
-        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(expectRoot, 'public/audio/generated/spot')), `Python write dest ${label}`);
+        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(expectRoot, 'public/assets/generated/spot')), `Python write dest ${label}`);
       } else if (expectKind === 'engine') {
-        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(engine, 'public/audio/generated/spot')), `Python engine write dest ${label}`);
+        assert.ok(pOwner.dest && sameEntity(pOwner.dest, join(engine, 'public/assets/generated/spot')), `Python engine write dest ${label}`);
       } else {
         assert.equal(pOwner.dest, null, `Python rejected/orphan must have no default write dest: ${label}`);
       }
@@ -549,8 +549,8 @@ print(json.dumps(out))
 
     // 4c. --out through direct project symlink is authorized inside own project and rejected across owners.
     const pyOutOk = pyEval(`
-pr, out_root = audio_guard.resolve_audio_output(${JSON.stringify(engine)}, ${JSON.stringify(projLinkSpec)}, ${JSON.stringify(join(projLink, 'custom-out'))})
-dest = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot")
+pr, out_root = audio_guard.resolve_assets_output(${JSON.stringify(engine)}, ${JSON.stringify(projLinkSpec)}, ${JSON.stringify(join(projLink, 'custom-out'))})
+dest = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot", category="assets")
 print(json.dumps({"pr": pr, "dest": dest}))
 `, {FRAMEFORGE_PROJECT: projLink});
     assert.ok(sameEntity(pyOutOk.pr, projReal));

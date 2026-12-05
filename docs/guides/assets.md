@@ -10,7 +10,7 @@
 
 ## 2. 시각 에셋과 아이콘
 
-주인공, 캐릭터와 아이콘은 장면의 목적과 권리에 맞춰 직접 그린 벡터, 허가된 래스터·3D·키트 또는 에셋 해결기 중 고른다. 하나의 형식이나 획 수가 완성도를 보장하지 않는다.
+주인공, 캐릭터와 아이콘은 장면의 목적과 권리에 맞춰 직접 그린 벡터, 허가된 래스터·키트 또는 에셋 해결기 중 고른다. 하나의 형식이나 획 수가 완성도를 보장하지 않는다.
 
 1. **모티프 키트(선택).** `import {Cup, Phone, Pin} from '@/assets'`. `src/assets/`의 46종은 모두 400 viewBox, 8px 그리드, 정면 시점이고 `{size, ink, accent, soft, paper, stroke, radius, draw, parts, style}`를 받는다. 목록과 의도 매칭용 태그는 `src/assets/catalog.ts`의 `CATALOG`, 시트는 `src/assets/Sheet.tsx`의 `AssetSheet`(한 쪽 24개).
 2. **에셋 해결기(선택).** 작품 폴더의 `assets.json`(`{slug, palette: {ink, accent, soft, paper}, assets: [{name, intent, source, recolor, file}]}`)을 `npm run art -- examples/samples/<slug>/assets.json`(`scripts/assets/art.py`)이 해결한다. `source`가 `auto`(기본)면 이 순서로 시도하고, 값을 주면 그 소스만 쓴다.
@@ -19,9 +19,9 @@
    - `library`: Openverse 이미지 검색의 CC0 SVG(키 없음, Wikimedia Commons 우선).
    - `kit`: `CATALOG`의 태그로 키트 컴포넌트를 고른다. 파일은 쓰지 않는다.
    SVG는 모두 스크립트, `foreignObject`, 외부 참조, 이벤트 속성을 지우고 viewBox를 붙인다. `recolor`가 참이면 밝기와 채도로 색을 팔레트 칸(ink, accent, soft, paper)에 옮긴다. 결과는 엔진 샘플의 경우 엔진의 `public/assets/generated/<slug>/`, 외부 프로젝트의 경우 `<프로젝트>/public/assets/generated/<slug>/`(커밋하지 않음)에 쓰이며 선택을 해시로 고정한 매니페스트 `assets.json`, 표기가 필요한 출처가 있을 때 `CREDITS.md`가 함께 생긴다. 실패한 소스는 다음 소스로 넘어가고 매니페스트에 이유가 남는다. 개발 서버는 없는 SVG 요청에 그때 해결하고, `npm run render`는 진입 폴더에 `assets.json`이 있으면 렌더 전에 해결한다. 외부 실행에서 `/assets/generated/<slug>/...`는 그 프로젝트의 폴더에서만 읽으며 엔진의 같은 slug 파일로 대신 풀리지 않는다. 자동 해결은 외부 네트워크 접근에 영향을 줄 수 있으므로 범위와 권한을 먼저 확인한다. 작품에서는 `<Art src="/assets/generated/<slug>/<name>.svg" size draw ink accent soft paper />`(가져오기 `frameforge`)로 그린다.
-3. **직접 그리기.** 컨셉에 적합하면 다른 소스보다 먼저 선택해도 된다. `assets.tsx`의 벡터나 장면 코드, 허가된 래스터·3D를 사용할 수 있다. cafe-morning의 컵은 `pathLength={1}`과 `strokeDashoffset`을 쓰는 구현 예일 뿐 시각 스타일이나 복잡도의 기준이 아니다.
+3. **직접 그리기.** 컨셉에 적합하면 다른 소스보다 먼저 선택해도 된다. `assets.tsx`의 벡터나 장면 코드, 허가된 래스터를 사용할 수 있다. cafe-morning의 컵은 `pathLength={1}`과 `strokeDashoffset`을 쓰는 구현 예일 뿐 시각 스타일이나 복잡도의 기준이 아니다.
 
-아이콘 라이브러리(`lucide-react`, ISC, 설치됨)는 작품의 시각 언어와 사용 권한에 맞을 때 사용할 수 있다. 아래 코드는 한 가지 구현 예다.
+콜아웃 아이콘은 작품의 시각 언어와 전달 크기에 맞춰 선택한다.
 
 주 에셋은 실루엣, 형태·표정·포즈, 소재와 조명, 시점, 색 대비, 텍스트와의 가림을 장면의 원본 크기와 예상 전달 크기에서 평가한다. 모델을 에셋과 애니메이션에 고정 배정하지 않는다. 사용자가 고급 제작 모델을 요청했다면 허용된 실행 환경에서 기획·연출·구현·수정까지 가능한 모델을 사용하고 실제 설정이 확인되지 않으면 불명으로 보고한다.
 - 실루엣은 의미를 구별하는 데 유용할 때 시험한다. 얼굴·보석·소재의 색과 조명처럼 실루엣만으로 알 수 없는 정보는 실제 장면에서도 관찰한다.
@@ -35,8 +35,9 @@
 예: 가상 게임 보상의 작은 평면 도형만 보이면 소재와 보상의 관계가 모호할 수 있다. 캐릭터의 포즈와 보상 형태·광원·조건을 장면에 함께 배치하고, 축소 프레임에서 표정과 조건이 실제로 읽히는지 비교한다. 이는 한 가지 수정 가설이며 효과나 세부를 늘리는 것 자체가 품질 증명은 아니다.
 
 ```tsx
-import {Check} from 'lucide-react';
-<Check size={96} strokeWidth={2.5} color={ink} />
+<svg width={96} height={96} viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M4 12l5 5L20 6" fill="none" stroke={ink} strokeWidth={2.5} />
+</svg>
 ```
 
 | 항목 | 예시와 확인점 |
@@ -49,19 +50,19 @@ import {Check} from 'lucide-react';
 
 장면의 주인공은 사용 권한과 표현 목적에 맞게 직접 만들거나 적절한 에셋을 쓸 수 있다. 변형이 필요하면 가능한 레이어나 리깅 구조를 선택한다.
 
-**그려지는 등장.** `strokeDasharray`와 `strokeDashoffset`을 프레임 함수로 돌린다. lucide 컴포넌트는 이 속성을 SVG로 넘긴다.
+**그려지는 등장.** `strokeDasharray`와 `strokeDashoffset`을 프레임 함수로 돌린다.
 
 ```tsx
-<Icon size={88} strokeWidth={2.5} color={ink} strokeDasharray={220} strokeDashoffset={220 * (1 - draw)} />
+<path d="M4 12l5 5L20 6" fill="none" stroke={ink} strokeWidth={2.5}
+  pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
 ```
 
-220은 24단위 viewBox 안의 가장 긴 경로보다 긴 값이다(추정. 아이콘마다 경로 길이가 다르므로 새 아이콘은 키프레임으로 확인한다). 다른 방법은 `pop`으로 스케일을 키우는 것이다.
+`pathLength={1}`은 경로 길이를 정규화한다. 다른 방법은 `pop`으로 스케일을 키우는 것이다.
 
 **라이선스.** 사용한 세트·자료의 출처와 해당 배포 범위의 라이선스를 `prompt.md`에 기록한다. 실제 브랜드와 유료 자료는 권리 및 비용 승인을 확인한다.
 
 | 세트 | 라이선스 | 허용 |
 | --- | --- | --- |
-| Lucide | ISC | 예. 기본, 설치되어 있음 |
 | Heroicons | MIT | 예 |
 | Phosphor | MIT | 예 |
 | Tabler | MIT | 예 |

@@ -24,6 +24,4 @@ Open only when needed. MCP hosts can use `read_skill`.
 - `frameforge-styles` for more on using catalog kits.
 - `frameforge-best-practices/assets` for illustration and motif kits.
 - `frameforge-generative` for GPU drawing.
-- `frameforge-3d` for 3D assets and shots.
-- `frameforge-voice` for narration and subtitles.
 - `frameforge-motion/visual-development` for staging and physical action.

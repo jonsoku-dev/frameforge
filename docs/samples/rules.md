@@ -97,5 +97,5 @@
 
 - 허용된 방법으로 중요한 사건 전·중·후, 대표 구도와 마지막 프레임을 관찰한다. 프레임 수를 채우는 대신 확인 구간과 미관찰 구간을 기록한다.
 - `frameforge check --film <slug>`의 실제 결과를 보고한다. `brief.md`에 적은 요청 원문과 빈틈을 관찰과 대조해 각 필수·금지 조건의 충족, 실패, 미검증을 구분한다.
-- `npm run build`와 `npm test`가 통과해야 한다. `npm run lint:video -- examples/samples/<slug>/entry.tsx`에 `error`가 없어야 한다.
+- `npx tsc --noEmit`와 `npm test`가 통과해야 한다. `npm run lint:video -- examples/samples/<slug>/entry.tsx`에 `error`가 없어야 한다.
 - 요청 범위를 렌더한 뒤 `npm run frame-check`와 `node scripts/flash-check.mjs`의 실제 결과를 기록한다. 전체 렌더는 허용된 범위에서만 하며 동시 실행 시 `FRAMEFORGE_PORT`를 별도로 지정한다.

@@ -535,7 +535,11 @@ test('checkNodeModules validates real checkout against package-lock.json quickly
   const elapsedMs = performance.now() - start;
   assert.equal(realCheck.ok, true, realCheck.detail);
   assert.equal(realCheck.status, 'ok');
-  assert.ok((realCheck.checked ?? 0) >= 150, `expected >=150 installed packages checked, got ${realCheck.checked}`);
+  const lock = JSON.parse(readFileSync(join(ENGINE, 'package-lock.json'), 'utf8')) as {packages: Record<string, {version?: string; link?: boolean}>};
+  const installed = Object.entries(lock.packages).filter(([path, meta]) =>
+    path.startsWith('node_modules/') && !meta.link && typeof meta.version === 'string' && existsSync(join(ENGINE, path, 'package.json')),
+  );
+  assert.equal(realCheck.checked, installed.length);
   assert.ok(elapsedMs < 2000, `checkNodeModules should finish quickly, took ${elapsedMs.toFixed(1)} ms`);
 });
 
@@ -769,12 +773,10 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
   }
 });
 
-test('docs align on 24 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
+test('docs align on 18 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
   const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
-  assert.match(readme, /23개 도구/);
-  assert.doesNotMatch(readme, /24개 도구/);
+  assert.match(readme, /18개 도구/);
   assert.doesNotMatch(readme, /22개 도구|25개 도구/);
-  assert.doesNotMatch(readme, /20개 도구/);
   assert.doesNotMatch(readme, /art\.py가 `pip install/);
   const notices = readFileSync(join(ENGINE, 'THIRD_PARTY_NOTICES.md'), 'utf8');
   assert.doesNotMatch(notices, /art\.py가 vtracer .* 설치할 수/);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {lintEntry, stripComments} from '../scripts/lint.mjs';
-// @ts-expect-error render.mjs has no declaration file (tests/studio.test.tsx imports it the same way)
+// @ts-expect-error render.mjs has no declaration file
 import {AUDIO, encodeArgs as untypedEncode, encodeMixed, mergeSegments as untypedMerge, splitFrames as untypedSplit} from '../scripts/render.mjs';
 import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {basename, join} from 'node:path';
@@ -59,7 +59,7 @@ test('audio segments split at a chunk boundary merge back by key; a real gap sta
   assert.deepEqual(merged.map(({clip, first, last}) => [clip.key, first, last]), [['music', 0, 599], ['pop', 150, 160], ['pop', 250, 260]]);
 });
 
-test('a narration file forms its own stem: music ducks under the voice and under the effects, and all three are mixed', () => {
+test('a supplied voice.wav file forms its own stem: music ducks under the voice and under the effects, and all three are mixed', () => {
   const folder = join(process.cwd(), 'public/audio/generated/_voice-stem-test');
   mkdirSync(folder, {recursive: true});
   for (const name of ['music', 'voice', 'pop']) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-ac', '2', '-ar', '48000', join(folder, `${name}.wav`)]);
