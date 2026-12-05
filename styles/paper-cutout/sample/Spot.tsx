@@ -1,5 +1,5 @@
 import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
-import {CloudBank, PaperPiece, PaperWake, StyleCanvas, paper, paperDrift} from 'frameforge/styles/paper-cutout/kit';
+import {CloudBank, PaperLayer, PaperPiece, PaperTerrain, PaperWake, StyleCanvas, paper, paperDrift} from 'frameforge/styles/paper-cutout/kit';
 
 const spine = 'M324 408C425 381 456 294 592 256C697 227 809 209 933 231C1030 248 1061 287 1071 326C1078 360 1031 396 968 420C858 463 730 468 604 446C503 428 441 450 342 455Q314 445 324 408Z';
 const belly = 'M353 440C517 421 550 398 664 388C800 378 958 413 1070 336C1070 371 1026 402 968 423C850 466 725 468 604 447C503 427 442 451 343 455Z';
@@ -33,7 +33,7 @@ function City({shift}: {shift: number}) {
 }
 
 function Rider({bob}: {bob: number}) {
-  return <g transform="translate(745 229) rotate(-9)">
+  return <g transform="translate(745 229) rotate(-9) scale(1.48)">
     <path d={'M3 -50Q-28 ' + (-65 + bob * 7) + ' -70 -54Q-107 -43 -122 -65Q-109 -35 -66 -43Q-24 -45 0 -42Z'} fill="#dc594f" />
     <path d="M-29 -23Q-3 -25 12 -21L23 -4L19 15Q27 20 27 24L14 25L9 16L10 0L-13 -5L-25 3L-41 2Z" fill="#2d2948" />
     <path d="M-24 -21Q-23 -35 -13 -49L4 -50Q18 -37 16 -20Q-1 -12 -24 -21Z" fill="#e58955" />
@@ -42,6 +42,7 @@ function Rider({bob}: {bob: number}) {
     <circle cx="42" cy="-23" r="4" fill="#ffcc8e" />
     <path d="M-7 -66Q-3 -75 10 -71L20 -61L17 -51Q9 -43 0 -49L-7 -54Z" fill="#f1b78e" />
     <path d="M-10 -56Q-16 -70 -5 -77Q7 -81 14 -74L25 -66L12 -63L1 -68L-1 -55Z" fill="#3c304c" />
+    <path d="M10 -60l3 1m-3 6q4 1 6 -2" fill="none" stroke="#5a3e57" strokeWidth="1.25" strokeLinecap="round" />
     <path d="M-6 -49Q8 -47 17 -51L16 -45Q3 -41 -8 -43Z" fill="#ca493f" />
   </g>;
 }
@@ -80,32 +81,36 @@ export function PaperCutout() {
   const {fps, durationInFrames} = useVideoConfig();
   const {rise, travel, bob} = paperDrift({frame, fps, duration: durationInFrames / fps, intensity: 1});
   const time = frame / fps;
-  const x = -20 + 113 * travel + 27 * rise;
-  const y = 68 - 127 * travel - 18 * rise + 11 * bob;
+  const crossing = travel * travel * (3 - 2 * travel);
+  const x = -178 + 374 * crossing + 50 * rise;
+  const y = 167 - 159 * crossing - 52 * rise + 15 * bob;
+  const scale = .84 + .24 * rise - .08 * crossing;
   return <>
-    <StyleCanvas sun={[275, 287]}>
-      <path d="M0 208Q89 172 199 194T372 186Q310 227 222 215T0 230ZM1032 107Q1144 65 1218 74T1409 42Q1321 95 1235 86T1032 115Z" fill="#f4b1a2" opacity=".65" />
-      <path d="M100 314Q159 294 231 312M457 326Q493 329 532 310M1214 271Q1306 234 1377 253" fill="none" stroke="#ffcfac" strokeWidth="4" opacity=".75" strokeLinecap="round" />
-      <City shift={-12 * travel} />
-      <g transform={'translate(' + (-46 * travel) + ' 0)'}>
-        <CloudBank x={-87} y={410} scale={1.5} />
-        <CloudBank x={316} y={490} scale={1.24} />
-        <CloudBank x={1083} y={434} scale={1.65} />
+    <StyleCanvas sun={[288 - 56 * crossing, 222]} sunRadius={120}>
+      <PaperLayer depth={.25} travel={crossing}>
+        <PaperWake x={63} y={180} fill="#f6bba1" scale={1.34} />
+        <PaperWake x={1002} y={141} fill="#f6bba1" scale={1.62} />
+        <PaperTerrain y={434} fill="#c18597" edge="#8e5988" height={.93} />
+      </PaperLayer>
+      <City shift={24 - 106 * crossing} />
+      <PaperLayer depth={.84} travel={crossing} rise={rise} lift={106}>
+        <CloudBank x={-125} y={384} scale={1.48} />
+        <CloudBank x={333} y={481} scale={1.26} flip />
+        <CloudBank x={1097} y={394} scale={1.48} />
+      </PaperLayer>
+      <g transform={`translate(${x * .81} ${y * .87})`}>
+        <PaperWake x={57} y={465} fill="#ffcb9c" scale={1.28} />
       </g>
-      <g transform={["translate(", x * .64, " ", y * .80, ")"].join("")}>
-        <PaperWake x={49} y={461} fill="#ffcb9c" />
-        <path d="M72 479l14 -4m-4 16 7 -2m52 -56 12 1" stroke="#ffcfaa" strokeWidth="3" strokeLinecap="round" opacity=".75" />
-      </g>
-      <g data-subject="Whale and rider" transform={['translate(', x, ' ', y, ') rotate(', -8 + bob * 1.8, ' 660 358)'].join('')}>
+      <g data-subject="Whale and rider" transform={`translate(${x} ${y}) rotate(${-10 + 10 * crossing + bob * 2} 660 358) scale(${scale})`}>
         <Whale time={time} bob={bob} />
       </g>
-      <g transform={'translate(' + (-127 * travel) + ' 0)'}>
-        <CloudBank x={-92} y={565} scale={1.85} />
-        <CloudBank x={754} y={620} scale={2.06} />
-        <CloudBank x={1260} y={528} scale={1.38} />
-      </g>
-      <path d="M0 761Q71 724 163 747Q246 716 347 750Q421 755 531 810H0ZM943 810Q1068 749 1132 756Q1245 701 1326 740Q1390 720 1440 743V810Z" fill="#b97995" />
-      <path d="M0 791Q107 750 202 795Q262 775 332 810H0ZM1175 810Q1310 744 1440 774V810Z" fill="#875e88" />
+      <PaperLayer depth={1.45} travel={crossing} rise={rise} sweep={370} lift={-39}>
+        <CloudBank x={-160} y={492 + 72 * rise} scale={1.93} />
+        <CloudBank x={598} y={596} scale={1.58} />
+        <CloudBank x={1230} y={446 + 61 * rise} scale={1.59} flip />
+        <CloudBank x={1550} y={658} scale={1.46} />
+        <PaperTerrain y={718} form="wave" fill="#a46791" edge="#704b7d" depth={12} height={.62} />
+      </PaperLayer>
     </StyleCanvas>
     <Audio src="/audio/generated/style-paper-cutout/music.wav" volume={0.9} />
   </>;

@@ -1,12 +1,26 @@
 # 페이퍼 컷아웃
 
-살구색 저녁 하늘 아래 인디고와 청록 색지를 쌓아 깊이를 만든다. 소품의 가장 밝은 색은 온기를 띤 아이보리로 잡는다.
+살구색 저녁 하늘 아래 색지를 겹쳐 만든 장면이다. 큰 실루엣과 눌린 그림자, 색지 단면이 한눈에 읽혀야 한다. 좌표계는 1440×810이다.
 
-- 형태는 모서리가 약간 비뚤고 곡률이 다른 큰 조각부터 잡는다. 외곽선으로 모든 것을 두르지 말고 얇은 밝은 단면을 빛 방향에만 둔다.
-- 종이의 밝은 결은 밝기 차가 작은 짧은 섬유다. 화면의 큰 형태가 축소 상태에서 먼저 읽혀야 한다. `StyleCanvas`는 1440×810 좌표계에 노을과 종이결을 깐다.
-- `PaperPiece`에 SVG 경로와 채움색을 넣어 단면과 붙은 그림자를 만든다. 겹침이 많은 중심 조각에 선별적으로 쓴다. `CloudBank`는 실루엣이 다른 여러 장의 구름을 묶는다. 크기와 높이를 배치에 맞춰 조절한다.
-- `PaperWake`는 바람이나 물살이 지나간 흔적을 두 장의 얇은 색지로 남긴다. 위치와 크기는 주인공의 진행 방향과 매질에 맞춘다.
-- 그림자는 빛의 반대인 오른쪽 아래로 짧게 내린다. 하늘의 붉은 빛은 도시 외곽을 따뜻하게 하고 가까운 레이어는 더 선명한 색을 쓴다.
-- 주인공은 넓은 여백을 가로질러 진행한다. 원경은 낮게 놓으며 전경은 한두 모서리로 들어와 깊이를 만든다. 글이 필요하면 아이보리 종이 위에 짙은 잉크색 고딕체를 얹고 글자를 물체 뒤에 숨기지 않는다.
-- `paperDrift({frame, fps, duration, intensity})`는 초반에는 빠르게 자리를 찾고 뒤에는 계속 가볍게 유영하는 값을 돌려준다. 큰 이동과 느린 부력에 더해 가까운 조각이 먼 조각보다 빨리 움직이게 한다.
-- 플라스틱처럼 번쩍이는 반사, 공통 검은 외곽선, 딱 맞는 대칭, 전 레이어의 동일 속도를 피한다.
+1. **배경부터 세 층을 쌓는다.** `StyleCanvas`에 태양 위치와 크기를 지정한다. `PaperTerrain`을 먼 언덕, 중간 지형, 가까운 바닥 순으로 겹친다. `form="wave"`는 물결에, `form="dune"`은 비대칭 모래 언덕에 쓴다. `height`를 낮추거나 `flip`을 주어 모서리 모양이 반복되지 않게 한다. `CloudBank`의 높이·크기·`flip` 방향을 달리해 하늘과 지평선을 연결한다.
+2. **주 피사체를 큰 색지 세 장으로 잡는다.** `PaperPiece`에 몸통 면, 빛을 받는 옆면, 가까운 조각의 SVG 경로를 각각 넣는다. 얇은 색지의 `depth`는 2–4, 전경의 두꺼운 조각은 7–12부터 확인한다. 앞쪽일수록 밝은 단면과 긴 그림자가 보인다. 사람의 얼굴과 손은 축소 프레임에서 알아볼 수 있는 크기로 그리고, 그림자가 눈과 턱을 덮는지 확인한다.
+3. **이음새와 공기를 그린다.** `StyleCanvas`의 섬유는 모든 층 위에 겹친다. 큰 면에는 색지 이음새나 가는 곡선 두세 개를 얹는다. `PaperWake`를 바람과 물살의 방향에 맞춰 둔다. 빈 하단에는 어두운 전경 조각을, 주 피사체 반대편에는 작고 밝은 태양 또는 구름을 둔다.
+4. **구도를 바꾼다.** `paperDrift`에서 초반 안착값 `rise`, 전체 진행 `travel`, 호흡값 `bob`을 얻는다. `PaperLayer`의 `depth`를 먼 층 .25, 사이 층 .8, 전경 1.4로 주면 가까울수록 많이 움직인다. 시작에는 전경 뒤에 주 피사체 일부를 숨긴다. 중반에 가림을 풀고 큰 호를 그리며 화면을 건넌다. 끝에는 시작과 다른 쪽에 전신을 놓고 작은 흔들림을 남긴다. `intensity`는 `bob`의 진폭에 곱한다. 0이면 이 흔들림이 멈추고 층과 주 피사체의 큰 이동은 유지된다.
+
+```tsx
+const {rise, travel, bob} = paperDrift({frame, fps, duration: durationInFrames / fps, intensity: 1});
+return <StyleCanvas sun={[970, 270]} sunRadius={115}>
+  <PaperLayer depth={.3} travel={travel}>
+    <PaperTerrain y={410} fill="#bc8292" edge="#8e5988" />
+  </PaperLayer>
+  <PaperLayer depth={.8} travel={travel} rise={rise} lift={65}>
+    <PaperTerrain y={520} fill={paper.rose} edge={paper.plum} flip />
+  </PaperLayer>
+  <g transform={`translate(${travel * 380} ${12 * bob})`}>
+    <PaperPiece d={outline} fill={paper.blue} depth={7} />
+  </g>
+  <PaperLayer depth={1.4} travel={travel}>
+    <PaperTerrain y={652} form="wave" fill={paper.plum} edge={paper.rose} />
+  </PaperLayer>
+</StyleCanvas>;
+```
