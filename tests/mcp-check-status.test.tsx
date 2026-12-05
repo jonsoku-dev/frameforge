@@ -11,7 +11,7 @@ import {ENGINE} from '../bin/frameforge.mjs';
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
 
-test('MCP check separates all-pass, advisories, intentional skips and failures', {timeout: 90000, skip: process.platform === 'win32'}, async () => {
+test('MCP check separates all-pass, advisories, intentional skips and failures', {timeout: 90000}, async t => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-check-status-')));
   const project = join(scratch, 'project');
   const folder = join(project, 'films', 'check');
@@ -79,6 +79,20 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
       assert.equal(row?.status, 'SKIP');
       assert.match(row?.detail ?? '', /video\.mp4\.motion\.json 없음/);
     }
+
+    await t.test('MCP check keeps legacy path resolution on win32', async () => {
+      const windows = new Client({name: 'mcp-check-win32-test', version: '0'});
+      const preload = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'platform', {value: 'win32'});")}`;
+      try {
+        await windows.connect(new StdioClientTransport({command: process.execPath, args: ['--import', preload, join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', project], stderr: 'pipe'}));
+        const result = await windows.callTool({name: 'check', arguments: {video: 'films/../video.mp4', slug: 'check'}});
+        assert.deepEqual(result, missing);
+      } finally {
+        await windows.close();
+      }
+    });
+
+    if (process.platform === 'win32') return;
 
     const alias = join(scratch, 'alias');
     const outside = join(scratch, 'outside.mp4');
