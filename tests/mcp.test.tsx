@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'film_files', 'film_list', 'film_new', 'lint', 'models', 'project_init', 'read_skill', 'render', 'score', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 20);
+      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 22);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -96,6 +96,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       assert.match(entry?.description ?? '', /public\/assets\/generated/);
       assert.deepEqual(entry?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: true}, `${name} annotations`);
     }
+    assert.deepEqual(tools.find(item => item.name === 'doctor')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'doctor annotations');
+    assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: true}, 'setup annotations');
     assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
     assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
     for (const name of ['still', 'contact_sheet']) {

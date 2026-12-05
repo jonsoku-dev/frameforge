@@ -31,6 +31,8 @@
 
 ### 추가
 
+- **무의존성 MCP 서버 번들과 `doctor`·`setup` 도구** `mcp/server.mjs`와 `@modelcontextprotocol/sdk`·`zod`를 `npm run build:mcp`(`scripts/build-mcp.mjs`)로 단일 파일 `mcp/server.bundle.mjs`에 번들해 커밋하므로 `node_modules` 없는 새 클론과 플러그인 설치 직후에도 stdio MCP 서버가 바로 뜹니다. 읽기 전용 진단 도구 `doctor`(엔진 `node_modules`, Node 24+, Chrome, FFmpeg/ffprobe, Python 3/numpy, 선택 요건 Blender/`vtracer`/`kokoro`, 현재 기본 프로젝트 구분)와 명시 호출 시에만 엔진 폴더에서 `npm ci`를 실행하는 `setup`(취소 시 프로세스 그룹 정리)을 추가해 총 22개 도구를 제공합니다. 엔진 `node_modules`가 없을 때 의존성이 필요한 도구(`render`, `still`, `contact_sheet`, `studio_start`, `art`)는 스택 트레이스 대신 `doctor`/`setup`을 안내하는 한 줄 오류를 반환합니다. `scripts/assets/art.py`의 자동 `pip install vtracer`를 제거하고, `vtracer`가 없으면 설치 명령 안내와 함께 PNG를 래스터로 유지합니다.
+
 - **MCP 제작 도구 4종과 `film_files` 파일 삭제** MCP 서버(`mcp/server.mjs`)에 CLI 제작 명령을 감싸는 `art`, `voice`, `blender`(선택 인자 `frames: "a-b"` 지원), `models` 도구를 추가해 총 20개 도구를 제공합니다. `film_files`에 단일 파일 `delete` 동작을 추가했으며 폴더 밖 경로, `..`, 심볼릭 링크, 디렉터리 삭제는 거부합니다. `agents/frameforge-maker.md`, `mcpb/manifest.json`, `README.md`, `docs/install.md`, `docs/plugin.md`의 도구 목록과 스킬 개수(17개)를 실제 저장소에 맞췄습니다. `art`·`blender`·`models`의 생성물은 아직 엔진 공용 `public/assets/generated/`에 기록됩니다.
 
 - **검사 명령의 품질 검토 연결** `/frameforge:check`가 수치 FAIL 여부와 무관하게 기존 검토 스킬을 먼저 읽고 저장 영상·브리프·이전 거절 사유를 확인합니다. 실제 관찰 범위와 재생·청취 공백을 남기며 수치 PASS를 창작 품질 수락으로 취급하지 않습니다. 정적 회귀 검사는 이 지침 연결만 검증하며 실제 영상 품질이나 호스트 실행을 증명하지 않습니다.

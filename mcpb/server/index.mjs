@@ -5,12 +5,14 @@ import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const engine = resolve(process.env.FRAMEFORGE_ENGINE || '');
-const server = join(engine, 'mcp/server.mjs');
+const bundle = join(engine, 'mcp/server.bundle.mjs');
+const source = join(engine, 'mcp/server.mjs');
+const server = existsSync(bundle) ? bundle : source;
 if (!process.env.FRAMEFORGE_ENGINE || !existsSync(server)) {
-  console.error(`Frameforge engine folder not found (${engine}). Set "Frameforge engine folder" to a clone of https://github.com/jonsoku-dev/frameforge after npm ci.`);
+  console.error(`Frameforge engine folder not found (${engine}). Set "Frameforge engine folder" to a clone of https://github.com/jonsoku-dev/frameforge.`);
   process.exit(1);
 }
-if (!existsSync(join(engine, 'node_modules/@modelcontextprotocol/sdk'))) {
+if (server === source && !existsSync(join(engine, 'node_modules/@modelcontextprotocol/sdk'))) {
   console.error(`Run npm ci in ${engine} first.`);
   process.exit(1);
 }

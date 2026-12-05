@@ -37,6 +37,7 @@
     "geo": "python3 scripts/assets/geo.py",
     "transcribe": "node scripts/transcribe.mjs",
     "mcp": "node bin/frameforge.mjs mcp",
+    "build:mcp": "node scripts/build-mcp.mjs",
     "pack:mcpb": "node scripts/pack-mcpb.mjs"
   },
   "dependencies": {

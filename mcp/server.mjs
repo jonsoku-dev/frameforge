@@ -11,6 +11,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {z} from 'zod';
 import {inspectVideoFrames} from './video-frames.mjs';
+import {checkNodeModules, runDoctor} from './doctor.mjs';
 
 /** The engine checkout: FRAMEFORGE_ENGINE (the Desktop extension sets it) or the folder above this file. */
 export const ENGINE = resolve(process.env.FRAMEFORGE_ENGINE || fileURLToPath(new URL('..', import.meta.url)));
@@ -75,11 +76,13 @@ export function lastJson(stdout) {
   return null;
 }
 
-/** Runs the CLI in the project; reports `n/m frames` lines as progress; kills the child on timeout or cancel. */
-function cli(project, args, {timeout = 10 * MINUTE, extra, env = {}} = {}) {
+/** Runs one subprocess in its own POSIX process group; kills the group on timeout or cancel. */
+function runProcess(command, args, {cwd, timeout = 10 * MINUTE, extra, env = {}, onOutput, onSpawn} = {}) {
+  if (extra?.signal?.aborted) return Promise.resolve({code: -1, stdout: '', stderr: 'cancelled'});
   return new Promise(done => {
     const grouped = process.platform !== 'win32';
-    const child = spawn(process.execPath, [CLI, ...args], {cwd: project.root, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, ...env}, detached: grouped});
+    const child = spawn(command, args, {cwd, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, ...env}, detached: grouped});
+    onSpawn?.(child);
     let stdout = '', stderr = '', killed = '';
     let escalation;
     const signal = name => {
@@ -101,13 +104,8 @@ function cli(project, args, {timeout = 10 * MINUTE, extra, env = {}} = {}) {
     const onAbort = () => kill('cancelled');
     extra?.signal?.addEventListener('abort', onAbort);
     if (extra?.signal?.aborted) onAbort();
-    const token = extra?._meta?.progressToken;
-    const progress = text => {
-      if (token === undefined) return;
-      for (const [, n, m] of text.matchAll(/(\d+)\/(\d+) frames/g)) extra.sendNotification({method: 'notifications/progress', params: {progressToken: token, progress: Number(n), total: Number(m), message: `${n}/${m} frames`}}).catch(() => {});
-    };
-    child.stdout.on('data', chunk => { stdout += chunk; progress(String(chunk)); });
-    child.stderr.on('data', chunk => { stderr += chunk; progress(String(chunk)); });
+    child.stdout.on('data', chunk => { const s = String(chunk); stdout += s; onOutput?.(s); });
+    child.stderr.on('data', chunk => { const s = String(chunk); stderr += s; onOutput?.(s); });
     child.on('error', error => { stderr += String(error); });
     child.on('close', code => {
       clearTimeout(timer);
@@ -116,6 +114,15 @@ function cli(project, args, {timeout = 10 * MINUTE, extra, env = {}} = {}) {
       done({code: killed ? -1 : code ?? 1, stdout, stderr: killed ? `${stderr}\n${killed}` : stderr});
     });
   });
+}
+
+/** Runs the CLI in the project; reports `n/m frames` lines as progress; kills the child on timeout or cancel. */
+function cli(project, args, {timeout = 10 * MINUTE, extra, env = {}} = {}) {
+  const token = extra?._meta?.progressToken;
+  const onOutput = token === undefined ? undefined : chunk => {
+    for (const [, n, m] of chunk.matchAll(/(\d+)\/(\d+) frames/g)) extra.sendNotification({method: 'notifications/progress', params: {progressToken: token, progress: Number(n), total: Number(m), message: `${n}/${m} frames`}}).catch(() => {});
+  };
+  return runProcess(process.execPath, [CLI, ...args], {cwd: project.root, timeout, extra, env, onOutput});
 }
 
 /** Stops a detached child and everything it started. */
@@ -170,6 +177,34 @@ export function buildServer(state) {
   });
   const ro = {readOnlyHint: true, destructiveHint: false, idempotentHint: true};
   const writes = {readOnlyHint: false, destructiveHint: false};
+  const requireEngineDeps = name => {
+    const deps = checkNodeModules(ENGINE);
+    if (!deps.ok) throw new Error(`${name} requires engine node_modules in ${ENGINE} (${deps.detail}); call doctor to inspect requirements or setup to run npm ci.`);
+  };
+
+  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, numpy, optional Blender, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands.', {}, ro, async () => {
+    return text(runDoctor({engine: ENGINE, project: state.project}));
+  });
+  tool('setup', 'Run `npm ci` in the Frameforge engine folder to install engine Node dependencies into <engine>/node_modules. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, Python packages or Blender; call doctor for their status and install commands.', {}, {...writes, openWorldHint: true}, async (_args, extra) => {
+    if (extra?.signal?.aborted) return text('setup was cancelled.', true);
+    if (state.setup) return text('setup is already running.', true);
+    if (!existsSync(join(ENGINE, 'package-lock.json'))) throw new Error(`package-lock.json is missing in ${ENGINE}; cannot run npm ci.`);
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    state.setup = {child: null};
+    try {
+      const run = await runProcess(npm, ['ci'], {
+        cwd: ENGINE,
+        timeout: 15 * MINUTE,
+        extra,
+        onSpawn: child => { if (state.setup) state.setup.child = child; },
+      });
+      if (run.code !== 0) return result(run);
+      const deps = checkNodeModules(ENGINE);
+      return text({ok: deps.ok, engine: ENGINE, command: 'npm ci', node_modules: deps, output: tail(run.stdout || run.stderr, 2000), next: 'doctor'}, !deps.ok);
+    } finally {
+      state.setup = null;
+    }
+  });
 
   tool('project_init', 'Create a Frameforge project folder (films/_template, films/index.tsx, frameforge.json) and make it the default project for later calls.', {dir: z.string().describe('Absolute path of a new or empty folder')}, writes, async ({dir}) => {
     if (!isAbsolute(dir)) throw new Error(`dir must be absolute: ${dir}`);
@@ -232,6 +267,7 @@ export function buildServer(state) {
   });
   tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit). Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project); library lookup may access external sources.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
+    requireEngineDeps('art');
     const spec = join(filmFolder(p, slug), 'assets.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no assets.json; write it with film_files first.`);
     return result(await cli(p, ['art', spec], {timeout: 15 * MINUTE, extra}));
@@ -286,6 +322,7 @@ export function buildServer(state) {
     timeout_minutes: timeoutArg, project: projectArg,
   }, writes, async ({slug, frame_range, name, concurrency, idempotent_frames, audio_snapshot, audio_snapshot_manifest, timeout_minutes, project}, extra) => {
     const p = pick(project);
+    requireEngineDeps('render');
     if (frame_range && frame_range[0] > frame_range[1]) throw new Error('frame_range must be [from, to] with from <= to.');
     if ((audio_snapshot === undefined) !== (audio_snapshot_manifest === undefined)) throw new Error('audio_snapshot and audio_snapshot_manifest must be supplied together.');
     if (audio_snapshot !== undefined && !frame_range) throw new Error('audio_snapshot requires frame_range.');
@@ -301,6 +338,7 @@ export function buildServer(state) {
     slug: slugArg, frames: z.array(z.number().int().min(0)).min(1).max(24).describe('Frame numbers, e.g. one per scene'), timeout_minutes: timeoutArg, project: projectArg,
   }, writes, async ({slug, frames, timeout_minutes, project}, extra) => {
     const p = pick(project);
+    requireEngineDeps('contact_sheet');
     const out = freeOutput(p, `${slug}-sheet`, '.png');
     const {run, audit} = await renderTool(p, slug, out, ['--frames', frames.join(',')], extra, timeout_minutes);
     return run.code === 0 && existsSync(out) ? image(out, {frames, ...(audit ? {audit: JSON.parse(audit).audit} : {})}) : result(run);
@@ -309,6 +347,7 @@ export function buildServer(state) {
     slug: slugArg, frame: z.number().int().min(0), scale: z.number().min(0.1).max(2).default(0.5), timeout_minutes: timeoutArg, project: projectArg,
   }, writes, async ({slug, frame, scale, timeout_minutes, project}, extra) => {
     const p = pick(project);
+    requireEngineDeps('still');
     const dir = freeOutput(p, `${slug}-still-${frame}`, '');
     const {run} = await renderTool(p, slug, `${dir}/`, ['--frame-range', `${frame}-${frame}`, '--scale', String(scale)], extra, timeout_minutes);
     const file = join(dir, `${String(frame).padStart(5, '0')}.png`);
@@ -347,6 +386,7 @@ export function buildServer(state) {
     port: z.number().int().min(1024).max(65535).default(4317), project: projectArg,
   }, writes, async ({port, project}, extra) => {
     const p = pick(project);
+    requireEngineDeps('studio_start');
     const url = `http://127.0.0.1:${port}/`;
     if (extra?.signal?.aborted) return text('Studio start was cancelled.', true);
     if (state.studio) {
@@ -413,13 +453,16 @@ export async function serve(flags = []) {
   const value = name => { const at = flags.indexOf(name); return at < 0 ? undefined : flags[at + 1]; };
   if (flags.includes('--help')) return console.log(USAGE);
   if (value('--project') && !findProject(resolve(value('--project')))) throw new Error(`--project ${value('--project')} has no frameforge.json; run frameforge init there first.`);
-  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), studio: null};
-  const stopStudio = () => state.studio && killGroup(state.studio.child);
-  process.on('exit', stopStudio);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stopStudio(); process.exit(0); });
+  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), studio: null, setup: null};
+  const stopChildren = () => {
+    if (state.studio) killGroup(state.studio.child);
+    if (state.setup?.child && state.setup.child.exitCode === null && state.setup.child.signalCode === null) killGroup(state.setup.child);
+  };
+  process.on('exit', stopChildren);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stopChildren(); process.exit(0); });
   if (!flags.includes('--http')) {
     const transport = new StdioServerTransport();
-    transport.onclose = () => { stopStudio(); process.exit(0); };
+    transport.onclose = () => { stopChildren(); process.exit(0); };
     return buildServer(state).connect(transport);
   }
   const port = Number(value('--port') ?? 4319);

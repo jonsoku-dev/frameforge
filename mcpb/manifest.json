@@ -4,7 +4,7 @@
   "display_name": "Frameforge",
   "version": "0.1.0",
   "description": "Make deterministic motion-graphics and explainer videos with a local Frameforge engine.",
-  "long_description": "Drives a local Frameforge checkout: create films, write their code, generate music, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Needs a clone of the engine with npm ci, Chrome, ffmpeg and Python with numpy. Some assets and user code may access external sources.",
+  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, generate music, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python with numpy. Some assets and user code may access external sources.",
   "author": {
     "name": "Frameforge"
   },
@@ -32,7 +32,7 @@
     "engine_dir": {
       "type": "directory",
       "title": "Frameforge engine folder",
-      "description": "A clone of github.com/jonsoku-dev/frameforge where npm ci has run",
+      "description": "A clone of github.com/jonsoku-dev/frameforge (call doctor/setup if npm ci has not run yet)",
       "required": true
     },
     "project_dir": {
@@ -49,6 +49,8 @@
     }
   },
   "tools": [
+    {"name": "doctor", "description": "Check required and optional prerequisites and the active default project (read-only)"},
+    {"name": "setup", "description": "Run npm ci in the engine folder to install Node dependencies (network)"},
     {"name": "project_init", "description": "Create a Frameforge project folder"},
     {"name": "film_new", "description": "Create a film from the template"},
     {"name": "film_list", "description": "List the project's films"},

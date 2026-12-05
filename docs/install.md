@@ -208,10 +208,12 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 
 ## 7. MCP 서버
 
-`frameforge mcp`는 CLI 명령을 MCP 도구로 내는 서버입니다(`mcp/server.mjs`). 엔진 로직은 없고, 도구마다 정해진 인자로 `bin/frameforge.mjs`를 셸 없이 실행합니다. 엔진은 로컬에서 돌고 키가 필요 없습니다. OpenAI나 Anthropic 모델 호출은 사용자의 호스트가 합니다.
+`frameforge mcp`는 CLI 명령을 MCP 도구로 내는 서버입니다(원본 `mcp/server.mjs`, 커밋된 단일 번들 `mcp/server.bundle.mjs`). 번들에 MCP SDK와 스키마 검증기가 함께 들어 있어 `npm ci` 전의 새 클론에서도 stdio로 바로 뜹니다. `doctor`로 빠진 요건을 확인하고, 사용자가 승인했을 때만 `setup`으로 엔진 폴더에 `npm ci`를 실행합니다. 엔진은 로컬에서 돌고 키가 필요 없습니다. OpenAI나 Anthropic 모델 호출은 사용자의 호스트가 합니다.
 
 | 도구 | 하는 일 |
 | --- | --- |
+| `doctor` | 읽기 전용 진단. 엔진 `node_modules`, Node 24+, Chrome(`CHROME_PATH`), `ffmpeg`/`ffprobe`, `python3`+`numpy`, 선택 요건(Blender, `vtracer`, `kokoro`), 현재 기본 프로젝트(사용자 프로젝트인지 엔진 `examples/samples`인지)와 고치는 명령을 구조화해 돌려줌. 아무것도 설치하거나 바꾸지 않음 |
+| `setup` | 명시적으로 부를 때만 엔진 폴더에서 `npm ci`를 실행해 `<engine>/node_modules`에 Node 의존성을 설치(네트워크 사용). Chrome, FFmpeg, Python 패키지, Blender는 설치하지 않음 |
 | `project_init` | 프로젝트 폴더를 만들고 이후 호출의 기본 프로젝트로 삼음 |
 | `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id |
 | `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기·단일 파일 삭제. 절대 경로, `..`, 심볼릭 링크, 폴더 삭제는 거부 |
@@ -231,7 +233,7 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 
 프롬프트 `make_motion_film`, `make_explainer`는 요청 원문을 받아 브리프 → 콘셉트 → `film_files`로 직접 쓴 코드 → `score` → `contact_sheet` → 두 번째 손질 → `render` → `check` 순서를 모델에 줍니다.
 
-공통 준비는 [1. 저장소 받기](#1-저장소-받기)입니다(`npm ci`가 MCP SDK도 설치). 프로젝트는 `--project <폴더>`, 환경 변수 `FRAMEFORGE_PROJECT_DIR`, 현재 폴더 순으로 정하고, `frameforge.json`이 없으면 엔진의 `examples/samples`를 씁니다. 도구마다 `project`(절대 경로) 인자로 바꿀 수도 있습니다.
+공통 준비는 [1. 저장소 받기](#1-저장소-받기)입니다. MCP 서버 자체는 커밋된 번들(`mcp/server.bundle.mjs`, `npm run build:mcp`로 갱신)로 `npm ci` 전에도 뜨며 `doctor`, `setup`, `read_skill`, `project_init`, `film_new`, `film_list`, `film_files`, `lint` 등이 바로 동작합니다. `render`, `still`, `contact_sheet`, `studio_start`, `art`처럼 엔진 `node_modules`가 필요한 도구는 의존성이 없을 때 한 줄 안내 오류(`doctor` 또는 `setup` 호출)를 돌려줍니다. 프로젝트는 `--project <폴더>`, 환경 변수 `FRAMEFORGE_PROJECT_DIR`, 현재 폴더 순으로 정하고, `frameforge.json`이 없으면 엔진의 `examples/samples`를 씁니다. 도구마다 `project`(절대 경로) 인자로 바꿀 수도 있습니다.
 
 ```sh
 node bin/frameforge.mjs mcp --help          # 이 클론에서. npm run mcp, npx frameforge mcp도 같음
@@ -245,7 +247,7 @@ HTTP 모드는 127.0.0.1에만 열리고 `Host` 헤더가 `127.0.0.1:<포트>`�
 
 ### Claude Code
 
-[3. Claude Code 플러그인](#3-claude-code-플러그인)을 설치하면 `.claude-plugin/plugin.json`의 `mcpServers`가 `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`를 띄웁니다. 기본 프로젝트는 세션의 프로젝트 폴더(`CLAUDE_PROJECT_DIR`)입니다. 서버는 플러그인 폴더의 `node_modules`가 필요하므로 로컬 클론을 마켓플레이스로 추가하는 방법(`claude plugin marketplace add /path/to/frameforge`, 클론에서 `npm ci`)을 권합니다. GitHub에서 설치했다면 `claude plugin list`가 알려 주는 설치 경로에서 `npm ci`를 한 번 실행합니다.
+[3. Claude Code 플러그인](#3-claude-code-플러그인)을 설치하면 `.claude-plugin/plugin.json`의 `mcpServers`가 `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`를 띄웁니다. 기본 프로젝트는 세션의 프로젝트 폴더(`CLAUDE_PROJECT_DIR`)입니다. 서버는 `mcp/server.bundle.mjs`로 `node_modules` 없이도 바로 뜨므로, GitHub에서 설치한 직후에도 `doctor`로 빠진 요건을 확인하고 승인 뒤 `setup` 도구(또는 설치 경로에서 `npm ci`)로 엔진 Node 의존성을 설치할 수 있습니다. 로컬 클론을 마켓플레이스로 추가해 쓰는 방법(`claude plugin marketplace add /path/to/frameforge`)도 그대로 지원합니다.
 
 플러그인이 함께 싣는 것:
 
@@ -273,9 +275,9 @@ claude --plugin-dir /path/to/frameforge mcp list   # plugin:frameforge:frameforg
    ```
 
 2. Claude Desktop의 설정 → 확장 프로그램에서 `dist/frameforge.mcpb`를 열거나 창에 끌어다 놓습니다.
-3. 설정 값을 넣습니다. `Frameforge engine folder`(필수)는 `npm ci`를 마친 클론, `Project folder`는 `frameforge init`으로 만든 폴더(비우면 엔진의 `examples/samples`), `Chrome executable`은 Chrome이 기본 위치에 없을 때만 넣습니다.
+3. 설정 값을 넣습니다. `Frameforge engine folder`(필수)는 엔진 클론(`npm ci` 전에도 서버가 뜨며 `doctor`·`setup`으로 준비 가능), `Project folder`는 `frameforge init`으로 만든 폴더(비우면 엔진의 `examples/samples`), `Chrome executable`은 Chrome이 기본 위치에 없을 때만 넣습니다.
 
-확장에는 매니페스트와 진입 파일만 들어 있습니다. 엔진(Node 의존성, Chrome, ffmpeg, Python과 numpy)은 확장에 담을 수 없어서 진입 파일이 설정한 클론의 `mcp/server.mjs`를 불러옵니다. 클론을 갱신하면 확장을 다시 만들 필요가 없습니다.
+확장에는 매니페스트와 진입 파일만 들어 있습니다. 엔진(Node 의존성, Chrome, ffmpeg, Python과 numpy)은 확장에 담을 수 없어서 진입 파일이 설정한 클론의 `mcp/server.bundle.mjs`(없으면 `mcp/server.mjs`)를 불러옵니다. 클론을 갱신하면 확장을 다시 만들 필요가 없습니다.
 
 ### claude.ai (웹)
 

@@ -30,6 +30,7 @@ FFMPEG = os.environ.get('FFMPEG_PATH', 'ffmpeg')
 FFPROBE = os.environ.get('FFPROBE_PATH', 'ffprobe')
 HOST_TYPES = ('.svg', '.png', '.webp')
 VTRACER = '0.6.15'
+VTRACER_INSTALL = f'python3 -m pip install --user vtracer=={VTRACER}'
 IMAGE_PROMPT = 'flat vector illustration, single object, centered, plain white background, no text, thick uniform outlines, limited palette'
 MAX_SVG_BYTES = 3_000_000
 SOURCES = ('auto', 'host', 'image-command', 'library', 'kit')
@@ -239,18 +240,13 @@ def image_command(intent, tmp):
 
 def vectorize(png):
     """SVG text traced from `png` with a flat preset, or None when vtracer is unavailable or fails.
-    vtracer 0.6.15 on Python 3.14 segfaults on keyword arguments, so it runs positionally in a child process."""
+    Never auto-installs packages. vtracer 0.6.15 on Python 3.14 segfaults on keyword arguments, so it runs positionally in a child process."""
     code = ('import sys, vtracer; vtracer.convert_image_to_svg_py(sys.argv[1], sys.argv[2], "color", "stacked", "spline", '
             '8, 6, 32, 60, 4.0, 10, 45, 3)')
     out = png + '.svg'
-    for attempt in range(2):
-        result = subprocess.run([sys.executable, '-c', code, png, out], capture_output=True, text=True)
-        if result.returncode == 0 and os.path.isfile(out):
-            return open(out).read()
-        if attempt == 0 and 'No module named' in result.stderr:
-            subprocess.run([sys.executable, '-m', 'pip', 'install', '--user', '-q', f'vtracer=={VTRACER}'], capture_output=True)
-        else:
-            break
+    result = subprocess.run([sys.executable, '-c', code, png, out], capture_output=True, text=True)
+    if result.returncode == 0 and os.path.isfile(out):
+        return open(out).read()
     return None
 
 
@@ -285,7 +281,9 @@ def resolve(entry, palette, folder, manifest, catalog):
                 png, src = image_command(intent, tmp)
                 svg = vectorize(png)
                 if svg is None:
-                    note('image-command: vtracer unavailable, kept the PNG as a raster')
+                    msg = f'image-command: vtracer unavailable (install optionally with `{VTRACER_INSTALL}`), kept the PNG as a raster'
+                    print(f'[art] {msg}', file=sys.stderr)
+                    note(msg)
                     kept = os.path.join(tmp, 'kept.png')
                     shutil.copyfile(png, kept)
                     png = kept
@@ -383,8 +381,12 @@ def generate(path):
     with open(manifest_path, 'w') as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
     write_credits(folder, out)
-    print(json.dumps({'slug': spec['slug'], 'assets': {name: r.get('component') or r.get('file') for name, r in out.items()},
-                      'providers': {name: r['provider'] for name, r in out.items()}}, ensure_ascii=False))
+    fallbacks = {name: r['fallback'] for name, r in out.items() if r.get('fallback')}
+    summary = {'slug': spec['slug'], 'assets': {name: r.get('component') or r.get('file') for name, r in out.items()},
+               'providers': {name: r['provider'] for name, r in out.items()}}
+    if fallbacks:
+        summary['fallbacks'] = fallbacks
+    print(json.dumps(summary, ensure_ascii=False))
 
 
 def self_check():
@@ -468,19 +470,37 @@ def self_check():
         assert record['provider'] == 'host' and record['raster'] and (record['width'], record['height']) == (64, 48) and sha(png) == before, record
         record = resolve({'name': 'given', 'intent': 'x', 'file': host_svg}, palette, folder, {}, kit)
         assert record['provider'] == 'host' and os.path.exists(os.path.join(folder, 'given.svg')), record
-        # image-command: {out} template, JSON `paths` output, a failing command falling through, vtracer missing
+        # image-command: {out} template, JSON `paths` output, a failing command falling through, vtracer missing (no auto pip install)
+        has_vtracer = subprocess.run([sys.executable, '-c', 'import vtracer'], capture_output=True).returncode == 0
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = f'{FFMPEG} -v error -y -f lavfi -i "color=c=red:s=64x64,drawbox=x=16:y=16:w=32:h=32:color=white:t=fill" -frames:v 1 {{out}} # api_key=sk-secret-123 {{prompt}}'
         record = resolve({'name': 'drawn', 'intent': 'a red tile'}, palette, folder, {}, kit)
-        assert record['provider'] == 'image-command' and record['source']['vectorized'] and record['file'].endswith('drawn.svg'), record
+        assert record['provider'] == 'image-command', record
         assert 'sk-secret' not in record['source']['command'] and 'flat vector illustration' in record['source']['prompt'], record
-        assert '<path' in open(os.path.join(folder, 'drawn.svg')).read()
+        if has_vtracer:
+            assert record['source']['vectorized'] and record['file'].endswith('drawn.svg'), record
+            assert '<path' in open(os.path.join(folder, 'drawn.svg')).read()
+        else:
+            assert record['raster'] and record['file'].endswith('drawn.png') and VTRACER_INSTALL in record['fallback'], record
         side = os.path.join(folder, 'side.png')
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = f'{FFMPEG} -v error -y -f lavfi -i color=c=blue:s=32x32 -frames:v 1 {side} && echo \'{{"paths": ["{side}"]}}\' # "{{prompt}}"'
-        real_vectorize = globals()['vectorize']
-        globals()['vectorize'] = lambda png: None
-        record = resolve({'name': 'drawn', 'intent': 'a blue tile'}, palette, folder, {'drawn': record}, kit)
-        globals()['vectorize'] = real_vectorize
-        assert record['provider'] == 'image-command' and record['raster'] and record['file'].endswith('drawn.png') and 'vtracer unavailable' in record['fallback'], record
+        # Shadow vtracer to raise ModuleNotFoundError and trap pip to prove no automatic installation runs.
+        trap_dir = os.path.join(folder, 'no_vtracer')
+        os.makedirs(os.path.join(trap_dir, 'pip'), exist_ok=True)
+        pip_marker = os.path.join(trap_dir, 'pip_called')
+        open(os.path.join(trap_dir, 'vtracer.py'), 'w').write("raise ModuleNotFoundError(\"No module named 'vtracer'\")\n")
+        open(os.path.join(trap_dir, 'pip', '__init__.py'), 'w').write('')
+        open(os.path.join(trap_dir, 'pip', '__main__.py'), 'w').write(f"open({pip_marker!r}, 'w').write('called')\nraise SystemExit(99)\n")
+        prior_pythonpath = os.environ.get('PYTHONPATH')
+        os.environ['PYTHONPATH'] = trap_dir + (os.pathsep + prior_pythonpath if prior_pythonpath else '')
+        try:
+            record = resolve({'name': 'drawn', 'intent': 'a blue tile'}, palette, folder, {'drawn': record}, kit)
+        finally:
+            if prior_pythonpath is None:
+                os.environ.pop('PYTHONPATH', None)
+            else:
+                os.environ['PYTHONPATH'] = prior_pythonpath
+        assert not os.path.exists(pip_marker), 'art.py must not invoke pip when vtracer is unavailable'
+        assert record['provider'] == 'image-command' and record['raster'] and record['file'].endswith('drawn.png') and 'vtracer unavailable' in record['fallback'] and VTRACER_INSTALL in record['fallback'], record
         assert not os.path.exists(os.path.join(folder, 'drawn.svg')), 'the earlier svg output of this entry is removed'
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = 'exit 3'
         record = resolve({'name': 'down', 'intent': 'phone'}, palette, folder, {}, kit)

@@ -253,7 +253,7 @@ export function main(argv) {
       return rows.some(row => row.status === 'FAIL') ? 1 : 0;
     }
     // async: the server keeps the process alive, so no exit code is returned
-    case 'mcp': return void import('../mcp/server.mjs').then(server => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
+    case 'mcp': return void import(existsSync(join(ENGINE, 'mcp/server.bundle.mjs')) ? '../mcp/server.bundle.mjs' : '../mcp/server.mjs').then(server => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
     case 'help': case '--help': case '-h': return console.log(USAGE), 0;
     default: throw new Error(`모르는 명령: ${command}\n${USAGE}`);
   }

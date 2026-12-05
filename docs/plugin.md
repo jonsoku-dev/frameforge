@@ -50,11 +50,11 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 
 | 파일 | 호스트 | 하는 일 |
 | --- | --- | --- |
-| `mcp/server.mjs` | 모두 | 도구 20개와 프롬프트 2개. stdio 기본, `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
+| `mcp/server.mjs`, `mcp/server.bundle.mjs` | 모두 | 도구 22개(`doctor`, `setup` 포함)와 프롬프트 2개. 커밋된 `server.bundle.mjs`(`npm run build:mcp`)로 `node_modules` 없는 새 클론에서도 stdio가 바로 뜸. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `check.md`, `studio.md` | Claude Code | `/frameforge:make`, `/frameforge:check`, `/frameforge:studio` |
 | `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |
-| `mcpb/manifest.json`, `mcpb/server/index.mjs` | Claude Desktop | `npm run pack:mcpb` → `dist/frameforge.mcpb`. 설정 값은 엔진 폴더(필수), 프로젝트 폴더, Chrome 경로 |
+| `mcpb/manifest.json`, `mcpb/server/index.mjs` | Claude Desktop | `npm run pack:mcpb` → `dist/frameforge.mcpb`. 설정 값은 엔진 폴더(필수, `npm ci` 전에도 `server.bundle.mjs`로 기동), 프로젝트 폴더, Chrome 경로 |
 | `.codex-plugin/mcp.json` | Codex | 플러그인 폴더에서 `node ./bin/frameforge.mjs mcp`, `tool_timeout_sec` 900 |
 | `mcp.json` | agent-plugins.org 포터블 호스트 | `type: stdio`, `${PLUGIN_ROOT}` |
 | `examples/agents/openai-agents.py` | OpenAI Agents SDK | stdio로 서버를 띄우고 프롬프트를 지시문으로 써서 작품 하나를 만듦. 키는 환경 변수 `OPENAI_API_KEY`만 |
