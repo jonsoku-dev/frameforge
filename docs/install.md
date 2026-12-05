@@ -46,6 +46,8 @@
    npm run dev           # http://127.0.0.1:4317 에서 스튜디오가 열리면 성공. Ctrl+C로 끕니다.
    ```
 
+   기계 부하가 높거나 테스트 결과가 흔들리면 `npm run test:serial`로 직렬 실행합니다.
+
 5. 렌더가 되는지 확인합니다. Chrome을 찾지 못하면 `Set CHROME_PATH to your installed Chrome/Chromium executable.` 오류가 납니다.
 
    ```sh

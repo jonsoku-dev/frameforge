@@ -19,6 +19,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "test": "node --import tsx --test tests/*.test.tsx",
+    "test:serial": "node --import tsx --test --test-concurrency=1 tests/*.test.tsx",
     "render": "node scripts/render.mjs",
     "benchmark": "node --import tsx scripts/benchmark.ts",
     "score": "python3 scripts/assets/score.py",

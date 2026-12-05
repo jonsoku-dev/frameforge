@@ -25,10 +25,12 @@ export interface CheckEntry {
 export interface DoctorProjectInfo {
   root: string;
   films: string;
-  kind: 'user_project' | 'engine_samples';
+  kind: 'user_project' | 'engine_samples' | 'invalid_project';
   isUserProject: boolean;
   usesEngineSamples: boolean;
   hint?: string;
+  detail?: string;
+  fix?: string;
 }
 
 export interface DoctorReport {

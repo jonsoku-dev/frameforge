@@ -59,6 +59,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 | `npm run lint:video -- <entry.tsx>` | 결정성 린트(`Math.random`, `Date.now`, CSS 애니메이션 등)를 돌립니다. |
 | `npm run frame-check -- <video.mp4>` | 빈 화면, 정지, 작은 요소를 잽니다. |
 | `npm test` | 테스트를 돌립니다. |
+| `npm run test:serial` | 테스트를 직렬로 돌립니다. 기계 부하가 높거나 결과가 흔들릴 때 씁니다. |
 
 ### 2. 저장소 밖 프로젝트에서 (CLI)
 

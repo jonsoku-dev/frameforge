@@ -1,9 +1,10 @@
 // Read-only environment and project checks for the Frameforge MCP `doctor` tool.
 // Never installs packages, downloads files, writes bytecode caches, or mutates the workspace.
 import {spawnSync} from 'node:child_process';
-import {accessSync, constants, existsSync, readFileSync, statSync} from 'node:fs';
+import {accessSync, constants, existsSync, lstatSync, readFileSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
+import {hasValidProjectMarker, sameEntity} from '../scripts/audio-guard.mjs';
 
 export const MIN_NODE_MAJOR = 24;
 export const VTRACER_VERSION = '0.6.15';
@@ -456,25 +457,57 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
   );
   const kokoro = checkKokoro(python3.ok, env);
 
-  const hasConfig = existsSync(join(project.root, 'frameforge.json'));
-  const projectInfo = {
-    root: project.root,
-    films: project.films,
-    kind: hasConfig ? 'user_project' : 'engine_samples',
-    isUserProject: hasConfig,
-    usesEngineSamples: !hasConfig,
-    ...(hasConfig ? {} : {hint: 'Defaulting to the engine\'s examples/samples; call project_init with an absolute folder path to create a user project.'}),
-  };
+  const isEngine = sameEntity(project.root, engine);
+  let projectInfo;
+  if (isEngine) {
+    projectInfo = {
+      root: project.root,
+      films: project.films,
+      kind: 'engine_samples',
+      isUserProject: false,
+      usesEngineSamples: true,
+      hint: 'Defaulting to the engine\'s examples/samples; call project_init with an absolute folder path to create a user project.',
+    };
+  } else if (hasValidProjectMarker(project.root)) {
+    projectInfo = {
+      root: project.root,
+      films: project.films,
+      kind: 'user_project',
+      isUserProject: true,
+      usesEngineSamples: false,
+    };
+  } else {
+    const markerPath = join(project.root, 'frameforge.json');
+    const markerInfo = lstatSync(markerPath, {throwIfNoEntry: false});
+    const detail = markerInfo?.isSymbolicLink()
+      ? `${markerPath} is a symbolic link; Frameforge requires a non-symlink regular file frameforge.json (audio generation will reject this project).`
+      : markerInfo && !markerInfo.isFile()
+        ? `${markerPath} is not a regular file; Frameforge requires a non-symlink regular file frameforge.json (audio generation will reject this project).`
+        : `${project.root} does not have a valid regular file frameforge.json (audio generation will reject this project).`;
+    const fix = markerInfo?.isSymbolicLink()
+      ? `Replace the symlink ${markerPath} with a regular frameforge.json file (copy its contents or run \`frameforge init\` in a clean project folder).`
+      : `Create a valid project with a regular frameforge.json file using project_init or \`frameforge init <dir>\`.`;
+    projectInfo = {
+      root: project.root,
+      films: project.films,
+      kind: 'invalid_project',
+      isUserProject: false,
+      usesEngineSamples: false,
+      detail,
+      fix,
+    };
+  }
 
   const required = {node_modules: nodeModules, node, chrome, ffmpeg, ffprobe, python3, numpy};
   const optional = {blender, vtracer, kokoro};
-  const ready = Object.values(required).every(item => item.ok);
+  const ready = Object.values(required).every(item => item.ok) && projectInfo.kind !== 'invalid_project';
   const next = [];
   if (!nodeModules.ok) next.push(`Call setup (runs \`npm ci\` in ${engine}) or run: ${nodeModules.fix}`);
   for (const [name, item] of Object.entries(required)) {
     if (name !== 'node_modules' && !item.ok && item.fix) next.push(`${name}: ${item.fix}`);
   }
-  if (projectInfo.usesEngineSamples) next.push(projectInfo.hint);
+  if (projectInfo.kind === 'invalid_project') next.push(`project: ${projectInfo.fix}`);
+  else if (projectInfo.usesEngineSamples) next.push(projectInfo.hint);
 
   return {ready, engine, project: projectInfo, required, optional, next};
 }

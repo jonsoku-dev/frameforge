@@ -2,6 +2,7 @@ export function entityKey(path: string): [bigint, bigint] | null;
 export function sameEntity(a: string, b: string): boolean;
 export function isWithinEntity(rootDir: string, candidate: string): boolean;
 export function externalProject(engine: string, targetPath?: string): boolean;
+export function hasValidProjectMarker(folder: string): boolean;
 export function projectRoot(engine: string, targetPath?: string): string | null;
 export function hasSymlinkEscape(root: string, target: string): boolean;
 export function rejectSharedAudio(engine: string, file: string, targetPath?: string): void;

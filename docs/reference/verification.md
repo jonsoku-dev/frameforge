@@ -27,6 +27,8 @@ npm run build
 npm run benchmark
 ```
 
+기계 부하가 높거나 테스트 결과가 흔들리면 `npm run test:serial`로 직렬 실행합니다.
+
 `npm run benchmark`는 `compatibility-benchmark.json`에 기록한 원본 관측값을 재생합니다. 원본 기준 엔진을 설치하거나 실행하지 않습니다. 원본의 실제 실행 비교와 fixture 재생 검증은 별개의 증거입니다.
 
 ## REA 벤치마킹 상태

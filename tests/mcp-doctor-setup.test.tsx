@@ -48,7 +48,7 @@ function makeMinimalEngine(dest: string, {includeSource = false} = {}) {
     'scripts/lint.mjs',
     'scripts/brief-check.mjs',
     'mcpb/server/index.mjs',
-    ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs'] : []),
+    ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs', 'scripts/audio-guard.mjs'] : []),
   ];
   for (const rel of files) {
     cpSync(join(ENGINE, rel), join(dest, rel), {recursive: true});
@@ -262,6 +262,92 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
     ], {encoding: 'utf8', env: {...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ''}`, BLENDER_PATH: 'my-blender'}});
     assert.equal(blenderPathCmdParity.status, 0, blenderPathCmdParity.stderr);
     assert.equal(blenderPathCmdParity.stdout.trim(), 'my-blender|0|Blender 4.3.0-path');
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
+test('doctor matches audio-guard project marker validation and reports symlinked or non-file frameforge.json with fix guidance', {
+  skip: process.platform === 'win32' ? 'POSIX symlinks are used' : false,
+}, async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-doctor-marker-')));
+  const realProject = join(scratch, 'real-project');
+  const symlinkProject = join(scratch, 'symlink-project');
+  const dirMarkerProject = join(scratch, 'dir-marker-project');
+  try {
+    const initRun = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'init', realProject], {encoding: 'utf8'});
+    assert.equal(initRun.status, 0, initRun.stderr || initRun.stdout);
+    const filmSlug = `sym-marker-${process.pid}`;
+    const newRun = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'new', filmSlug], {cwd: realProject, encoding: 'utf8'});
+    assert.equal(newRun.status, 0, newRun.stderr || newRun.stdout);
+
+    mkdirSync(join(symlinkProject, 'films'), {recursive: true});
+    cpSync(join(realProject, 'films', filmSlug), join(symlinkProject, 'films', filmSlug), {recursive: true});
+    writeFileSync(join(symlinkProject, 'films', filmSlug, 'audio.json'), JSON.stringify({
+      slug: filmSlug,
+      durationSeconds: 2,
+      bpm: 120,
+      key: 'C major',
+      mood: 'warm',
+      seed: 7,
+      loudness: {I: -16, TP: -1},
+      sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
+      hits: [1],
+      sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+    }));
+    symlinkSync(join(realProject, 'frameforge.json'), join(symlinkProject, 'frameforge.json'));
+
+    mkdirSync(join(dirMarkerProject, 'frameforge.json'), {recursive: true});
+
+    const symlinkUnit = runDoctor({
+      engine: ENGINE,
+      project: {root: symlinkProject, films: join(symlinkProject, 'films')},
+    });
+    assert.equal(symlinkUnit.ready, false);
+    assert.equal(symlinkUnit.project.kind, 'invalid_project');
+    assert.equal(symlinkUnit.project.isUserProject, false);
+    assert.equal(symlinkUnit.project.usesEngineSamples, false);
+    assert.match(symlinkUnit.project.detail ?? '', /symbolic link/i);
+    assert.match(symlinkUnit.project.fix ?? '', /regular frameforge\.json/i);
+    assert.ok(symlinkUnit.next.some(item => item.includes('frameforge.json')));
+
+    const dirMarkerUnit = runDoctor({
+      engine: ENGINE,
+      project: {root: dirMarkerProject, films: join(dirMarkerProject, 'films')},
+    });
+    assert.equal(dirMarkerUnit.ready, false);
+    assert.equal(dirMarkerUnit.project.kind, 'invalid_project');
+    assert.equal(dirMarkerUnit.project.isUserProject, false);
+    assert.equal(dirMarkerUnit.project.usesEngineSamples, false);
+    assert.match(dirMarkerUnit.project.detail ?? '', /not a regular file/i);
+    assert.match(dirMarkerUnit.project.fix ?? '', /frameforge\.json/i);
+
+    const client = new Client({name: 'doctor-marker-test', version: '0'});
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', symlinkProject],
+      cwd: scratch,
+      stderr: 'pipe',
+    }));
+    try {
+      const docRes = await client.callTool({name: 'doctor', arguments: {}}) as Result;
+      assert.ok(!docRes.isError, body(docRes));
+      const report = JSON.parse(body(docRes)) as DoctorReport;
+      assert.equal(report.ready, false);
+      assert.equal(report.project.kind, 'invalid_project');
+      assert.equal(report.project.isUserProject, false);
+      assert.equal(report.project.usesEngineSamples, false);
+      assert.match(report.project.detail ?? '', /symbolic link/i);
+      assert.match(report.project.fix ?? '', /regular frameforge\.json/i);
+
+      const scoreRes = await client.callTool({name: 'score', arguments: {slug: filmSlug}}) as Result;
+      assert.equal(scoreRes.isError, true, 'score rejects symlinked frameforge.json just like doctor');
+      assert.match(body(scoreRes), /non-symlink frameforge\.json/);
+      assert.equal(existsSync(join(ENGINE, 'public/audio/generated', filmSlug)), false, 'score writes nothing to engine');
+      assert.equal(existsSync(join(symlinkProject, 'public/audio/generated', filmSlug)), false, 'score writes nothing to invalid project');
+    } finally {
+      await client.close();
+    }
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }

@@ -23,6 +23,7 @@ npm run dev        # 스튜디오 http://127.0.0.1:4317
 | --- | --- |
 | `npx tsc --noEmit` | TypeScript strict 타입 검사 |
 | `npm test` | `tests/*.test.tsx` 전체(코어, 패키지 오라클 재생, 스튜디오, CLI, 도구) |
+| `npm run test:serial` | 같은 테스트 전체를 직렬 실행(`--test-concurrency=1`). 기계 부하가 높거나 결과가 흔들릴 때 씁니다 |
 | `npm run benchmark` | `compatibility-benchmark.json`의 기준 실행값 재생. 차이가 있으면 종료 코드 1 |
 | `npm run build` | 타입 검사와 Vite 프로덕션 빌드 |
 | `npm run lint:video -- <entry.tsx>` | 작품의 결정성 린트. 바꾼 작품마다 돌립니다 |

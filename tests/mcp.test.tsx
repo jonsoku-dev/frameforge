@@ -224,6 +224,33 @@ test('MCP art, voice, blender and models propagate missing-spec and script failu
     assert.ok(existsSync(join(project, 'films', voiceSlug, 'narration.timing.json')), 'voice writes narration.timing.json into the external film folder');
     assert.equal(existsSync(engineVoiceDir), false, 'voice does not write into engine public/audio/generated');
 
+    const scoreSlug = `score-ext-${process.pid}`;
+    const engineScoreDir = join(ENGINE, 'public/audio/generated', scoreSlug);
+    assert.equal(existsSync(engineScoreDir), false, 'engine generated audio folder starts absent for score');
+    assert.ok(!(await call('film_new', {slug: scoreSlug})).isError);
+    await call('film_files', {
+      slug: scoreSlug,
+      action: 'write',
+      path: 'audio.json',
+      content: JSON.stringify({
+        slug: scoreSlug,
+        durationSeconds: 2,
+        bpm: 120,
+        key: 'C major',
+        mood: 'warm',
+        seed: 7,
+        loudness: {I: -16, TP: -1},
+        sections: [{from: 0, to: 1, energy: 0.4}, {from: 1, to: 2, energy: 0.6}],
+        hits: [1],
+        sfx: [{name: 'pop', preset: 'pop', source: 'synth', length: 0.2}],
+      }),
+    });
+    const goodScore = await call('score', {slug: scoreSlug});
+    assert.ok(!goodScore.isError, body(goodScore));
+    assert.ok(existsSync(join(project, 'public/audio/generated', scoreSlug, 'music.wav')), 'score writes music.wav into the external project');
+    assert.ok(existsSync(join(project, 'public/audio/generated', scoreSlug, 'pop.wav')), 'score writes synth sfx into the external project');
+    assert.equal(existsSync(engineScoreDir), false, 'score does not write into engine public/audio/generated');
+
     await call('film_files', {slug: 'demo-spot', action: 'write', path: '3d.json', content: '{"slug":"BadSlug","shots":[]}'});
     const badBlender = await call('blender', {slug: 'demo-spot', frames: '0-1'});
     assert.equal(badBlender.isError, true);
