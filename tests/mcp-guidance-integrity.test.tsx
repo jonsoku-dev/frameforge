@@ -49,8 +49,6 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'make_explainer', 'make_motion_film', 'tool_timeout_sec',
   // Engine dependency directory.
   'node_modules',
-  // Map data properties and example Poly Haven asset IDs.
-  'adm0_a3', 'iso_a2', 'iso_a3', 'name_ko', 'name_long',
   // GLSL uniforms in the generative recipes and shader API.
   'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
   'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
@@ -65,8 +63,6 @@ const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bnpm\s+test\b/g, label: 'npm test'},
   {pattern: /\bnpx\s+tsx\s+--test\b/g, label: 'npx tsx --test'},
   {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
-  {pattern: /\bnpm\s+run\s+geo\b/g, label: 'npm run geo'},
-  {pattern: /\bgeo\.py\s+--self-check\b/g, label: 'geo.py --self-check'},
   {pattern: /\bnpm\s+run\s+skill:install\b/g, label: 'npm run skill:install'},
   {pattern: /(?<![a-zA-Z0-9-])--inspect\b/g, label: '--inspect', flag: '--inspect'},
   {pattern: /(?<![a-zA-Z0-9-])--review\b/g, label: '--review', flag: '--review'},
@@ -198,7 +194,7 @@ export function validateGuidanceTexts(
         for (const m of line.matchAll(/\bMCP(?:\s+(?:tools?|도구(?:로|인)?)(?:\s+|:\s*)|:\s*)((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
           for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP tool');
         }
-        // Catch "`tool` MCP tool" / "`tool` MCP 도구" (excluding explicit negations like "no MCP `geo` tool" and "`frameforge` MCP tool `read_skill`").
+        // Catch "`tool` MCP tool" / "`tool` MCP 도구" (excluding explicit negations and "`frameforge` MCP tool `read_skill`").
         for (const m of line.matchAll(/`([a-z][a-z0-9_]*)`\s+MCP\s+(?:tool\b|도구)/g)) {
           const at = m.index ?? 0;
           const before = line.slice(Math.max(0, at - 24), at);
@@ -347,7 +343,7 @@ test('all skill, reference, prompt, agent, and command references resolve via re
 
     // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
     const docNames = skillList.filter(name => name.startsWith('docs/'));
-    assert.equal(docNames.length, 10);
+    assert.equal(docNames.length, 9);
     const entries: GuidanceEntry[] = [];
     for (const name of skillList) {
       const res = await call('read_skill', {name});

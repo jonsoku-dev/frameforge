@@ -28,7 +28,6 @@
     "skill:uninstall": "node scripts/skill-uninstall.mjs",
     "art": "python3 scripts/assets/art.py",
     "seam-check": "node scripts/seam-check.mjs",
-    "geo": "python3 scripts/assets/geo.py",
     "mcp": "node bin/frameforge.mjs mcp",
     "build:mcp": "node scripts/build-mcp.mjs",
     "pack:mcpb": "node scripts/pack-mcpb.mjs"

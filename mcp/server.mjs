@@ -140,7 +140,6 @@ export const DOCS_MCP_PREAMBLE =
 /** Engine reference docs exposed read-only through `read_skill` without duplicating files. */
 export const SKILL_DOCS = {
   'docs/blocks-data': 'docs/reference/blocks-data.md',
-  'docs/blocks-maps': 'docs/reference/blocks-maps.md',
   'docs/blocks-text': 'docs/reference/blocks-text.md',
   'docs/effects': 'docs/reference/effects.md',
   'docs/generative': 'docs/reference/generative.md',

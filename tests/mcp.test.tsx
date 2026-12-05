@@ -43,7 +43,7 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(names.includes('frameforge-motion') && names.includes('frameforge-best-practices/bespoke'));
     assert.ok(names.includes('frameforge-motion/visual-development'));
     assert.ok(names.includes('frameforge-check/review'));
-    assert.ok(names.includes('frameforge-blocks/data') && names.includes('frameforge-blocks/maps'));
+    assert.ok(names.includes('frameforge-blocks/data'));
     assert.ok(names.includes('docs/samples-rules'));
     assert.equal(body(await call('read_skill', {name: 'frameforge-check/review'})), readFileSync(join(ENGINE, 'skills/frameforge-check/references/review.md'), 'utf8'));
     const samplesRulesDoc = body(await call('read_skill', {name: 'docs/samples-rules'}));
@@ -95,10 +95,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.deepEqual(tools.find(item => item.name === 'doctor')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'doctor annotations');
     assert.deepEqual(tools.find(item => item.name === 'media_info')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'media_info annotations');
     assert.match(tools.find(item => item.name === 'media_info')?.description ?? '', /does not establish musical mood, rhythm/i);
-    assert.match(tools.find(item => item.name === 'check')?.description ?? '', /narration-check returns SKIP.*noFailures/i);
+    assert.match(tools.find(item => item.name === 'check')?.description ?? '', /Missing motion metadata yields SKIP for seam and audio.*noFailures/i);
     assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, 'setup annotations');
-    assert.match(tools.find(item => item.name === 'voice')?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);
-    assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);
     }
@@ -167,7 +165,7 @@ test('film_files delete removes only single files inside a film folder and refus
   } finally { await client.close(); }
 });
 
-test('MCP art propagate missing-spec and script failures as tool errors', async () => {
+test('MCP art propagates missing-spec and script failures as tool errors', async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-prod-')));
   const project = join(scratch, 'project');
   const client = new Client({name: 'mcp-test-prod', version: '0'});

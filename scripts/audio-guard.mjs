@@ -115,11 +115,10 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const SVG = /^[a-z0-9][a-z0-9-]*\.svg$/;
 export const viteFsPath = path => { const rest = path.slice('/@fs/'.length); return /^[A-Za-z]:\//.test(rest) ? rest : `/${rest}`; };
 export const PROJECT_MEDIA_TYPES = Object.freeze({'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.flac': 'audio/flac', '.aac': 'audio/aac', '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif'});
-/** Extra formats allowed only under `/assets/generated/` (sanitized SVG, GeoJSON, manifests). */
+/** Extra formats allowed only under `/assets/generated/` (sanitized SVG and manifests). */
 export const GENERATED_ASSET_TYPES = Object.freeze({
   ...PROJECT_MEDIA_TYPES,
   '.svg': 'image/svg+xml',
-  '.geojson': 'application/geo+json',
   '.json': 'application/json',
 });
 

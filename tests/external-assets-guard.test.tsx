@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import {copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {createServer as createHttpServer, request as httpRequest} from 'node:http';
+import {request as httpRequest} from 'node:http';
 import {createServer as createNetServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {basename, join, relative, resolve} from 'node:path';
 import test from 'node:test';
-import {pathToFileURL} from 'node:url';
 import {
   externalProject, GENERATED_ASSET_TYPES, parseGeneratedAssetPath,
   PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity,
@@ -70,38 +69,15 @@ function spawnAsync(command: string, args: string[], options: {cwd: string; env:
   });
 }
 
-async function startMockNaturalEarth(): Promise<{url: string; close: () => Promise<void>}> {
-  const geo = {
-    type: 'FeatureCollection',
-    features: [
-      {type: 'Feature', properties: {NAME: 'Alpha', ISO_A3: 'AAA', ADM0_A3: 'AAA'}, geometry: {type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]}},
-      {type: 'Feature', properties: {NAME: 'Beta', ISO_A3: 'BBB', ADM0_A3: 'BBB'}, geometry: {type: 'Polygon', coordinates: [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]]}},
-    ],
-  };
-  const server = createHttpServer((req, res) => {
-    if (req.url === '/ne_110m_admin_0_countries.geojson') {
-      res.writeHead(200, {'content-type': 'application/json'});
-      res.end(JSON.stringify(geo));
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const port = (server.address() as {port: number}).port;
-  return {url: `http://127.0.0.1:${port}`, close: () => new Promise<void>(done => server.close(() => done()))};
-}
-
-test('two external projects with the same slug isolate art and geo outputs without touching engine public', {timeout: 60000}, async () => {
+test('two external projects with the same slug isolate art outputs without touching engine public', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-ext-assets-iso-'));
   const slug = `asset-iso-${randomBytes(4).toString('hex')}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
   const nestedInEngine = mkdtempSync(join(engine, 'guard-asset-nested-'));
-  const ne = await startMockNaturalEarth();
   try {
     const projA = join(temp, 'proj-a');
     const projB = join(temp, 'proj-b');
-    for (const [proj, color, iso] of [[projA, '#ff0000', 'AAA'], [projB, '#0000ff', 'BBB']] as const) {
+    for (const [proj, color] of [[projA, '#ff0000'], [projB, '#0000ff']] as const) {
       const film = join(proj, 'films', slug);
       mkdirSync(film, {recursive: true});
       writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
@@ -114,34 +90,23 @@ test('two external projects with the same slug isolate art and geo outputs witho
           {name: 'cup', intent: 'steaming coffee mug', source: 'kit'},
         ],
       }));
-      writeFileSync(join(film, 'geo.json'), JSON.stringify({
-        slug,
-        items: [{name: 'region', layer: 'countries', filter: {iso_a3: [iso]}}],
-      }));
-
-      const env = cleanEnv({FRAMEFORGE_PROJECT: proj, NATURAL_EARTH_BASE: ne.url});
+      const env = cleanEnv({FRAMEFORGE_PROJECT: proj});
       const artRun = await spawnAsync('python3', [join(engine, 'scripts/assets/art.py'), join(film, 'assets.json')], {cwd: engine, env});
       assert.equal(artRun.status, 0, `${artRun.stdout}\n${artRun.stderr}`);
-      const geoRun = await spawnAsync('python3', [join(engine, 'scripts/assets/geo.py'), join(film, 'geo.json')], {cwd: engine, env});
-      assert.equal(geoRun.status, 0, `${geoRun.stdout}\n${geoRun.stderr}`);
 
       const genDir = join(proj, 'public/assets/generated', slug);
       assert.ok(existsSync(join(genDir, 'hero.svg')), 'art wrote hero.svg inside project');
       assert.ok(existsSync(join(genDir, 'assets.json')), 'art wrote manifest inside project');
-      assert.ok(existsSync(join(genDir, 'geo/region.geojson')), 'geo wrote geojson inside project');
-      assert.ok(existsSync(join(film, 'geo.lock.json')), 'geo.lock.json stays next to spec');
       assert.equal(existsSync(engineSlugDir), false, 'engine public/assets/generated stays clean');
     }
 
     assert.match(readFileSync(join(projA, 'public/assets/generated', slug, 'hero.svg'), 'utf8'), /#ff0000/);
     assert.match(readFileSync(join(projB, 'public/assets/generated', slug, 'hero.svg'), 'utf8'), /#0000ff/);
-    assert.match(readFileSync(join(projA, 'public/assets/generated', slug, 'geo/region.geojson'), 'utf8'), /"AAA"/);
-    assert.match(readFileSync(join(projB, 'public/assets/generated', slug, 'geo/region.geojson'), 'utf8'), /"BBB"/);
 
     // Cross-project spec rejected when FRAMEFORGE_PROJECT points to another project.
-    for (const [script, specFile] of [['art.py', 'assets.json'], ['geo.py', 'geo.json']] as const) {
+    for (const [script, specFile] of [['art.py', 'assets.json']] as const) {
       const cross = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(projB, 'films', slug, specFile)], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA, NATURAL_EARTH_BASE: ne.url}),
+        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA}),
       });
       assert.notEqual(cross.status, 0, `${script} must reject cross-project spec`);
       assert.match(cross.stderr, /must stay within FRAMEFORGE_PROJECT/);
@@ -151,10 +116,9 @@ test('two external projects with the same slug isolate art and geo outputs witho
     const orphanFilm = join(temp, 'orphan/films', slug);
     mkdirSync(orphanFilm, {recursive: true});
     writeFileSync(join(orphanFilm, 'assets.json'), JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'}, assets: [{name: 'cup', intent: 'cup', source: 'kit'}]}));
-    writeFileSync(join(orphanFilm, 'geo.json'), JSON.stringify({slug, items: [{name: 'world', layer: 'countries'}]}));
-    for (const [script, specFile] of [['art.py', 'assets.json'], ['geo.py', 'geo.json']] as const) {
+    for (const [script, specFile] of [['art.py', 'assets.json']] as const) {
       const res = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(orphanFilm, specFile)], {
-        cwd: engine, env: cleanEnv({NATURAL_EARTH_BASE: ne.url}),
+        cwd: engine, env: cleanEnv(),
       });
       assert.notEqual(res.status, 0, `${script} must refuse orphan spec`);
       assert.match(res.stderr, /requires a Frameforge project/);
@@ -165,15 +129,14 @@ test('two external projects with the same slug isolate art and geo outputs witho
     const nestedFilm = join(nestedInEngine, 'films', slug);
     mkdirSync(nestedFilm, {recursive: true});
     writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
-    writeFileSync(join(nestedFilm, 'geo.json'), JSON.stringify({slug, items: [{name: 'world', layer: 'countries'}]}));
-    const nestedRun = await spawnAsync('python3', [join(engine, 'scripts/assets/geo.py'), join(nestedFilm, 'geo.json')], {
-      cwd: engine, env: cleanEnv({NATURAL_EARTH_BASE: ne.url}),
+    writeFileSync(join(nestedFilm, 'assets.json'), readFileSync(join(orphanFilm, 'assets.json')));
+    const nestedRun = await spawnAsync('python3', [join(engine, 'scripts/assets/art.py'), join(nestedFilm, 'assets.json')], {
+      cwd: engine, env: cleanEnv(),
     });
     assert.equal(nestedRun.status, 0, nestedRun.stderr);
-    assert.ok(existsSync(join(nestedInEngine, 'public/assets/generated', slug, 'geo/world.geojson')));
+    assert.ok(existsSync(join(nestedInEngine, 'public/assets/generated', slug, 'assets.json')));
     assert.equal(existsSync(engineSlugDir), false, 'nested project did not write into engine public/assets/generated');
   } finally {
-    await ne.close();
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(nestedInEngine, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
@@ -345,20 +308,6 @@ else:
     assert.equal(engineRun.status, 0, engineRun.stderr);
     assert.match(readFileSync(join(engineAssets, 'hero.svg'), 'utf8'), /read parity fixture/);
 
-    const detected = pyEval(`
-import geo
-checks = [lambda: geo.fetch(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False)]
-blocked = []
-for check in checks:
-    try:
-        check()
-    except SystemExit as e:
-        blocked.append("engine public/assets/generated" in str(e))
-    else:
-        blocked.append(False)
-print(json.dumps(blocked))
-`);
-    assert.deepEqual(detected, [true], 'local download inputs use the same rule');
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
@@ -369,7 +318,7 @@ print(json.dumps(blocked))
   }
 });
 
-test('art.py and geo.py refuse symlinked and hard-linked output entries', {timeout: 60000}, async () => {
+test('art.py refuses symlinked and hard-linked output entries', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-asset-links-'));
   const slug = `link-${randomBytes(4).toString('hex')}`;
   const sentinelDir = join(engine, 'public/assets/generated', slug);
@@ -377,18 +326,14 @@ test('art.py and geo.py refuse symlinked and hard-linked output entries', {timeo
   const sentinelSvg = join(sentinelDir, 'hero.svg');
   const sentinelJson = join(sentinelDir, 'assets.json');
   const sentinelCredits = join(sentinelDir, 'CREDITS.md');
-  const sentinelGeo = join(sentinelDir, 'world.geojson');
   const sentinelMissing = join(sentinelDir, 'must-not-exist');
   writeFileSync(sentinelSvg, 'ENGINE_SVG_SENTINEL');
   writeFileSync(sentinelJson, '{"sentinel":true}');
   writeFileSync(sentinelCredits, 'ENGINE_CREDITS_SENTINEL');
-  writeFileSync(sentinelGeo, 'ENGINE_GEO_SENTINEL');
   const before = {
     svg: hash(sentinelSvg), json: hash(sentinelJson), credits: hash(sentinelCredits),
-    geo: hash(sentinelGeo),
   };
 
-  const ne = await startMockNaturalEarth();
 
   const makeProj = (name: string) => {
     const proj = join(temp, name);
@@ -402,12 +347,10 @@ test('art.py and geo.py refuse symlinked and hard-linked output entries', {timeo
       slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
       assets: [{name: 'hero', intent: 'box', source: 'host', file: `films/${slug}/src.svg`, recolor: false}],
     }));
-    writeFileSync(join(film, 'geo.json'), JSON.stringify({slug, items: [{name: 'world', layer: 'countries'}]}));
     return {proj, film, genDir};
   };
 
   try {
-    // 1. art.py symlink & hardlink rejections
     for (const [label, linkRel, target] of [
       ['hero.svg symlink', 'hero.svg', sentinelSvg],
       ['hero.svg broken symlink', 'hero.svg', sentinelMissing],
@@ -436,42 +379,12 @@ test('art.py and geo.py refuse symlinked and hard-linked output entries', {timeo
       assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_SENTINEL');
     }
 
-    // 3. geo.py symlink & hardlink rejections
-    for (const [label, setup] of [
-      ['geo dir symlink', (genDir: string) => symlinkSync(sentinelDir, join(genDir, 'geo'), 'dir')],
-      ['geojson symlink', (genDir: string) => { mkdirSync(join(genDir, 'geo'), {recursive: true}); symlinkSync(sentinelGeo, join(genDir, 'geo/world.geojson')); }],
-      ['broken geojson symlink', (genDir: string) => { mkdirSync(join(genDir, 'geo'), {recursive: true}); symlinkSync(sentinelMissing, join(genDir, 'geo/world.geojson')); }],
-    ] as const) {
-      const {proj, film, genDir} = makeProj(`geo-${label.replace(/[^a-z0-9]+/gi, '-')}`);
-      setup(genDir);
-      const run = await spawnAsync('python3', [join(engine, 'scripts/assets/geo.py'), join(film, 'geo.json')], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, NATURAL_EARTH_BASE: ne.url}),
-      });
-      assert.notEqual(run.status, 0, `geo.py must reject ${label}`);
-      assert.match(run.stderr, /symlink/i, label);
-    }
-    {
-      const {proj, film, genDir} = makeProj('geo-hardlink');
-      mkdirSync(join(genDir, 'geo'), {recursive: true});
-      const other = join(temp, 'geo-hardlink-src.geojson');
-      writeFileSync(other, 'HARDLINK_GEO');
-      linkSync(other, join(genDir, 'geo/world.geojson'));
-      const run = await spawnAsync('python3', [join(engine, 'scripts/assets/geo.py'), join(film, 'geo.json')], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, NATURAL_EARTH_BASE: ne.url}),
-      });
-      assert.notEqual(run.status, 0, 'geo.py must reject hard-linked geojson');
-      assert.match(run.stderr, /hard-linked/i);
-      assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_GEO');
-    }
-
     // Verify all engine sentinels remained untouched.
     assert.equal(hash(sentinelSvg), before.svg);
     assert.equal(hash(sentinelJson), before.json);
     assert.equal(hash(sentinelCredits), before.credits);
-    assert.equal(hash(sentinelGeo), before.geo);
     assert.equal(existsSync(sentinelMissing), false);
   } finally {
-    await ne.close();
     rmSync(sentinelDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }
@@ -490,11 +403,10 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
 
   const proj = join(temp, 'project');
   const projGen = join(proj, 'public/assets/generated', slug);
-  mkdirSync(join(projGen, 'geo'), {recursive: true});
+  mkdirSync(projGen, {recursive: true});
   mkdirSync(join(proj, 'films', slug), {recursive: true});
   writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
   writeFileSync(join(projGen, 'own.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#123456"/></svg>');
-  writeFileSync(join(projGen, 'geo/world.geojson'), '{"type":"FeatureCollection","features":[]}');
   writeFileSync(join(projGen, 'evil.html'), '<html><body>nope</body></html>');
   writeFileSync(join(projGen, 'evil.js'), 'alert(1)');
   symlinkSync(join(engineSlugDir, 'only-engine.svg'), join(projGen, 'linked.svg'));
@@ -506,7 +418,6 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
   assert.equal(PROJECT_MEDIA_TYPES['.svg'], undefined);
   assert.equal(PROJECT_MEDIA_TYPES['.html'], undefined);
   assert.equal(GENERATED_ASSET_TYPES['.svg'], 'image/svg+xml');
-  assert.equal(GENERATED_ASSET_TYPES['.geojson'], 'application/geo+json');
   assert.equal(GENERATED_ASSET_TYPES['.html'], undefined);
   assert.equal(GENERATED_ASSET_TYPES['.js'], undefined);
 
@@ -528,7 +439,6 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
     // Project-local generated assets served with correct MIME types.
     for (const [urlPath, expectedMime, expectedText] of [
       [`/assets/generated/${slug}/own.svg`, 'image/svg+xml', '#123456'],
-      [`/assets/generated/${slug}/geo/world.geojson`, 'application/geo+json', 'FeatureCollection'],
     ] as const) {
       const res = await rawReq(port, urlPath);
       assert.equal(res.status, 200, `${urlPath}: ${res.body}`);
