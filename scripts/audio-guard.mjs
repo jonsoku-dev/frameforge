@@ -142,14 +142,6 @@ function findProjectMarker(start, stopAt = null, includeSelf = true) {
   }
 }
 
-function findProjectRoot(start, stopAt = null) {
-  // Stop at the nearest frameforge.json even if it is a broken symlink (matches Python os.path.lexists).
-  // A symlinked or non-file frameforge.json is never trusted as a valid project root.
-  const folder = findProjectMarker(start, stopAt, true);
-  if (!folder || !hasValidProjectMarker(folder)) return null;
-  return realpathSync.native(folder);
-}
-
 /** True if `target` (or any ancestor below `root`) goes through a symlink (valid or broken) or escapes `root`. */
 export function hasSymlinkEscape(root, target) {
   const rootKey = entityKey(root);
@@ -167,46 +159,113 @@ export function hasSymlinkEscape(root, target) {
   }
 }
 
-/** Canonical root of the external project (via FRAMEFORGE_PROJECT or frameforge.json above targetPath/VIDEO_ENTRY), or null for the engine itself. */
-export function projectRoot(engine, targetPath) {
-  const envProject = process.env.FRAMEFORGE_PROJECT;
-  const candidate = targetPath ?? process.env.VIDEO_ENTRY;
-  if (envProject) {
-    if (sameEntity(envProject, engine)) return null;
-    const {existing, symlinkError} = deepestExisting(envProject);
-    if (symlinkError || !hasValidProjectMarker(existing)) return null;
-    if (candidate) {
-      if (hasSymlinkEscape(envProject, candidate)) return null;
-      if (findProjectMarker(candidate, existing, false) !== null) return null;
-    }
-    return realpathSync.native(existing);
+function lexicalOwner(engineRoot, pathAbs) {
+  const prefixes = [];
+  let cur = resolve(pathAbs);
+  while (true) {
+    prefixes.push(cur);
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
   }
-  if (!candidate) return null;
-  if (deepestExisting(candidate).symlinkError) return null;
-  const stopAt = isWithinEntity(engine, candidate) ? engine : null;
-  const found = findProjectRoot(candidate, stopAt);
-  if (!found || hasSymlinkEscape(found, candidate)) return null;
-  return found;
+  prefixes.reverse();
+  let kind = 'orphan';
+  let root = null;
+  for (const p of prefixes) {
+    const info = lstatOrNull(p);
+    if (!info) break;
+    if (info.isSymbolicLink()) {
+      if (kind !== 'orphan') break;
+      const d = deepestExisting(p);
+      if (d.symlinkError || !statOrNull(p) || isWithinEntity(engineRoot, p) || findProjectMarker(p, null, true) !== null) {
+        break;
+      }
+      continue;
+    }
+    if (!info.isDirectory()) continue;
+    if (sameEntity(p, engineRoot)) {
+      kind = 'engine';
+      root = engineRoot;
+    } else if (lstatOrNull(resolve(p, 'frameforge.json'))) {
+      if (hasValidProjectMarker(p)) {
+        kind = 'project';
+        root = realpathSync.native(p);
+      } else {
+        kind = 'invalid_project';
+        root = p;
+      }
+    }
+  }
+  return {kind, root};
 }
 
-export const externalProject = (engine, targetPath) => {
-  if (process.env.FRAMEFORGE_PROJECT && !sameEntity(process.env.FRAMEFORGE_PROJECT, engine)) return true;
-  const candidate = targetPath ?? process.env.VIDEO_ENTRY;
-  if (candidate) {
-    if (!isWithinEntity(engine, candidate)) return true;
-    const {existing, tail, symlinkError} = deepestExisting(candidate);
-    if (symlinkError) return true;
-    const entryInfo = lstatOrNull(existing);
-    let folder = (tail.length > 0 || entryInfo?.isDirectory()) ? existing : dirname(existing);
-    while (!sameEntity(folder, engine)) {
-      if (lstatOrNull(resolve(folder, 'frameforge.json'))) return true;
-      const parent = dirname(folder);
-      if (parent === folder) break;
-      folder = parent;
+function resolvedOwner(engineRoot, pathAbs) {
+  const d = deepestExisting(pathAbs);
+  if (d.symlinkError) return {kind: 'error', root: null};
+  if (isWithinEntity(engineRoot, pathAbs)) {
+    const nested = findProjectMarker(pathAbs, engineRoot, true);
+    if (nested !== null) {
+      return hasValidProjectMarker(nested)
+        ? {kind: 'project', root: realpathSync.native(nested)}
+        : {kind: 'invalid_project', root: nested};
     }
+    return {kind: 'engine', root: engineRoot};
   }
+  const found = findProjectMarker(pathAbs, null, true);
+  if (found !== null) {
+    return hasValidProjectMarker(found)
+      ? {kind: 'project', root: realpathSync.native(found)}
+      : {kind: 'invalid_project', root: found};
+  }
+  return {kind: 'orphan', root: null};
+}
+
+function sameOwner(a, b) {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'engine' || a.kind === 'orphan') return true;
+  if (a.kind === 'project') return !!(a.root && b.root && sameEntity(a.root, b.root));
   return false;
-};
+}
+
+function classifyOwner(engine, targetPath) {
+  const engineRoot = canonicalNative(engine);
+  const envProject = process.env.FRAMEFORGE_PROJECT;
+  const candidate = targetPath ?? process.env.VIDEO_ENTRY;
+  if (envProject && !sameEntity(envProject, engineRoot)) {
+    const {existing, symlinkError} = deepestExisting(envProject);
+    if (symlinkError || !hasValidProjectMarker(existing)) return {kind: 'invalid', root: null};
+    const projRoot = realpathSync.native(existing);
+    if (candidate) {
+      if (deepestExisting(candidate).symlinkError) return {kind: 'invalid', root: null};
+      if (hasSymlinkEscape(envProject, candidate)) return {kind: 'invalid', root: null};
+      if (findProjectMarker(candidate, existing, false) !== null) return {kind: 'invalid', root: null};
+    }
+    return {kind: 'project', root: projRoot};
+  }
+  if (!candidate) return {kind: 'engine', root: engineRoot};
+  if (deepestExisting(candidate).symlinkError) return {kind: 'invalid', root: null};
+  const lex = lexicalOwner(engineRoot, candidate);
+  const real = resolvedOwner(engineRoot, candidate);
+  if (lex.kind === 'invalid_project' || real.kind === 'invalid_project' || !sameOwner(lex, real)) {
+    return {kind: 'invalid', root: null};
+  }
+  if (real.kind === 'engine') return {kind: 'engine', root: engineRoot};
+  if (real.kind === 'project') {
+    if (envProject) return {kind: 'invalid', root: null};
+    if (hasSymlinkEscape(real.root, candidate)) return {kind: 'invalid', root: null};
+    return {kind: 'project', root: real.root};
+  }
+  if (envProject) return {kind: 'invalid', root: null};
+  return {kind: 'orphan', root: null};
+}
+
+/** Canonical root of the external project (via FRAMEFORGE_PROJECT or frameforge.json above targetPath/VIDEO_ENTRY), or null for the engine itself. */
+export function projectRoot(engine, targetPath) {
+  const owner = classifyOwner(engine, targetPath);
+  return owner.kind === 'project' ? owner.root : null;
+}
+
+export const externalProject = (engine, targetPath) => classifyOwner(engine, targetPath).kind !== 'engine';
 
 /** An explicitly named, non-symlink project public file wins over engine public. */
 export function projectPublicMedia(engine, src, explicitProject) {

@@ -728,6 +728,7 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
   const temp = mkdtempSync(join(tmpdir(), 'ff-parity-'));
   const realTemp = realpathSync.native(temp);
   const nestedInEngine = mkdtempSync(join(engine, 'guard-parity-nested-'));
+  const engLinkDir = mkdtempSync(join(engine, 'guard-parity-link-'));
   const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
   delete process.env.FRAMEFORGE_PROJECT;
   delete process.env.VIDEO_ENTRY;
@@ -746,26 +747,45 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
   try {
     const proj = join(temp, 'proj');
     const projReal = join(realTemp, 'proj');
+    const otherProj = join(temp, 'other-proj');
+    const otherProjReal = join(realTemp, 'other-proj');
     const projLink = join(temp, 'proj-link');
     const childProj = join(proj, 'child-proj');
     const orphanDir = join(temp, 'orphan');
     const mockEng = join(realTemp, 'mock-engine');
     mkdirSync(join(proj, 'films/spot'), {recursive: true});
+    mkdirSync(join(otherProj, 'films/spot'), {recursive: true});
     mkdirSync(join(childProj, 'films/spot'), {recursive: true});
     mkdirSync(join(nestedInEngine, 'films/spot'), {recursive: true});
     mkdirSync(join(orphanDir, 'films/spot'), {recursive: true});
     mkdirSync(join(mockEng, 'public/audio'), {recursive: true}); // generated does NOT exist yet
     writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(otherProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     writeFileSync(join(childProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     symlinkSync(projReal, projLink, 'dir');
 
     const projSpec = join(proj, 'films/spot/audio.json');
+    const otherProjSpec = join(otherProj, 'films/spot/audio.json');
     const childSpec = join(childProj, 'films/spot/audio.json');
     const nestedSpec = join(nestedInEngine, 'films/spot/audio.json');
     const orphanSpec = join(orphanDir, 'films/spot/audio.json');
     const engSpec = join(engine, 'examples/samples/cafe-morning/audio.json');
-    for (const p of [projSpec, childSpec, nestedSpec, orphanSpec]) writeFileSync(p, '{}');
+    for (const p of [projSpec, otherProjSpec, childSpec, nestedSpec, orphanSpec]) writeFileSync(p, '{}');
+
+    // Cross-owner directory symlinks: project -> engine, project -> other project, engine -> project.
+    const projToEngSub = join(proj, 'link-eng-samples');
+    symlinkSync(join(engine, 'examples/samples'), projToEngSub, 'dir');
+    const projToEngRoot = join(proj, 'link-eng-root');
+    symlinkSync(engine, projToEngRoot, 'dir');
+    const projToOtherRoot = join(proj, 'link-other-root');
+    symlinkSync(otherProjReal, projToOtherRoot, 'dir');
+    const projToOtherSub = join(proj, 'link-other-films');
+    symlinkSync(join(otherProjReal, 'films'), projToOtherSub, 'dir');
+    const engToOtherProj = join(engLinkDir, 'link-other-proj');
+    symlinkSync(otherProjReal, engToOtherProj, 'dir');
+    const engToNestedProj = join(engLinkDir, 'link-nested-proj');
+    symlinkSync(nestedInEngine, engToNestedProj, 'dir');
 
     const brokenSpec = join(proj, 'broken-spec.json');
     symlinkSync(join(proj, 'does-not-exist.json'), brokenSpec);
@@ -852,7 +872,29 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity tabl
       ['FRAMEFORGE_PROJECT=proj + nested child spec', childSpec, projReal, 'reject_or_orphan', null],
       ['FRAMEFORGE_PROJECT=proj + engine sample', engSpec, projReal, 'reject_or_orphan', null],
       ['FRAMEFORGE_PROJECT=ENGINE + engine sample', engSpec, engine, 'engine', null],
+      ['engine sample without FRAMEFORGE_PROJECT', engSpec, null, 'engine', null],
       ['orphan spec', orphanSpec, null, 'reject_or_orphan', null],
+      // Cross-owner symlinks: project folder -> engine (with and without FRAMEFORGE_PROJECT)
+      ['proj folder -> engine/examples/samples (unset)', join(projToEngSub, 'cafe-morning/audio.json'), null, 'reject_or_orphan', null],
+      ['proj folder -> engine/examples/samples (env=proj)', join(projToEngSub, 'cafe-morning/audio.json'), projReal, 'reject_or_orphan', null],
+      ['proj folder -> engine/examples/samples (env=ENGINE)', join(projToEngSub, 'cafe-morning/audio.json'), engine, 'reject_or_orphan', null],
+      ['proj folder -> engine root (unset)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), null, 'reject_or_orphan', null],
+      ['proj folder -> engine root (env=proj)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), projReal, 'reject_or_orphan', null],
+      ['proj folder -> engine root (env=ENGINE)', join(projToEngRoot, 'examples/samples/cafe-morning/audio.json'), engine, 'reject_or_orphan', null],
+      // Cross-owner symlinks: project folder -> other project (with and without FRAMEFORGE_PROJECT)
+      ['proj folder -> otherProj root (unset)', join(projToOtherRoot, 'films/spot/audio.json'), null, 'reject_or_orphan', null],
+      ['proj folder -> otherProj root (env=proj)', join(projToOtherRoot, 'films/spot/audio.json'), projReal, 'reject_or_orphan', null],
+      ['proj folder -> otherProj root (env=otherProj)', join(projToOtherRoot, 'films/spot/audio.json'), otherProjReal, 'reject_or_orphan', null],
+      ['proj folder -> otherProj/films (unset)', join(projToOtherSub, 'spot/audio.json'), null, 'reject_or_orphan', null],
+      ['proj folder -> otherProj/films (env=proj)', join(projToOtherSub, 'spot/audio.json'), projReal, 'reject_or_orphan', null],
+      ['proj folder -> otherProj/films (env=otherProj)', join(projToOtherSub, 'spot/audio.json'), otherProjReal, 'reject_or_orphan', null],
+      // Cross-owner symlinks: engine folder -> project (with and without FRAMEFORGE_PROJECT)
+      ['engine folder -> otherProj (unset)', join(engToOtherProj, 'films/spot/audio.json'), null, 'reject_or_orphan', null],
+      ['engine folder -> otherProj (env=ENGINE)', join(engToOtherProj, 'films/spot/audio.json'), engine, 'reject_or_orphan', null],
+      ['engine folder -> otherProj (env=otherProj)', join(engToOtherProj, 'films/spot/audio.json'), otherProjReal, 'reject_or_orphan', null],
+      ['engine folder -> nestedInEngine (unset)', join(engToNestedProj, 'films/spot/audio.json'), null, 'reject_or_orphan', null],
+      ['engine folder -> nestedInEngine (env=ENGINE)', join(engToNestedProj, 'films/spot/audio.json'), engine, 'reject_or_orphan', null],
+      ['engine folder -> nestedInEngine (env=nestedInEngine)', join(engToNestedProj, 'films/spot/audio.json'), realpathSync.native(nestedInEngine), 'reject_or_orphan', null],
     ];
     for (const [label, specP, envP, expectKind, expectRoot] of ownerCases) {
       if (envP) process.env.FRAMEFORGE_PROJECT = envP; else delete process.env.FRAMEFORGE_PROJECT;
@@ -896,5 +938,97 @@ except SystemExit as e:
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
     rmSync(temp, {recursive: true, force: true});
     rmSync(nestedInEngine, {recursive: true, force: true});
+    rmSync(engLinkDir, {recursive: true, force: true});
+  }
+});
+
+test('external project with symlinked films folder into engine cannot write engine shared audio or bypass Studio R(b) guard', {timeout: 60000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-gp-symlink-'));
+  const realTemp = realpathSync.native(temp);
+  const slug = `gp-guard-${randomBytes(4).toString('hex')}`;
+  const engDummyDir = mkdtempSync(join(engine, 'guard-gp-dummy-'));
+  const engGenDir = join(engine, 'public/audio/generated', slug);
+  mkdirSync(engGenDir, {recursive: true});
+  const engVoice = join(engGenDir, 'voice.wav');
+  const engSfx = join(engGenDir, 'sfx.json');
+  writeFileSync(engVoice, 'GP_ENGINE_SENTINEL_VOICE');
+  writeFileSync(engSfx, '{"sentinel":"gp-engine-sfx"}');
+  const engVoiceBefore = hash(engVoice);
+  const engSfxBefore = hash(engSfx);
+
+  const envClean: NodeJS.ProcessEnv = {...process.env};
+  delete envClean.FRAMEFORGE_PROJECT;
+  delete envClean.VIDEO_ENTRY;
+
+  try {
+    // 1. W: voice.py via <ext-gp>/films(symlink->engine)/<slug>/narration.json without FRAMEFORGE_PROJECT must fail and leave engine untouched.
+    mkdirSync(join(engDummyDir, slug), {recursive: true});
+    writeFileSync(join(engDummyDir, slug, 'narration.json'), JSON.stringify({
+      slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'a', text: 'grandparent symlink write test'}],
+    }));
+    const extGp = join(realTemp, 'ext-gp');
+    mkdirSync(extGp, {recursive: true});
+    writeFileSync(join(extGp, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(engDummyDir, join(extGp, 'films'), 'dir');
+
+    const voiceRun = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(extGp, 'films', slug, 'narration.json')], {
+      cwd: engine, env: envClean, encoding: 'utf8',
+    });
+    assert.notEqual(voiceRun.status, 0, 'voice.py must refuse symlinked ancestor crossing from external project into engine');
+    assert.equal(hash(engVoice), engVoiceBefore, 'engine voice.wav must remain untouched');
+
+    // 2. R(c)/R(b): Studio with VIDEO_ENTRY=<ext-gp-samples>/films(symlink->engine/examples/samples)/cafe-morning/entry.tsx must reject engine shared audio.
+    const extSamples = join(realTemp, 'ext-gp-samples');
+    mkdirSync(extSamples, {recursive: true});
+    writeFileSync(join(extSamples, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(join(engine, 'examples/samples'), join(extSamples, 'films'), 'dir');
+
+    const startStudio = async (envExtra: Record<string, string>) => {
+      const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
+      const address = socket.address(); assert.ok(address && typeof address !== 'string');
+      const port = address.port; await new Promise<void>(done => socket.close(() => done()));
+      const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+        cwd: engine, env: {...envClean, ...envExtra}, stdio: 'pipe',
+      });
+      let logs = ''; child.stderr.on('data', c => { logs += String(c); });
+      let ready = false;
+      for (let i = 0; i < 200 && !ready; i++) {
+        if (child.exitCode !== null) throw new Error(logs);
+        try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
+      }
+      assert.ok(ready, logs);
+      return {port, stop: async () => { child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done())); }};
+    };
+
+    const gpStudio = await startStudio({VIDEO_ENTRY: join(extSamples, 'films/cafe-morning/entry.tsx')});
+    try {
+      const res = await rawReq(gpStudio.port, `/audio/generated/${slug}/voice.wav`);
+      assert.equal(res.status, 403, 'Studio must classify symlink-into-engine VIDEO_ENTRY as external and block engine shared audio');
+      assert.doesNotMatch(res.body, /GP_ENGINE_SENTINEL_VOICE/);
+    } finally { await gpStudio.stop(); }
+
+    // 3. R(b): POST /api/request with process.json symlinked to engine shared sfx.json must return 403 without reading or modifying it.
+    const reqProj = join(realTemp, 'req-proj');
+    mkdirSync(join(reqProj, 'films/spot-req'), {recursive: true});
+    writeFileSync(join(reqProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(reqProj, 'films/spot-req/entry.tsx'), '<Composition id="ReqSpot" fps={30} durationInFrames={60} />\n');
+    symlinkSync(engSfx, join(reqProj, 'films/spot-req/process.json'));
+
+    const reqStudio = await startStudio({FRAMEFORGE_PROJECT: reqProj, VIDEO_ENTRY: join(reqProj, 'films/spot-req/entry.tsx')});
+    try {
+      const res = await fetch(`http://127.0.0.1:${reqStudio.port}/api/request`, {
+        method: 'POST',
+        headers: {Origin: `http://127.0.0.1:${reqStudio.port}`, 'Content-Type': 'application/json'},
+        body: JSON.stringify({compositionId: 'ReqSpot', text: 'test request'}),
+      });
+      const text = await res.text();
+      assert.equal(res.status, 403, `POST /api/request must reject process.json symlinked to engine shared audio: ${text}`);
+      assert.doesNotMatch(text, /process\.json needs a brief path|gp-engine-sfx/);
+      assert.equal(hash(engSfx), engSfxBefore, 'engine sfx.json must remain untouched');
+    } finally { await reqStudio.stop(); }
+  } finally {
+    rmSync(engDummyDir, {recursive: true, force: true});
+    rmSync(engGenDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
   }
 });

@@ -40,6 +40,7 @@ export function faultInKorean(error: unknown, frame?: number): string {
 
 /** Appends a run through scripts/process.mjs, the single writer of process.json (3.7). */
 export async function appendRun(root: string, folder: string, run: Record<string, unknown>): Promise<Record<string, unknown>> {
+  rejectSharedAudio(ENGINE, join(root, folder, 'process.json'));
   const file = join(ENGINE, 'scripts/process.mjs');
   if (!existsSync(file)) throw new Error('scripts/process.mjs가 없어 기록하지 못했습니다.');
   const module = await import(`${pathToFileURL(file).href}?v=${Date.now()}`) as ProcessModule;

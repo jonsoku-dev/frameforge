@@ -207,6 +207,7 @@ export function studioApi(root: string, entryInput: string, engineRoot: string =
       const changes = Array.isArray(input.changes) ? input.changes.filter((item): item is string => typeof item === 'string').slice(0, 64).map(item => item.slice(0, 300)) : [];
       const file = join(root, folder, 'overrides.json');
       guardRead(engineRoot, file);
+      guardRead(engineRoot, join(root, folder, 'process.json'));
       const saved = await loadJson(file, {}, engineRoot);
       if ('value' in saved && isObj(saved.value) && sameValues(saved.value, values)) return reply(res, 200, {overrides: saved.value, run: null});
       // shortcut: overrides.json and the fix run are written under separate locks; a crash between them loses the run. Upgrade when process.mjs exports its lock.
@@ -227,6 +228,7 @@ export function studioApi(root: string, entryInput: string, engineRoot: string =
       const frame = input.frame;
       if (frame !== null && frame !== undefined && (!Number.isInteger(frame) || (frame as number) < 0 || (frame as number) >= item.durationInFrames)) throw new Fault(400, '프레임이 범위 밖입니다.');
       const summary = text.split('\n')[0]!.slice(0, 300);
+      guardRead(engineRoot, join(root, item.folder, 'process.json'));
       try {
         const run = await appendRun(root, item.folder, {actor: 'human', kind: 'request', ...(typeof frame === 'number' ? {frame} : {}), prompt: {text}, summary, artifacts: []});
         return reply(res, 200, {run});
