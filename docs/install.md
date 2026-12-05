@@ -213,7 +213,7 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 | 도구 | 하는 일 |
 | --- | --- |
 | `project_init` | 프로젝트 폴더를 만들고 이후 호출의 기본 프로젝트로 삼음 |
-| `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id |
+| `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id·폴더 절대 경로(`folder`) |
 | `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기·단일 파일 삭제. 절대 경로, `..`, 심볼릭 링크, 폴더 삭제는 거부 |
 | `brief_check`, `lint` | 브리프 검사, 결정성 린트 |
 | `score` | `audio.json`으로 음악과 효과음 생성 |

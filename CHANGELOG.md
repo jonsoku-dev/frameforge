@@ -31,7 +31,7 @@
 
 ### 추가
 
-- **읽기 전용 검토 서브에이전트 `frameforge-reviewer`** 저장된 MP4를 사용자 요청 원문과 브리프에 비추어 독립 검토하는 `agents/frameforge-reviewer.md`를 추가했습니다. 도구 권한을 `Read`와 `readOnlyHint: true`인 MCP 도구(`film_list`, `brief_check`, `lint`, `video_frames`, `check`, `read_skill`)로 제한하며, 제작자 자체 평가나 점수를 근거로 쓰지 않고 결함 목록·`check` 실제 행·`NOT VERIFIED` 공백을 보고합니다. `/frameforge:make`가 저장 MP4 검토와 수정 구간·최종 렌더 재검토를 `frameforge-reviewer`에 맡기도록 연결하고(미지원 호스트의 기존 대체 경로 유지), 정적·라이브 MCP 도구 권한 테스트를 추가했습니다.
+- **읽기 전용 검토 서브에이전트 `frameforge-reviewer`** 저장된 MP4를 사용자 요청 원문과 브리프에 비추어 독립 검토하는 `agents/frameforge-reviewer.md`를 추가했습니다. 도구 권한을 `Read`와 `readOnlyHint: true`인 MCP 도구(`film_list`, `brief_check`, `lint`, `video_frames`, `check`, `read_skill`)로 제한하며, 읽기 전용 규칙이 검토 스킬의 쓰기·셸·렌더 단계보다 우선하고 수행 불가 단계나 미제공 입력(`audit`, `motionSounds` 등)에 걸린 판단은 `NOT VERIFIED`로 보고합니다. MCP `film_list`의 각 작품 항목에 기존 필드를 유지한 채 작품 폴더 절대 경로(`folder`)를 추가해 `Read` 경로를 추측 없이 얻을 수 있게 했습니다. `/frameforge:make`가 저장 MP4 검토와 수정 구간·최종 렌더 재검토를 `frameforge-reviewer`에 맡기도록 연결하고(미지원 호스트의 기존 대체 경로 유지), 정적·라이브 MCP 도구 권한·경로 테스트를 추가했습니다.
 
 - **MCP 제작 도구 4종과 `film_files` 파일 삭제** MCP 서버(`mcp/server.mjs`)에 CLI 제작 명령을 감싸는 `art`, `voice`, `blender`(선택 인자 `frames: "a-b"` 지원), `models` 도구를 추가해 총 20개 도구를 제공합니다. `film_files`에 단일 파일 `delete` 동작을 추가했으며 폴더 밖 경로, `..`, 심볼릭 링크, 디렉터리 삭제는 거부합니다. `agents/frameforge-maker.md`, `mcpb/manifest.json`, `README.md`, `docs/install.md`, `docs/plugin.md`의 도구 목록과 스킬 개수(17개)를 실제 저장소에 맞췄습니다. `art`·`blender`·`models`의 생성물은 아직 엔진 공용 `public/assets/generated/`에 기록됩니다.
 
