@@ -41,7 +41,11 @@ test('style kit controls reach the SVG palette, parallax and chart labels', () =
   const skies = (['sunset', 'day', 'night', 'snow'] as const)
     .map(skyPalette => renderToStaticMarkup(<PaperCanvas skyPalette={skyPalette} />));
   assert.equal(new Set(skies.map(svg => svg.match(/stop-color="[^"]+"/)?.[0])).size, 4);
-  assert.doesNotMatch(skies[3]!, /<circle/);
+  for (const svg of skies) assert.doesNotMatch(svg, /<circle/);
+  assert.equal(renderToStaticMarkup(<PaperCanvas />), skies[3]);
+  assert.match(renderToStaticMarkup(<PaperCanvas sun={[300, 250]} />), /<circle cx="300" cy="250"/);
+  assert.match(renderToStaticMarkup(<PaperCanvas skyColors={['#123', '#456', '#789']} />),
+    /stop-color="#123".*stop-color="#456".*stop-color="#789"/);
   assert.match(renderToStaticMarkup(<PaperLayer depth={1} travel={1}>{null}</PaperLayer>), /translate\([^)]* 24\)/);
   assert.match(renderToStaticMarkup(<PaperLayer depth={1} travel={1} verticalTravel={0}>{null}</PaperLayer>), /translate\([^)]* 0\)/);
   assert.match(renderToStaticMarkup(<GlowCanvas glowColor="#abc" midColor="#456" background="#123" />),

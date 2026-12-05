@@ -23,23 +23,28 @@ const skies = {
   snow: {top: '#8097ac', middle: '#b9cad5', horizon: '#e8eff0', light: null},
 };
 
-/** 1440×810의 하늘과 종이 섬유. day는 낮, night는 달밤, snow는 해가 없는 흐린 하늘. */
-export function StyleCanvas({children, skyPalette = 'sunset', sun = [343, 351], sunRadius = 112}: {
-  children?: ReactNode; skyPalette?: keyof typeof skies; sun?: readonly [number, number]; sunRadius?: number;
+/** 1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표. */
+export function StyleCanvas({children, sun, skyPalette = sun ? 'sunset' : 'snow', skyColors, sunRadius = 112}: {
+  children?: ReactNode;
+  sun?: readonly [number, number];
+  skyPalette?: keyof typeof skies;
+  skyColors?: readonly [string, string, string];
+  sunRadius?: number;
 }) {
   const id = useId();
   if (!Object.hasOwn(skies, skyPalette)) {
     throw new Error(`StyleCanvas skyPalette "${skyPalette}" is invalid. Allowed values: ${Object.keys(skies).join(', ')}.`);
   }
   const palette = skies[skyPalette];
+  const [top, middle, horizon] = skyColors ?? [palette.top, palette.middle, palette.horizon];
   const sky = id + '-sky';
   const grain = id + '-grain';
   return <svg viewBox="0 0 1440 810" width="100%" height="100%" style={{display: 'block'}}>
     <defs>
       <linearGradient id={sky} x2="0%" y2="100%">
-        <stop stopColor={palette.top} />
-        <stop offset=".58" stopColor={palette.middle} />
-        <stop offset="1" stopColor={palette.horizon} />
+        <stop stopColor={top} />
+        <stop offset=".58" stopColor={middle} />
+        <stop offset="1" stopColor={horizon} />
       </linearGradient>
       <pattern id={grain} width="168" height="168" patternUnits="userSpaceOnUse">
         {fibers.map(({x, y, reach, slant, dark}, i) => <path key={i} d={['M', x, y, 'l', reach, reach * slant].join(' ')}
@@ -47,7 +52,7 @@ export function StyleCanvas({children, skyPalette = 'sunset', sun = [343, 351], 
       </pattern>
     </defs>
     <path d="M0 0H1440V810H0Z" fill={'url(#' + sky + ')'} />
-    {palette.light && <PaperSun x={sun[0]} y={sun[1]} radius={sunRadius} color={palette.light} />}
+    {sun && palette.light && <PaperSun x={sun[0]} y={sun[1]} radius={sunRadius} color={palette.light} />}
     {children}
     <path d="M0 0H1440V810H0Z" fill={'url(#' + grain + ')'} pointerEvents="none" />
   </svg>;

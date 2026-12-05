@@ -227,30 +227,25 @@ function init(target) {
 
 const styleStarters = {
   'bento-dashboard': {
-    parts: ', BentoCard, BentoBars',
+    parts: ', BentoCard',
     scene: `<StyleCanvas>
-      <BentoCard title="주간 출고" tone="hero" style={{marginTop: 80}}>
-        <BentoBars max={150} unit="건" bars={[
-          {label: '월', value: 72}, {label: '화', value: 94}, {label: '수', value: 83},
-          {label: '목', value: 112}, {label: '금', value: 136, highlight: true},
-        ]} progress={[0, 1, 2, 3, 4].map(i => Math.min(1, Math.max(0, (travel - i * .15) * 3)))} />
+      <BentoCard title="수치" style={{width: 620, margin: '270px auto'}}>
+        <div style={{fontSize: 110, fontWeight: 700}}>{Math.round(travel * 100)}%</div>
       </BentoCard>
     </StyleCanvas>`,
   },
   'glow-sketch': {
-    parts: ', NeonStroke, NeonPulse',
-    setup: '  const orbit = "M240 405a480 250 0 1 0 960 0a480 250 0 1 0-960 0";\n',
+    parts: ', NeonStroke',
     scene: `<StyleCanvas>
-      <NeonStroke d={orbit} width={5} draw={Math.min(1, .25 + travel)} />
-      <NeonPulse d={orbit} width={9} phase={travel / 2} />
+      <NeonStroke d="M335 535Q630 165 1105 330" width={7} draw={.15 + .85 * travel} />
     </StyleCanvas>`,
   },
   'paper-cutout': {
-    parts: ', PaperLayer, PaperTerrain, paper',
-    scene: `<StyleCanvas sun={[960, 312]} sunRadius={140}>
-      <PaperLayer depth={1} travel={travel} sweep={270}>
-        <PaperTerrain y={445} fill={paper.plum} edge={paper.lilac} />
-      </PaperLayer>
+    parts: ', PaperPiece',
+    scene: `<StyleCanvas>
+      <g transform={\`translate(\${460 + 210 * travel} 315)\`}>
+        <PaperPiece d="M0 26L295 0L270 136L15 164Z" fill="#b64749" edge="#753449" depth={9} />
+      </g>
     </StyleCanvas>`,
   },
 };
@@ -280,7 +275,8 @@ export const ${id} = () => {
   const frame = useCurrentFrame();
   const {durationInFrames, fps} = useVideoConfig();
   const travel = Math.min(1, frame / (durationInFrames - fps));
-${starter.setup ?? ''}  return <>
+  // Replace this material study with a scene designed for the brief.
+  return <>
     ${starter.scene}
   </>;
 };
