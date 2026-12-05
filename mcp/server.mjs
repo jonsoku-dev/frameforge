@@ -1,7 +1,7 @@
 // Frameforge MCP server: the CLI's commands as MCP tools over stdio (default) or Streamable HTTP on 127.0.0.1.
 // Every tool runs `node bin/frameforge.mjs <command>` with fixed argument lists (no shell) inside one Frameforge project.
 import {spawn} from 'node:child_process';
-import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {timingSafeEqual} from 'node:crypto';
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
@@ -44,10 +44,12 @@ function filmFolder(project, slug) {
 /** A path inside base; rejects absolute paths, `..` escapes and symlinks anywhere on the way. */
 export function inside(base, path) {
   if (typeof path !== 'string' || !path || isAbsolute(path) || path.includes('\0')) throw new Error(`Path must be relative to the film folder: ${path}`);
+  if (path.split(/[/\\]/).includes('..')) throw new Error(`Path escapes the film folder: ${path}`);
   const target = resolve(base, path);
   if (!target.startsWith(base + sep)) throw new Error(`Path escapes the film folder: ${path}`);
-  for (let at = target; at !== base; at = dirname(at)) if (existsSync(at) && lstatSync(at).isSymbolicLink()) throw new Error(`Path goes through a symlink: ${relative(base, at)}`);
-  if (!realpathSync(existsSync(target) ? target : base).startsWith(realpathSync(base))) throw new Error(`Path escapes the film folder: ${path}`);
+  for (let at = target; at !== base; at = dirname(at)) if (lstatSync(at, {throwIfNoEntry: false})?.isSymbolicLink()) throw new Error(`Path goes through a symlink: ${relative(base, at)}`);
+  const realBase = realpathSync(base);
+  if (existsSync(target) && !realpathSync(target).startsWith(realBase + sep)) throw new Error(`Path escapes the film folder: ${path}`);
   return target;
 }
 
@@ -186,10 +188,10 @@ export function buildServer(state) {
     const films = existsSync(p.films) ? readdirSync(p.films).filter(slug => SLUG.test(slug) && existsSync(join(p.films, slug, 'entry.tsx'))).sort() : [];
     return text({project: p.root, films: films.map(slug => ({slug, id: compositionId(join(p.films, slug), slug), files: readdirSync(join(p.films, slug)).filter(file => !file.startsWith('.')).sort()}))});
   });
-  tool('film_files', 'List, read or write files inside one film folder (films/<slug>/). Paths are relative to that folder; nothing outside it can be read or written.', {
-    slug: slugArg, action: z.enum(['list', 'read', 'write']), path: z.string().optional().describe('File path relative to the film folder, e.g. Spot.tsx or brief.md'),
+  tool('film_files', 'List, read, write or delete a single file inside one film folder (films/<slug>/). Paths are relative to that folder; nothing outside it, no symlinks and no directories can be read, written or deleted.', {
+    slug: slugArg, action: z.enum(['list', 'read', 'write', 'delete']), path: z.string().optional().describe('File path relative to the film folder, e.g. Spot.tsx or brief.md'),
     content: z.string().max(MAX_FILE).optional().describe('The whole new file text (write only)'), project: projectArg,
-  }, {readOnlyHint: false, destructiveHint: true}, async ({slug, action, path, content, project}) => {
+  }, {readOnlyHint: false, destructiveHint: true, idempotentHint: false}, async ({slug, action, path, content, project}) => {
     const folder = realpathSync(filmFolder(pick(project), slug));
     if (action === 'list') {
       const walk = dir => readdirSync(dir, {withFileTypes: true}).filter(entry => !entry.name.startsWith('.')).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [relative(folder, join(dir, entry.name))]);
@@ -200,6 +202,14 @@ export function buildServer(state) {
       if (!existsSync(file)) throw new Error(`No file ${path} in ${slug}.`);
       if (statSync(file).size > MAX_FILE) throw new Error(`${path} is over 2 MB.`);
       return text(readFileSync(file, 'utf8'));
+    }
+    if (action === 'delete') {
+      const info = lstatSync(file, {throwIfNoEntry: false});
+      if (!info) throw new Error(`No file ${path} in ${slug}.`);
+      if (info.isDirectory()) throw new Error(`Cannot delete directory: ${path}`);
+      if (!info.isFile()) throw new Error(`Cannot delete non-file: ${path}`);
+      unlinkSync(file);
+      return text(`deleted ${relative(folder, file)}`);
     }
     if (content === undefined) throw new Error('write needs content.');
     mkdirSync(dirname(file), {recursive: true});
@@ -219,6 +229,34 @@ export function buildServer(state) {
     const spec = join(filmFolder(p, slug), 'audio.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no audio.json; write it with film_files first.`);
     return result(await cli(p, ['score', spec], {timeout: 15 * MINUTE, extra}));
+  });
+  tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit). Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project); library lookup may access external sources.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
+    const p = pick(project);
+    const spec = join(filmFolder(p, slug), 'assets.json');
+    if (!existsSync(spec)) throw new Error(`${slug} has no assets.json; write it with film_files first.`);
+    return result(await cli(p, ['art', spec], {timeout: 15 * MINUTE, extra}));
+  });
+  tool('voice', 'Generate narration audio and films/<slug>/narration.timing.json from films/<slug>/narration.json (kokoro, macOS say or estimated silence). Runs the CLI voice script directly and returns any script error verbatim.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
+    const p = pick(project);
+    const spec = join(filmFolder(p, slug), 'narration.json');
+    if (!existsSync(spec)) throw new Error(`${slug} has no narration.json; write it with film_files first.`);
+    return result(await cli(p, ['voice', spec], {timeout: 15 * MINUTE, extra}));
+  });
+  tool('blender', 'Render the 3D shots in films/<slug>/3d.json with headless Blender into PNG sequences. Outputs are written to the engine\'s shared public/assets/generated/<slug>/3d/ directory (not isolated per external project); default builtin head shots may fetch the CC0 scan from Poly Haven.', {
+    slug: slugArg,
+    frames: z.string().regex(/^\d+(-\d+)?$/).optional().describe('Optional inclusive frame range "a-b" (or single frame "a"), passed as --frames'),
+    project: projectArg,
+  }, writes, async ({slug, frames, project}, extra) => {
+    const p = pick(project);
+    const spec = join(filmFolder(p, slug), '3d.json');
+    if (!existsSync(spec)) throw new Error(`${slug} has no 3d.json; write it with film_files first.`);
+    return result(await cli(p, ['blender', spec, ...(frames ? ['--frames', frames] : [])], {timeout: 60 * MINUTE, extra}));
+  });
+  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven and pin them in models.lock.json. Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project) and require network access.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
+    const p = pick(project);
+    const spec = join(filmFolder(p, slug), 'models.json');
+    if (!existsSync(spec)) throw new Error(`${slug} has no models.json; write it with film_files first.`);
+    return result(await cli(p, ['models', spec], {timeout: 15 * MINUTE, extra}));
   });
 
   tool('audio_snapshot_prepare', 'POSIX only: read the entire selected project-local WAV and create the explicitly named new project-local manifest without overwriting. The hash identifies bytes; supplied composition metadata and source provenance are not verified.', {

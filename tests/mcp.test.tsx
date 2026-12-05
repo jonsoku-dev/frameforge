@@ -19,7 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['audio_snapshot_prepare', 'brief_check', 'check', 'contact_sheet', 'film_files', 'film_list', 'film_new', 'lint', 'project_init', 'read_skill', 'render', 'score', 'still', 'studio_start', 'studio_stop', 'video_frames']);
+      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'film_files', 'film_list', 'film_new', 'lint', 'models', 'project_init', 'read_skill', 'render', 'score', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 20);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -86,6 +87,13 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       'project_init made the new project the default');
 
     const tools = (await client.listTools()).tools;
+    const filmFilesTool = tools.find(item => item.name === 'film_files');
+    assert.equal(filmFilesTool?.annotations?.readOnlyHint, false);
+    assert.equal(filmFilesTool?.annotations?.destructiveHint, true);
+    assert.equal(filmFilesTool?.annotations?.idempotentHint, false);
+    for (const name of ['art', 'blender', 'models']) {
+      assert.match(tools.find(item => item.name === name)?.description ?? '', /public\/assets\/generated/);
+    }
     assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);
@@ -116,6 +124,94 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const passed = await call('brief_check', {slug: 'demo-spot'});
     assert.ok(!passed.isError, body(passed));
     assert.equal((await call('check', {video: '/etc/hosts'})).isError, true, 'check refuses a video outside the project');
+  } finally { await client.close(); }
+});
+
+test('film_files delete removes only single files inside a film folder and refuses directories, escapes and symlinks', async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-del-')));
+  const project = join(scratch, 'project');
+  const client = new Client({name: 'mcp-test-del', version: '0'});
+  await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp'], cwd: scratch, stderr: 'pipe'}));
+  try {
+    const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
+    assert.ok(!(await call('project_init', {dir: project})).isError);
+    assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
+    assert.ok(!(await call('film_files', {slug: 'demo-spot', action: 'write', path: 'notes/a.md', content: 'hi'})).isError);
+
+    const delAudio = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'audio.json'});
+    assert.ok(!delAudio.isError, body(delAudio));
+    assert.ok(!existsSync(join(project, 'films/demo-spot/audio.json')));
+    assert.ok(!JSON.parse(body(await call('film_files', {slug: 'demo-spot', action: 'list'}))).includes('audio.json'));
+
+    const delNested = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes/a.md'});
+    assert.ok(!delNested.isError, body(delNested));
+    assert.ok(!existsSync(join(project, 'films/demo-spot/notes/a.md')));
+    assert.equal((await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes/a.md'})).isError, true, 'deleting missing file errors');
+
+    const delDir = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes'});
+    assert.equal(delDir.isError, true, 'refuses deleting a subdirectory');
+    assert.match(body(delDir), /directory/i);
+    assert.ok(existsSync(join(project, 'films/demo-spot/notes')), 'subdirectory remains intact');
+
+    for (const path of ['.', '../index.tsx', '../../frameforge.json', '/etc/hosts', 'notes/../../x.md', 'notes/../brief.md']) {
+      const refused = await call('film_files', {slug: 'demo-spot', action: 'delete', path});
+      assert.equal(refused.isError, true, `delete refuses ${path}`);
+      assert.match(body(refused), /relative|escapes/);
+    }
+    assert.ok(existsSync(join(project, 'films/index.tsx')) && existsSync(join(project, 'frameforge.json')) && existsSync(join(project, 'films/demo-spot/brief.md')));
+
+    symlinkSync(scratch, join(project, 'films/demo-spot/out'));
+    symlinkSync(join(project, 'films/demo-spot/brief.md'), join(project, 'films/demo-spot/brief-link.md'));
+    symlinkSync(join(scratch, 'missing-target.md'), join(project, 'films/demo-spot/broken-link.md'));
+    for (const path of ['out', 'out/x.md', 'brief-link.md', 'broken-link.md']) {
+      const refused = await call('film_files', {slug: 'demo-spot', action: 'delete', path});
+      assert.equal(refused.isError, true, `delete refuses symlink ${path}`);
+      assert.match(body(refused), /symlink/);
+    }
+    assert.ok(existsSync(join(project, 'films/demo-spot/brief.md')), 'symlink target remains intact');
+  } finally { await client.close(); }
+});
+
+test('MCP art, voice, blender and models propagate missing-spec and script failures as tool errors', async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-prod-')));
+  const project = join(scratch, 'project');
+  const client = new Client({name: 'mcp-test-prod', version: '0'});
+  await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp'], cwd: scratch, stderr: 'pipe'}));
+  try {
+    const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
+    assert.ok(!(await call('project_init', {dir: project})).isError);
+    assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
+
+    for (const toolName of ['art', 'voice', 'blender', 'models']) {
+      const missing = await call(toolName, {slug: 'demo-spot'});
+      assert.equal(missing.isError, true, `${toolName} errors when spec is missing`);
+    }
+
+    await call('film_files', {slug: 'demo-spot', action: 'write', path: 'assets.json', content: '{"slug":"BadSlug","assets":[]}'});
+    const badArt = await call('art', {slug: 'demo-spot'});
+    assert.equal(badArt.isError, true);
+    assert.match(body(badArt), /exit 1/);
+    assert.match(body(badArt), /slug must be lowercase/);
+
+    await call('film_files', {slug: 'demo-spot', action: 'write', path: 'narration.json', content: '{"slug":"BadSlug","language":"en","lines":[]}'});
+    const badVoice = await call('voice', {slug: 'demo-spot'});
+    assert.equal(badVoice.isError, true);
+    assert.match(body(badVoice), /exit 1/);
+    assert.match(body(badVoice), /External project generated audio|voice\.py/);
+
+    await call('film_files', {slug: 'demo-spot', action: 'write', path: '3d.json', content: '{"slug":"BadSlug","shots":[]}'});
+    const badBlender = await call('blender', {slug: 'demo-spot', frames: '0-1'});
+    assert.equal(badBlender.isError, true);
+    assert.match(body(badBlender), /exit 1/);
+    assert.match(body(badBlender), /slug must be lowercase/);
+    const badFlag = await call('blender', {slug: 'demo-spot', frames: '--force'});
+    assert.equal(badFlag.isError, true, 'blender rejects non-range frames values');
+
+    await call('film_files', {slug: 'demo-spot', action: 'write', path: 'models.json', content: '{"slug":"BadSlug","items":[]}'});
+    const badModels = await call('models', {slug: 'demo-spot'});
+    assert.equal(badModels.isError, true);
+    assert.match(body(badModels), /exit 1/);
+    assert.match(body(badModels), /slug must be lowercase/);
   } finally { await client.close(); }
 });
 

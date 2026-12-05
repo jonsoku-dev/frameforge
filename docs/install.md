@@ -184,7 +184,7 @@ npm ci
 Cursor를 재시작하고 확인합니다.
 
 ```sh
-ls ~/.cursor/plugins/local/frameforge/skills    # frameforge-* 폴더 11개
+ls ~/.cursor/plugins/local/frameforge/skills    # frameforge-* 폴더 17개
 ```
 
 이 경로는 `docs/plugin.md`의 안내를 옮긴 것입니다. Cursor에서 플러그인이 실제로 로드되는지는 이 문서를 쓸 때 확인하지 않았습니다. Cursor가 스킬 폴더(`~/.cursor/skills`)를 읽는다면 6번 방법도 됩니다.
@@ -197,7 +197,7 @@ Grok Build처럼 플러그인 매니페스트 없이 스킬 폴더를 읽는 호
 npm run skill:install
 ```
 
-이 명령은 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에만 `skills/frameforge-*` 11개를 링크합니다. 없는 폴더는 `skip <경로> (no such folder)`로 건너뜁니다. 대상에 같은 이름이 이미 있으면 지우고 다시 링크하므로, 같은 이름의 직접 만든 폴더가 있으면 먼저 옮겨 둡니다.
+이 명령은 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에만 `skills/frameforge-*` 17개를 링크합니다. 없는 폴더는 `skip <경로> (no such folder)`로 건너뜁니다. 대상에 같은 이름이 이미 있으면 지우고 다시 링크하므로, 같은 이름의 직접 만든 폴더가 있으면 먼저 옮겨 둡니다.
 
 확인합니다.
 
@@ -214,9 +214,13 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 | --- | --- |
 | `project_init` | 프로젝트 폴더를 만들고 이후 호출의 기본 프로젝트로 삼음 |
 | `film_new`, `film_list` | 템플릿에서 작품 만들기, 작품 목록과 컴포지션 id |
-| `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기. 절대 경로, `..`, 심볼릭 링크는 거부 |
+| `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기·단일 파일 삭제. 절대 경로, `..`, 심볼릭 링크, 폴더 삭제는 거부 |
 | `brief_check`, `lint` | 브리프 검사, 결정성 린트 |
 | `score` | `audio.json`으로 음악과 효과음 생성 |
+| `art` | `assets.json`으로 그림 에셋 해결(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
+| `voice` | `narration.json`으로 나레이션 음성과 `narration.timing.json` 생성(CLI 스크립트 동작을 그대로 노출) |
+| `blender` | `3d.json`의 샷을 헤드리스 Blender로 PNG 시퀀스 렌더(`frames`로 `a-b` 구간 지정 가능, 생성물은 엔진 공용 `public/assets/generated/<slug>/3d/`에 기록) |
+| `models` | `models.json`의 Poly Haven CC0 모델·HDRI·텍스처 내려받기와 `models.lock.json` 고정(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
 | `audio_snapshot_prepare` | 지정된 프로젝트 WAV 전체를 읽어 명시한 새 매니페스트를 만듦(POSIX 전용, 출처와 현재 소스 일치는 미검증) |
 | `render` | 전체나 프레임 구간을 `<프로젝트>/renders/`의 MP4로. 경로와 렌더러 JSON 요약을 돌려주고 진행 알림을 보냄. 기본 60분 뒤 중단 |
 | `contact_sheet`, `still` | 여러 프레임 시트, 한 프레임(기본 0.5배)을 PNG 이미지로 돌려줌 |

@@ -31,6 +31,8 @@
 
 ### 추가
 
+- **MCP 제작 도구 4종과 `film_files` 파일 삭제** MCP 서버(`mcp/server.mjs`)에 CLI 제작 명령을 감싸는 `art`, `voice`, `blender`(선택 인자 `frames: "a-b"` 지원), `models` 도구를 추가해 총 20개 도구를 제공합니다. `film_files`에 단일 파일 `delete` 동작을 추가했으며 폴더 밖 경로, `..`, 심볼릭 링크, 디렉터리 삭제는 거부합니다. `agents/frameforge-maker.md`, `mcpb/manifest.json`, `README.md`, `docs/install.md`, `docs/plugin.md`의 도구 목록과 스킬 개수(17개)를 실제 저장소에 맞췄습니다. `art`·`blender`·`models`의 생성물은 아직 엔진 공용 `public/assets/generated/`에 기록됩니다.
+
 - **검사 명령의 품질 검토 연결** `/frameforge:check`가 수치 FAIL 여부와 무관하게 기존 검토 스킬을 먼저 읽고 저장 영상·브리프·이전 거절 사유를 확인합니다. 실제 관찰 범위와 재생·청취 공백을 남기며 수치 PASS를 창작 품질 수락으로 취급하지 않습니다. 정적 회귀 검사는 이 지침 연결만 검증하며 실제 영상 품질이나 호스트 실행을 증명하지 않습니다.
 
 - **새 작품 템플릿 정합화** 실제 `film_new`가 복사하는 브리프·기획·코드 주석에서 4색 제한, Google Fonts 강제, 정지 금지와 매번 사용자 확인 요구를 제거합니다. 현재 제작 스킬과 같이 허가된 글꼴·매체, 의도된 읽기 정지, 대표 장면 비평을 사용하며 진단 PASS와 사용자 품질 수락을 구분합니다. 템플릿 회귀 검사로 새 프로젝트에 이전 지침이 되살아나지 않도록 확인합니다.
