@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import {existsSync, globSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {repository, repositoryLinks} from './repository-docs.mjs';
+import {docsInclude, repository, repositoryLinks} from './repository-docs.mjs';
 
 function linksFrom(file, urls) {
   const children = urls.map(url => ({type: 'link', url}));
@@ -35,4 +36,17 @@ test('translated pages resolve their peers and the original repository docs', ()
     './quickstart.md',
     `${repository}/blob/main/docs/reference/api.md`,
   ]), ['/website/docs/quickstart.md', '/docs/reference/api.md']);
+});
+
+test('all published documents have a body for each locale', () => {
+  const root = new URL('../', import.meta.url);
+  const sources = globSync(docsInclude, {cwd: fileURLToPath(root)}).sort();
+  for (const locale of ['en', 'ko', 'ja']) {
+    const localized = new URL(`website/i18n/${locale}/docusaurus-plugin-content-docs/current/`, root);
+    const missing = sources.filter(file => {
+      if (locale === 'en' && (file.startsWith('website/docs/') || file === 'docs/README.md' || file === 'website/README.md')) return false;
+      return !existsSync(new URL(file, localized));
+    });
+    assert.deepEqual(missing, [], `Missing ${locale} documentation`);
+  }
 });

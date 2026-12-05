@@ -1,6 +1,6 @@
 # Documentation index
 
-Use the [Frameforge documentation site](https://jonsoku-dev.github.io/frameforge/) to browse setup, production guides, API references, samples, skills, and research. Most detailed guides are written in Korean.
+Use the [Frameforge documentation site](https://jonsoku-dev.github.io/frameforge/) to browse setup, production guides, API references, samples, skills, and research.
 
 - For your first render, follow the [quickstart](../website/docs/quickstart.md).
 - For setup by operating system and your first film, read the [step-by-step guide](manual.md). See the [installation reference](install.md) for install methods and environment variables.

@@ -8,7 +8,7 @@ slug: /quickstart
 
 ## サンプルをプレビューする
 
-Node.js 24以降、ChromeまたはChromium、`ffprobe` を含むFFmpeg、NumPyをインストールしたPython 3が必要です。ブラウザーのパスと環境変数は[インストールガイド（韓国語）](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md)を参照してください。
+Node.js 24以降、ChromeまたはChromium、`ffprobe` を含むFFmpeg、NumPyをインストールしたPython 3が必要です。ブラウザーのパスと環境変数は[インストールガイド](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md)を参照してください。
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git
@@ -30,4 +30,4 @@ ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=
 
 1920 × 1080で90フレームのH.264映像と、AAC音声のストリームが出力されます。Frameforgeは既存ファイルを保護するため、再実行する場合は別の出力パスを指定します。
 
-[サンプルのソース](https://github.com/jonsoku-dev/frameforge/tree/main/examples/samples/cafe-morning) · [レンダリングリファレンス（韓国語）](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/rendering.md)
+[サンプルのソース](https://github.com/jonsoku-dev/frameforge/tree/main/examples/samples/cafe-morning) · [レンダリングリファレンス](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/rendering.md)

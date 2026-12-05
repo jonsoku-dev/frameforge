@@ -1,0 +1,1 @@
+Agent instructions for this repository are located at [AGENTS.md](AGENTS.md). Read AGENTS.md and follow its instructions before doing anything. The rules for creating works are in `skills/frameforge-best-practices/SKILL.md`, and the rules for contributing are in `CONTRIBUTING.md`. There are no other instructions in this file. Write changes to AGENTS.md.

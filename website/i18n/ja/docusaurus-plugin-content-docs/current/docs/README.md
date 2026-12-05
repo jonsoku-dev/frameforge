@@ -1,6 +1,6 @@
 # ドキュメント一覧
 
-[Frameforgeドキュメント](https://jonsoku-dev.github.io/frameforge/ja/)では、インストール、制作ガイド、API、サンプル、スキル、調査記録を参照できます。詳細ガイドの多くは韓国語です。
+[Frameforgeドキュメント](https://jonsoku-dev.github.io/frameforge/ja/)では、インストール、制作ガイド、API、サンプル、スキル、調査記録を参照できます。
 
 - 最初のレンダリングは[クイックスタート](../website/docs/quickstart.md)から始めます。
 - OS別のセットアップと最初の作品制作は[手順ガイド](manual.md)を参照してください。インストール方法と環境変数は[インストールリファレンス](install.md)にあります。

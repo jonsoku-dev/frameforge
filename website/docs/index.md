@@ -23,8 +23,8 @@ The repository includes skills that give Grok Build instructions for reading a b
 
 ## Explore the documentation
 
-The [document index](https://github.com/jonsoku-dev/frameforge/blob/main/docs/README.md) links to installation, the API, samples, skills, and research. The overview, quickstart, and Grok Build guide are available in English, Korean, and Japanese. Detailed documents appear in their original language, mostly Korean.
+The [document index](https://github.com/jonsoku-dev/frameforge/blob/main/docs/README.md) links to installation, the API, samples, skills, and research. Use the language menu to read the documentation in English, Korean, or Japanese.
 
 Frameforge is an independent implementation. See the [compatibility and verification record](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/verification.md) for the prototype’s tested scope.
 
-[Source code](https://github.com/jonsoku-dev/frameforge) · [License](https://github.com/jonsoku-dev/frameforge/blob/main/LICENSE) · [API reference in Korean](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/api.md)
+[Source code](https://github.com/jonsoku-dev/frameforge) · [License](https://github.com/jonsoku-dev/frameforge/blob/main/LICENSE) · [API reference](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/api.md)
