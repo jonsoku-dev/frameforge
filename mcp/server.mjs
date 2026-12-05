@@ -340,7 +340,7 @@ export function buildServer(state) {
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
   tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When audio.json, narration.json, or assets.json exists, normal renders generate audio into <project>/public/audio/generated/<slug>/ and assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
     slug: slugArg, frame_range: z.array(z.number().int().min(0)).length(2).optional().describe('[from, to] inclusive'),
-    name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem; default <slug>'), concurrency: z.number().int().min(1).max(8).optional(),
+    name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem. Defaults to <slug> for a full render or <slug>-<from>-<to> with frame_range.'), concurrency: z.number().int().min(1).max(8).optional(),
     idempotent_frames: z.array(z.number().int().min(0)).min(1).optional().describe('Output frame numbers to render twice and compare; the summary reports the frames checked'),
     audio_snapshot: z.string().min(1).optional().describe('POSIX only: explicit project-relative WAV snapshot for a partial render; requires frame_range and audio_snapshot_manifest'),
     audio_snapshot_manifest: z.string().min(1).optional().describe('Explicit project-relative version 1 manifest for audio_snapshot; current-source equivalence and listening remain NOT VERIFIED without separate evidence'),

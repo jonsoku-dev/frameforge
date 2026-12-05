@@ -7,12 +7,12 @@
 - `examples/samples/<slug>/Spot.tsx`: 컴포지션. `useCurrentFrame()`은 루트에서 한 번. 장면 컴포넌트는 `frame`을 props로 받는다. 예외는 `<CameraMotionBlur>` 하나다. 블러의 복사본은 정지된 하위 트리라서, 그 안의 그림 루트에서 한 번 더 불러 소수 프레임을 받는다(`examples/samples/morph-ui/Spot.tsx`의 `Picture`).
 - `examples/samples/<slug>/entry.tsx`: 이 컴포지션 하나만 `registerRoot`로 등록. 장면 ID는 PascalCase slug.
 - `examples/samples/<slug>/audio.json`: 소리 사양(아래 소리 절). `assets.json`(그림 에셋 해결 사양)과 `assets.tsx`(직접 그린 에셋)는 필요할 때만.
-- `examples/samples/<slug>/brief.md`: 엔진 브리프. 기획보다 먼저 쓴다(아래 "기획 구조"의 0번). 템플릿은 `examples/samples/_template/brief.md`.
+- `examples/samples/<slug>/brief.md`: 기획 전에 요청 원문과 빈틈을 적는다. 템플릿은 `examples/samples/_template/brief.md`.
 - `examples/samples/<slug>/prompt.md`: 기획. 아래 "기획 구조" 절의 칸(입력, 방향, 구조, 빌드, 두 번째 패스, 함정, 시작)을 채운다. 템플릿은 `examples/samples/_template/prompt.md`.
 
 ## 기획 구조
 
-장면표만 있는 기획은 "무엇을"만 정하고 "어떤 취향으로"를 비워 둔다. 그 빈칸을 모델이 채우면 헤드라인과 카드를 컷으로 잇는 평범한 영상이 나온다. 잘 만든 모션 그래픽 프롬프트는 거의 모두 아래 칸들로 되어 있어서, `prompt.md`도 이 순서를 따른다. 그 앞에 요청을 옮기는 엔진 브리프가 온다.
+장면표만 있는 기획은 "무엇을"만 정하고 "어떤 취향으로"를 비워 둔다. 그 빈칸을 모델이 채우면 헤드라인과 카드를 컷으로 잇는 평범한 영상이 나온다. 잘 만든 모션 그래픽 프롬프트는 거의 모두 아래 칸들로 되어 있어서, `prompt.md`도 이 순서를 따른다.
 
 1. **입력.** 시작 전에 정해야 할 것. 상태 목록, 색, 곡의 BPM, 가상 브랜드 이름. 사용자에게 받을 것과 기본값을 적는다.
 2. **방향.** 한 문단으로 쓰는 취향. 기준이 되는 수준, 주인공 하나, 카메라가 하는 일, 글꼴, 이징 성격을 적는다. 끝에 `금지:` 한 줄을 둔다. 금지에는 이 작품이 빠지기 쉬운 상투를 이름으로 적는다("헤드라인 + 카드 세 장 나열", "페이드로만 등장", "템플릿처럼 보이는 것", "빈 박자").
@@ -94,12 +94,12 @@
 - 생성 음악은 `<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />`로 연결한다(엔진 샘플은 엔진 경로, 외부 프로젝트는 해당 프로젝트의 `public/audio/generated/<slug>/`에서 읽음). 외부 프로젝트의 명시적 로컬 음원은 프로젝트 `public/` 안의 경로로 연결한다.
 - 효과음은 사양의 `sfx[]`에 `name`과 `intent`(무슨 소리인지 한 문장)와 `length`로 적는다. 생성기가 CC0 라이브러리 → 합성 순으로 소스를 정하고 `sfx.json`에 고정한다(`docs/audio-score.md` 효과음 절). 프리셋 이름만 적는 옛 방식은 폴백이다.
 - 움직임에 맞는 효과음은 `useMotionSound`/`<MotionProbe>`와 `<MotionSound role>`로 유도하거나, 의도에 따라 `<Sequence><Audio/></Sequence>`로 직접 배치한다. 실제 동기화 판단에는 청취가 필요하다.
-- 효과음의 밀도와 음량은 사건과 믹스에 맞춘다. 렌더러의 간격·밀도 검사는 실제 제한이므로 오류를 보고하고 필요하면 연출을 조정한다.
+- 직접 배치하는 효과음의 간격과 개수, 음량은 사건과 믹스에 맞춘다.
 - 음악의 섹션과 리듬은 의도에 맞춘다. 한 박짜리 섹션의 잦은 교체는 연결이 어색할 수 있으므로 사용 가능한 경우 최종 믹스를 듣고 판단한다.
 
 ## 검사
 
 - 허용된 방법으로 중요한 사건 전·중·후, 대표 구도와 마지막 프레임을 관찰한다. 프레임 수를 채우는 대신 확인 구간과 미관찰 구간을 기록한다.
-- `frameforge check --film <slug>`의 실제 결과를 보고한다. 의도 장부를 관찰과 대조해 각 필수·금지 절의 충족, 실패, 미검증을 구분한다.
+- `frameforge check --film <slug>`의 실제 결과를 보고한다. `brief.md`에 적은 요청 원문과 빈틈을 관찰과 대조해 각 필수·금지 조건의 충족, 실패, 미검증을 구분한다.
 - `npm run build`와 `npm test`가 통과해야 한다. `npm run lint:video -- examples/samples/<slug>/entry.tsx`에 `error`가 없어야 한다.
 - 요청 범위를 렌더한 뒤 `npm run frame-check`와 `node scripts/flash-check.mjs`의 실제 결과를 기록한다. 전체 렌더는 허용된 범위에서만 하며 동시 실행 시 `FRAMEFORGE_PORT`를 별도로 지정한다.

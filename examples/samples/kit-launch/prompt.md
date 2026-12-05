@@ -45,7 +45,7 @@ Forbidden for variety: `#06C755`, Gothic A1.
 ## References and why
 
 - `examples/samples/cafe-morning/Spot.tsx`: the `Glyphs` mask, `span`, `pop`, `push`, `MotionProbe` and `MotionSound` wiring, and the hard-cut scene switch.
-- `docs/samples/rules.md`: sizes (headline 108 px, label 38 px, icon 65 px, hero 378 px), safe area, motion families, sound density.
+- `docs/samples/rules.md`: sizes (headline 108 px, label 38 px, icon 65 px, hero 378 px), safe area, motion families, and sound guidance.
 
 ## Prohibitions
 

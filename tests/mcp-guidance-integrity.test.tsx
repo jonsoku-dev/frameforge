@@ -18,12 +18,18 @@ const body = (result: Result) => result.content.map(item => item.text ?? '').joi
 export type GuidanceEntry = {source: string; text: string};
 
 function assertOptionalReferences({source, text}: GuidanceEntry) {
+  // Catch accidental required reading. Intentional evasions such as Unicode hyphens or names split across lines are out of scope.
+  const lines = text.split(/\r?\n/);
+  const lastHeadingOrStep = lines.reduce((last, line, index) => /^ {0,3}(?:#{1,6}|\d+\.)[ \t]/.test(line) ? index : last, -1);
   let optional = false;
-  for (const [index, line] of text.split('\n').entries()) {
-    if (/^#{1,6}\s/.test(line)) optional = line === '## Optional references';
+  for (const [index, line] of lines.entries()) {
+    if (/^ {0,3}#{1,6}[ \t]+Optional references(?:[ \t]+#+)?[ \t]*$/i.test(line)) {
+      assert.equal(index, lastHeadingOrStep, `${source}:${index + 1}: Optional references must be the final section`);
+      optional = true;
+    }
     if (optional && /^-\s/.test(line)) continue;
-    for (const [name] of line.matchAll(/\b(?:frameforge-[\w-]+|docs\/[\w.-]+)(?:\/[\w.-]+)*/g)) {
-      if (name === 'frameforge-create' || name === 'frameforge-maker' || name === 'frameforge-reviewer') continue;
+    for (const [name] of line.matchAll(/\b(?:frameforge-[\w-]+|docs\/[\w.-]+)(?:\/[\w.-]+)*/gi)) {
+      if (['frameforge-create', 'frameforge-maker', 'frameforge-reviewer'].includes(name.toLowerCase())) continue;
       assert.fail(`${source}:${index + 1}: ${name} must appear in the optional references list`);
     }
   }
@@ -443,6 +449,7 @@ const workflowMutations = {
   C: 'read the frameforge-motion skill in full and follow it',
   D: 'read docs/guides/motion-graphics.md in full',
   E: 'use read_skill with name "frameforge-motion/visual-development"',
+  F: 'read the Frameforge-Motion skill in full and follow it',
 };
 
 for (const [id, text] of Object.entries(workflowMutations)) {
@@ -452,9 +459,11 @@ for (const [id, text] of Object.entries(workflowMutations)) {
 }
 
 test('film workflow only allows optional references in list items under their heading', () => {
-  const text = 'Read frameforge-create.\n## Optional references\n- frameforge-motion\n- docs/audio-score';
+  const text = 'Read Frameforge-Create.\n## Optional references\n- frameforge-motion\n- docs/audio-score';
   assert.doesNotThrow(() => assertOptionalReferences({source: 'valid', text}));
-  assert.throws(() => assertOptionalReferences({source: 'after list', text: `${text}\n## Next step\n- Read frameforge-motion`}), /must appear in the optional references list/);
+  assert.throws(() => assertOptionalReferences({source: 'after list', text: `${text}\n## Next step\n- Read frameforge-motion`}), /Optional references must be the final section/);
+  assert.throws(() => assertOptionalReferences({source: 'duplicate heading', text: `## Optional references\n## Workflow\n${text}`}), /Optional references must be the final section/);
+  assert.throws(() => assertOptionalReferences({source: 'before steps', text: `${text}\n1. Make the film.`}), /Optional references must be the final section/);
   assert.throws(() => assertOptionalReferences({source: 'prose', text: `${text}\nRead docs/audio-score`}), /must appear in the optional references list/);
 });
 

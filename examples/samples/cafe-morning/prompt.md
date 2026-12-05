@@ -45,7 +45,7 @@ Every scene has one object that fills the frame. The hook's cup is the hero (abo
 - SFX 1, `pop`, at frame 180 (6.0 s), the middle-card push. One beat (0.625 s) or more after the 5.0 s hit.
 - SFX 2, `ding`, at frame 420 (14.0 s), when the promise cup completes. 1.5 s after the 12.5 s hit.
 - SFX 3, `whoosh`, at frame 480 (16.0 s), the name slide.
-- No SFX within a beat of a hit, at least 0.5 s apart, three total (under the four allowed).
+- For this cue list, keep the three effects at least 0.5 s apart and at least one beat from a music hit.
 
 ## Measurements
 
@@ -62,7 +62,7 @@ From `npm run score -- examples/samples/cafe-morning/audio.json` and `python3 sc
 - `docs/guides/motion-graphics.md` sections 6 (mask and clip guard) and 8 (self-check loop). The check frames follow its keyframe rule.
 - `examples/samples/explainer-patterns/Spot.tsx` for the `pop`, `push`, and `span` helpers, and the `SIZES` minimums.
 - `examples/samples/cafe-morning/Spot.tsx` for the single-push discipline and the frame-driven scene switching.
-- `docs/samples/rules.md` (binding): text safe area, sizes, icons, SFX limits.
+- `docs/samples/rules.md` (binding): text safe area, sizes, icons, and sound guidance.
 
 ## Prohibitions
 

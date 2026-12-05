@@ -42,7 +42,7 @@ One family, Google Fonts `Noto Sans KR`, weights 500 and 900. Captions and the l
 ## References
 
 - `examples/samples/cafe-morning/Spot.tsx`: motion probes, `MotionSound` wiring, the `Glyphs` rise mask, the `pop` and `span` helpers.
-- `docs/samples/rules.md`: frame and safe-area limits, the headline minimum, and the sound density rule.
+- `docs/samples/rules.md`: frame and safe-area limits, the headline minimum, and sound guidance.
 
 ## Prohibitions
 

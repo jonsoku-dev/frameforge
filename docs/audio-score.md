@@ -148,7 +148,7 @@
 
 모든 소스가 같은 조건화를 거친다: 48 kHz 스테레오로 디코드, 피크 대비 −40 dB 첫 샘플에서 3 ms 앞까지 잘라 온셋이 프레임에 맞게, `length`(없으면 의도 기반 3초, 프리셋은 기본 길이)로 상한, 꼬리 10 ms 페이드, 70 Hz 하이패스, 피크 기본 −18 dBFS. 효과음마다 `peakDb`(−60~0 dBFS)와 `pitchSemitones`(−24~24, 기본 0)를 선택할 수 있습니다. 반음 이동은 재생 길이를 바꾸며 `length`가 상한입니다. 큐마다 다른 버전은 다른 이름을 지정합니다. 선택은 `public/audio/generated/<slug>/sfx.json`에 고정된다(공급자, 소스 id·URL·제목·제작자·라이선스, 온셋 트림 ms, 길이). 항목 해시가 같고 파일이 있으면 네트워크를 다시 쓰지 않는다. 라이브러리 결과는 시간이 지나면 바뀔 수 있으니 재현성은 매니페스트와 생성 파일에 있다. 가져온 파일은 커밋하지 않는다.
 
-믹스. 렌더러는 효과음을 한 스템으로 합쳐 음악을 그 스템으로 사이드체인 더킹한다(`sidechaincompress` threshold 0.02, ratio 4, attack 5 ms, release 180 ms; cafe-morning에서 팝 3.7 dB, 딩 6.4 dB 측정). 스튜디오는 효과음이 울리는 동안 음악 요소를 0.6배로 낮춰 근사한다. 배치 밀도 규칙과 렌더러 가드는 `docs/samples/rules.md` 소리 절.
+믹스. 렌더러는 효과음을 한 스템으로 합쳐 음악을 그 스템으로 사이드체인 더킹한다(`sidechaincompress` threshold 0.02, ratio 4, attack 5 ms, release 180 ms; cafe-morning에서 팝 3.7 dB, 딩 6.4 dB 측정). 스튜디오는 효과음이 울리는 동안 음악 요소를 0.6배로 낮춰 근사한다. 효과음 배치 지침은 `docs/samples/rules.md`의 소리 절을 참고한다.
 
 ### 합성 프리셋 (폴백)
 
