@@ -92,8 +92,11 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.equal(filmFilesTool?.annotations?.destructiveHint, true);
     assert.equal(filmFilesTool?.annotations?.idempotentHint, false);
     for (const name of ['art', 'blender', 'models']) {
-      assert.match(tools.find(item => item.name === name)?.description ?? '', /public\/assets\/generated/);
+      const entry = tools.find(item => item.name === name);
+      assert.match(entry?.description ?? '', /public\/assets\/generated/);
+      assert.deepEqual(entry?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: true}, `${name} annotations`);
     }
+    assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
     assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);

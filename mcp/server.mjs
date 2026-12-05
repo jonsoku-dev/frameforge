@@ -230,7 +230,7 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no audio.json; write it with film_files first.`);
     return result(await cli(p, ['score', spec], {timeout: 15 * MINUTE, extra}));
   });
-  tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit). Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project); library lookup may access external sources.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
+  tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit). Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project); library lookup may access external sources.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
     const spec = join(filmFolder(p, slug), 'assets.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no assets.json; write it with film_files first.`);
@@ -246,13 +246,13 @@ export function buildServer(state) {
     slug: slugArg,
     frames: z.string().regex(/^\d+(-\d+)?$/).optional().describe('Optional inclusive frame range "a-b" (or single frame "a"), passed as --frames'),
     project: projectArg,
-  }, writes, async ({slug, frames, project}, extra) => {
+  }, {...writes, openWorldHint: true}, async ({slug, frames, project}, extra) => {
     const p = pick(project);
     const spec = join(filmFolder(p, slug), '3d.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no 3d.json; write it with film_files first.`);
     return result(await cli(p, ['blender', spec, ...(frames ? ['--frames', frames] : [])], {timeout: 60 * MINUTE, extra}));
   });
-  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven and pin them in models.lock.json. Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project) and require network access.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
+  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven and pin them in models.lock.json. Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project) and require network access.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
     const spec = join(filmFolder(p, slug), 'models.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no models.json; write it with film_files first.`);
