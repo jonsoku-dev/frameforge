@@ -23,6 +23,12 @@ const schema = z.object({
   look: z.array(label).min(2),
   motion: z.object({start: label, move: label, end: label}),
   params: z.object({duration: range.refine(value => value.min > 0), intensity: range.refine(value => value.min >= 0)}),
+  music: z.object({
+    mood: z.enum(['upbeat', 'calm', 'dramatic', 'minimal', 'tech', 'warm', 'corporate', 'lofi', 'house', 'hiphop', 'cinematic', 'ambient', 'chiptune']),
+    bpm: z.number().min(60).max(180),
+    key: z.string().regex(/^(?:[A-G]|[ACDFG]#) (?:major|minor)$/),
+    energy: z.number().min(0).max(1),
+  }).strict(),
   springs: z.array(z.enum(Object.keys(springTokens))).min(1),
   examples: z.array(label).min(2).max(3),
   referenceScene: label,
@@ -71,7 +77,7 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
     assert.ok(JSON.parse(cli('search', style.name)).some((result: {id: string}) => result.id === name));
   }
   assert.deepEqual(listed.map((style: {number: number}) => style.number), [...numbers].sort((a, b) => a - b));
-  for (const key of ['motion', 'min', 'default']) assert.deepEqual(JSON.parse(cli('search', key)), []);
+  for (const key of ['motion', 'intensity', 'default', 'music']) assert.deepEqual(JSON.parse(cli('search', key)), []);
   for (const value of ['glow-sketch', 'illustration', 'gentle', '출발점과 목적지']) {
     assert.ok(JSON.parse(cli('search', value)).some((result: {id: string}) => result.id === 'glow-sketch'));
   }

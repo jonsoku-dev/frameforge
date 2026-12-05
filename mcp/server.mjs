@@ -238,7 +238,7 @@ export function buildServer(state) {
   });
   tool('film_new', 'Create films/<slug> and register its PascalCase composition in films/index.tsx.', {
     slug: slugArg, project: projectArg,
-    style: z.union([z.string().trim().min(1), z.number().int().positive()]).optional().describe('Style ID or number. Start with its kit and default duration.'),
+    style: z.union([z.string().trim().min(1), z.number().int().positive()]).optional().describe('Style ID or number. Start with its kit, default duration and score.'),
   }, writes, async ({slug, project, style}) => {
     const p = pick(project);
     const run = await cli(p, ['new', slug, ...(style === undefined ? [] : ['--style', String(style)])]);

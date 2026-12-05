@@ -241,14 +241,25 @@ import {${id}} from './Spot';
 registerRoot(() => <Composition id="${id}" component={${id}} durationInFrames={${duration}} fps={${fps}} width={1920} height={1080} />);
 `;
     const registered = addFilm(readFileSync(index, 'utf8'), slug, id, entry);
-    const spot = `import {StyleCanvas as _StyleCanvas} from '${kit.importPath}';
+    const spot = `import {Audio} from 'frameforge';
+import {StyleCanvas as _StyleCanvas} from '${kit.importPath}';
 
-export const ${id} = () => <_StyleCanvas />;
+export const ${id} = () => <>
+  <_StyleCanvas />
+  <Audio src="/audio/generated/${slug}/music.wav" />
+</>;
 `;
+    const {energy, ...music} = style.music;
+    const audio = {
+      slug, fps, durationSeconds: duration / fps, ...music,
+      sections: [{from: 0, to: duration / fps, energy}],
+      seed: style.number, loudness: {I: -24, TP: -2},
+    };
     const brief = readFileSync(join(ENGINE, 'examples/samples/_template/brief.md'), 'utf8');
     mkdirSync(folder);
     writeFileSync(join(folder, 'Spot.tsx'), spot);
     writeFileSync(join(folder, 'entry.tsx'), entry);
+    writeFileSync(join(folder, 'audio.json'), JSON.stringify(audio, null, 2) + '\n');
     writeFileSync(join(folder, 'brief.md'), renameTemplate(brief, slug, id));
     writeFileSync(index, registered);
   } else {

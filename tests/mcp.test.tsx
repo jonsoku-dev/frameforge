@@ -81,10 +81,15 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       'project_init made the new project the default');
     const styled = await call('film_new', {slug: 'style-canvas', style: 2});
     assert.ok(!styled.isError, body(styled));
-    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'brief.md', 'entry.tsx']);
+    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'audio.json', 'brief.md', 'entry.tsx']);
     const styledFolder = join(project, 'films/style-canvas');
     assert.match(readFileSync(join(styledFolder, 'entry.tsx'), 'utf8'), /durationInFrames=\{240\}/);
     assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /from 'frameforge\/styles\/glow-sketch\/kit'/);
+    assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /<Audio src="\/audio\/generated\/style-canvas\/music\.wav"/);
+    assert.deepEqual(JSON.parse(readFileSync(join(styledFolder, 'audio.json'), 'utf8')), {
+      slug: 'style-canvas', fps: 30, durationSeconds: 8, mood: 'lofi', bpm: 90, key: 'D minor',
+      sections: [{from: 0, to: 8, energy: .58}], seed: 2, loudness: {I: -24, TP: -2},
+    });
 
     const tools = (await client.listTools()).tools;
     const filmFilesTool = tools.find(item => item.name === 'film_files');

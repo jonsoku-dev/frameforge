@@ -14,6 +14,7 @@
     "duration": {"min": 4, "default": 8, "max": 20},
     "intensity": {"min": 0, "default": 1, "max": 1.5}
   },
+  "music": {"mood": "calm", "bpm": 84, "key": "E major", "energy": 0.52},
   "springs": ["slow"],
   "examples": ["페이퍼 컷아웃으로 해 질 녘 등대 곁을 지나는 돛단배를 그려 줘.", "4번 스타일로 능선을 건너는 산악 열차를 10초 동안 보여 줘."],
   "referenceScene": "노을빛 구름과 도시 스카이라인 위를 나는 파란 고래와 탑승자."

@@ -14,6 +14,7 @@
     "duration": {"min": 5, "default": 8, "max": 24},
     "intensity": {"min": 0, "default": 1, "max": 1.4}
   },
+  "music": {"mood": "minimal", "bpm": 112, "key": "A major", "energy": 0.55},
   "springs": ["quick", "gentle"],
   "examples": ["벤토 대시보드로 카페 월간 매출 리포트를 만들어 줘.", "103번 스타일로 물류 주간 출고 건수와 정시율을 보여 줘."],
   "referenceScene": "주간 출고 실적과 지연 주문, 거점의 비중을 정리한 물류 운영 리포트."
