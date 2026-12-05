@@ -56,3 +56,13 @@ export async function inspectMediaInfo(projectRoot, video, signal) {
     signal,
   );
 }
+
+/** Validate a saved MP4 with the same path rules as media_info. */
+export async function resolveProjectMp4(projectRoot, video, signal) {
+  return runMediaInspector(
+    () => ['--resolve-path', projectRoot, video],
+    'frameforge-video-path-',
+    'path validation',
+    signal,
+  );
+}

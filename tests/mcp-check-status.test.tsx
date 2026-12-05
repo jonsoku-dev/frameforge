@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
@@ -11,8 +11,9 @@ import {ENGINE} from '../bin/frameforge.mjs';
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
 
-test('MCP check separates all-pass, advisories, intentional skips and failures', {timeout: 90000}, async () => {
-  const project = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-check-status-')));
+test('MCP check separates all-pass, advisories, intentional skips and failures', {timeout: 90000, skip: process.platform === 'win32'}, async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-check-status-')));
+  const project = join(scratch, 'project');
   const folder = join(project, 'films', 'check');
   const video = join(project, 'video.mp4');
   const sidecar = `${video}.motion.json`;
@@ -40,11 +41,17 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
     assert.equal(allPass.value.noFailures, true);
     assert.ok(allPass.value.rows.every(row => row.status === 'PASS'));
 
-    const warn = await check({...clean, samples: []}, 'Cuts: 30\n');
+    const warn = await check({...clean, samples: [], audit: [{
+      code: 'allowed_text_clipped', frameRanges: [[0, 0], [2, 2], [4, 4], [6, 6], [8, 8], [59, 59]],
+      message: '"LABEL" left: allowed clipping at frames 0, 2, 4, 6, 8, 59; final frame 59: clipped',
+    }]}, 'Cuts: 30\n');
     assert.equal(warn.result.isError, false);
     assert.equal(warn.value.pass, false);
     assert.equal(warn.value.noFailures, true);
     assert.equal(warn.value.rows.find(row => row.check === 'seam-check')?.status, 'INFO');
+    assert.deepEqual(warn.value.rows.find(row => row.check === 'text-clip'), {
+      check: 'text-clip', status: 'INFO', detail: '"LABEL" left: allowed clipping at frames 0, 2, 4, 6, 8 (6 ranges total); final frame 59: clipped',
+    });
 
     const noCuts = await check({...clean, samples: []}, 'Cuts: none\n');
     assert.equal(noCuts.result.isError, false);
@@ -72,8 +79,29 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
       assert.equal(row?.status, 'SKIP');
       assert.match(row?.detail ?? '', /video\.mp4\.motion\.json 없음/);
     }
+
+    const alias = join(scratch, 'alias');
+    const outside = join(scratch, 'outside.mp4');
+    symlinkSync(project, alias);
+    copyFileSync(video, outside);
+    symlinkSync(outside, join(project, 'linked.mp4'));
+    symlinkSync(scratch, join(project, 'linked-dir'));
+    const checkVideo = (path: string) => client.callTool({name: 'check', arguments: {video: path, slug: 'check'}}) as Promise<Result>;
+    const aliased = await checkVideo(join(alias, 'video.mp4'));
+    assert.equal(aliased.isError, false, body(aliased));
+    assert.equal(body(aliased), body(missing));
+    for (const [invalid, diagnostic] of [
+      [outside, /inside the project/],
+      [`${alias}/films/../video.mp4`, /must not contain \.\./],
+      ['linked.mp4', /without following symlinks/],
+      ['linked-dir/outside.mp4', /without following symlinks/],
+    ] as const) {
+      const refused = await checkVideo(invalid);
+      assert.equal(refused.isError, true, invalid);
+      assert.match(body(refused), diagnostic);
+    }
   } finally {
     await client.close();
-    rmSync(project, {recursive: true, force: true});
+    rmSync(scratch, {recursive: true, force: true});
   }
 });

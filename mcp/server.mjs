@@ -10,7 +10,7 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {z} from 'zod';
-import {inspectMediaInfo, inspectVideoFrames} from './video-frames.mjs';
+import {inspectMediaInfo, inspectVideoFrames, resolveProjectMp4} from './video-frames.mjs';
 import {getStyle, listStyles} from '../styles/catalog.mjs';
 import {checkNodeModules, runDoctor} from './doctor.mjs';
 
@@ -401,11 +401,10 @@ export function buildServer(state) {
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
   tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. Reports recorded allowed text clips as INFO. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
-    video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
+    video: z.string().describe('Existing project-local MP4 path (absolute or relative, POSIX only)'), slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);
-    const file = resolve(p.root, video);
-    if (!file.startsWith(p.root + sep) || !existsSync(file)) throw new Error(`video must be an existing file inside ${p.root}: ${video}`);
+    const file = await resolveProjectMp4(p.root, video, extra?.signal);
     if (slug) filmFolder(p, slug);
     const run = await cli(p, ['check', file, ...(slug ? ['--film', slug] : []), '--json'], {timeout: 20 * MINUTE, extra});
     try {

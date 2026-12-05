@@ -47,6 +47,7 @@ function makeMinimalEngine(dest: string, {includeSource = false} = {}) {
     'mcp/server.bundle.THIRD_PARTY_NOTICES.txt',
     'mcp/video-frames.py',
     'scripts/lint.mjs',
+    'scripts/text-clip-audit.mjs',
     'mcpb/server/index.mjs',
     ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs', 'scripts/audio-guard.mjs'] : []),
   ];

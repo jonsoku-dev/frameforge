@@ -70,7 +70,7 @@ def _opt_float(value):
 
 
 @contextmanager
-def open_project_mp4(root, video):
+def open_project_mp4(root, video, *, hash_source=True):
     if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY') or not os.path.isdir('/dev/fd'):
         raise ValueError('Saved-video inspection requires POSIX openat and /dev/fd support.')
     if not video or '\x00' in video:
@@ -117,12 +117,15 @@ def open_project_mp4(root, video):
         before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode):
             raise ValueError('video must be a regular MP4 file.')
-        digest = hashlib.sha256()
-        with os.fdopen(os.dup(fd), 'rb') as source:
-            for chunk in iter(lambda: source.read(1024 * 1024), b''):
-                digest.update(chunk)
-        os.lseek(fd, 0, os.SEEK_SET)
-        yield fd, path, before, digest.hexdigest()
+        sha256 = None
+        if hash_source:
+            digest = hashlib.sha256()
+            with os.fdopen(os.dup(fd), 'rb') as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            os.lseek(fd, 0, os.SEEK_SET)
+            sha256 = digest.hexdigest()
+        yield fd, path, before, sha256
         after = os.fstat(fd)
         if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (before.st_size, before.st_mtime_ns, before.st_ctime_ns):
             raise ValueError('video changed during inspection.')
@@ -303,6 +306,9 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) >= 2 and sys.argv[1] == '--media-info':
             result = inspect_media_info(sys.argv[2], sys.argv[3], sys.argv[4])
+        elif len(sys.argv) >= 2 and sys.argv[1] == '--resolve-path':
+            with open_project_mp4(sys.argv[2], sys.argv[3], hash_source=False) as (_, path, _, _):
+                result = path
         else:
             result = inspect(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
         print(json.dumps(result, allow_nan=False))

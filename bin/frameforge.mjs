@@ -5,6 +5,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {getStyle, listStyles} from "../styles/catalog.mjs";
 import {loadMcpServer} from '../mcp/entry.mjs';
+import {summarizeClipRanges} from '../scripts/text-clip-audit.mjs';
 
 export const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -175,7 +176,11 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
       const {audit} = JSON.parse(readFileSync(motion, 'utf8'));
       for (const finding of Array.isArray(audit) ? audit : []) {
         if (finding?.code === 'allowed_text_clipped' && typeof finding.message === 'string') {
-          rows.push({check: 'text-clip', status: 'INFO', detail: finding.message});
+          // Older motion sidecars include the full range list in both fields.
+          const detail = Array.isArray(finding.frameRanges)
+            ? finding.message.replace(/(allowed clipping at frames )[\d, -]+(?=; final frame \d+:)/, (_, prefix) => prefix + summarizeClipRanges(finding.frameRanges))
+            : finding.message;
+          rows.push({check: 'text-clip', status: 'INFO', detail});
         }
       }
     } catch (error) {

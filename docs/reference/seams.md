@@ -14,7 +14,7 @@
 - `rackFocus(o)`: 같은 축으로 3 % 드리프트 + 컷에서 최대 블러.
 - `waterfallEntry({frame, at, index, weight = 1, stagger = 3, height = 1080})` → `{progress, y, opacity, transform}`: 아래에서 높이의 12 %를 올라오고, 뒤 항목과 무거운 항목이 느리다(길이 `14 + 2·index + 6·(weight − 1)`).
 - `nudge({frame, at, duration, from, to})` → number: 시간 10/65/25, 거리 6/79/15의 느림-빠름-느림 세 구간, 속도가 끊기지 않는다.
-- `<Seam at duration technique axis direction travel subject id from to fromBackground toBackground>`: 컷 전에는 `from`, 컷부터 `to`를 하나의 absolute 래퍼 안에 그리고(블러는 래퍼에만), `fromBackground`/`toBackground`에 각 장면의 배경색을 주면 그 색을 이동 거리만큼(z는 변의 12 %) 프레임 밖까지 칠해 무대 색이 테두리로 보이지 않게 하며, 래퍼의 값을 `family="camera"` 프로브(`<id>-out`, `<id>-in`, 축 `x`|`y`|`scale`)로 보고한다. `technique`는 `cutTheCurve`(기본) | `zoomThrough` | `inverseZoom` | `rackFocus`. 래퍼가 움직이는 동안만 `data-clip="allow"`가 붙어 세이프 영역 감사가 쉬고, 정지 상태에서는 글자 검사가 그대로 적용된다. `to`에 다음 `<Seam>`을 넣어 이어 붙인다.
+- `<Seam at duration technique axis direction travel subject id from to fromBackground toBackground>`: 컷 전에는 `from`, 컷부터 `to`를 하나의 absolute 래퍼 안에 그리고(블러는 래퍼에만), `fromBackground`/`toBackground`에 각 장면의 배경색을 주면 그 색을 이동 거리만큼(z는 변의 12 %) 프레임 밖까지 칠해 무대 색이 테두리로 보이지 않게 하며, 래퍼의 값을 `family="camera"` 프로브(`<id>-out`, `<id>-in`, 축 `x`|`y`|`scale`)로 보고한다. `technique`는 `cutTheCurve`(기본) | `zoomThrough` | `inverseZoom` | `rackFocus`. 래퍼가 움직이는 동안 붙는 `data-clip="allow"`는 세이프 영역 경고를 끄고 그려진 위치의 글자 잘림을 INFO로 기록한다. `to`에 다음 `<Seam>`을 넣어 이어 붙인다.
 
 ## 검사 `scripts/seam-check.mjs`
 

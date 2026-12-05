@@ -11,6 +11,7 @@ import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
 import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
 import {parseLoudnorm} from './silence-detect.mjs';
+import {summarizeClipRanges} from './text-clip-audit.mjs';
 import audioTarget from './render-audio-target.json' with {type: 'json'};
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -186,10 +187,9 @@ export function persistentFindings(audit, {fps, total, sheet, lastFrame, include
         else frameRanges.push([frame, frame]);
       }
       const clippedAtLastFrame = includesLastFrame ? frames.at(-1) === lastFrame : null;
-      const ranges = frameRanges.map(([from, to]) => from === to ? String(from) : `${from}-${to}`).join(', ');
       const ending = clippedAtLastFrame === null ? 'not rendered' : clippedAtLastFrame ? 'clipped' : 'clear';
-      return {...item, frame: frames[0], frames: frames.length, status: 'INFO', frameRanges, clippedAtLastFrame,
-        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: allowed clipping at frames ${ranges}; final frame ${lastFrame}: ${ending}`};
+      return {...item, frame: frames[0], frames: frames.length, status: 'INFO', clippedAtLastFrame,
+        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: allowed clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}`};
     });
 }
 
