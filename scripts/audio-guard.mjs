@@ -114,23 +114,15 @@ export function isWithinEntity(rootDir, candidate) {
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const WAV = /^[a-z0-9][a-z0-9-]*\.wav$/;
 const SVG = /^[a-z0-9][a-z0-9-]*\.svg$/;
-export const SHARED_GENERATED_ASSET_SLUGS = Object.freeze(['frameforge-scans']);
 export const viteFsPath = path => { const rest = path.slice('/@fs/'.length); return /^[A-Za-z]:\//.test(rest) ? rest : `/${rest}`; };
 export const PROJECT_MEDIA_TYPES = Object.freeze({'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.flac': 'audio/flac', '.aac': 'audio/aac', '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif'});
-/** Extra formats allowed only under `/assets/generated/` (sanitized SVG, glTF + sidecars, HDR, GeoJSON, manifests). */
+/** Extra formats allowed only under `/assets/generated/` (sanitized SVG, GeoJSON, manifests). */
 export const GENERATED_ASSET_TYPES = Object.freeze({
   ...PROJECT_MEDIA_TYPES,
   '.svg': 'image/svg+xml',
-  '.gltf': 'model/gltf+json',
-  '.glb': 'model/gltf-binary',
-  '.bin': 'application/octet-stream',
-  '.hdr': 'image/vnd.radiance',
-  '.exr': 'image/x-exr',
-  '.ktx2': 'image/ktx2',
   '.geojson': 'application/geo+json',
   '.json': 'application/json',
 });
-export const isSharedGeneratedAssetSlug = slug => SHARED_GENERATED_ASSET_SLUGS.includes(slug);
 
 export function hasValidProjectMarker(folder) {
   const folderInfo = statOrNull(folder);
@@ -388,9 +380,7 @@ export function parseGeneratedAssetPath(engine, src, isExternal = externalProjec
   if (hasBackslash || hasDotSegment) throw new Error(ASSET_PATH_ERROR);
   const slug = normParts[2] ?? '';
   const parts = normParts.slice(3);
-  const canonicalSlug = ci ? SHARED_GENERATED_ASSET_SLUGS.find(s => segEq(slug, s)) ?? slug : slug;
-  const isShared = isSharedGeneratedAssetSlug(canonicalSlug);
-  return {slug: canonicalSlug, parts, isShared, normalized};
+  return {slug, parts, normalized};
 }
 
 /**
@@ -398,7 +388,7 @@ export function parseGeneratedAssetPath(engine, src, isExternal = externalProjec
  * Normalizes and classifies `src` first (dot segments, duplicate slashes, percent-encoding, case variants).
  * Returns `null` when `src` does not target `/assets/generated/...`.
  * Throws on malformed paths, dot-segment/backslash traversal into `/assets/generated/`, symlink escapes, or disallowed formats.
- * Outside the engine, returns a file path only from the active project's `public/assets/generated/` or the shared cache; never falls back to engine.
+ * Outside the engine, returns a file path only from the active project's `public/assets/generated/`; never falls back to engine.
  */
 export function resolveGeneratedAsset(engine, src, options = {}) {
   if (typeof src !== 'string' || !src.startsWith('/')) return null;
@@ -407,29 +397,6 @@ export function resolveGeneratedAsset(engine, src, options = {}) {
   const parsed = parseGeneratedAssetPath(engine, src, isExternal);
   if (!parsed) return null;
   const engineRoot = canonicalNative(engine);
-
-  if (parsed.isShared) {
-    if (parsed.parts.length === 0) {
-      return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
-    }
-    let current = engineRoot;
-    for (const part of ['.cache', parsed.slug, ...parsed.parts]) {
-      current = resolve(current, part);
-      const info = lstatOrNull(current);
-      if (!info) return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
-      if (info.isSymbolicLink()) throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
-    }
-    if (!lstatOrNull(current)?.isFile()) {
-      return {...parsed, kind: 'missing', file: null, mime: null, isExternal, project: null};
-    }
-    const mime = allowedTypes[extname(current).toLowerCase()];
-    if (!mime) throw new Error(`Unsupported generated asset format: ${extname(current) || '(no extension)'}.`);
-    const resolvedFile = realpathSync.native(current);
-    if (!isWithinEntity(resolve(engineRoot, '.cache', parsed.slug), resolvedFile)) {
-      throw new Error('Shared asset cache path must stay within .cache/ and contain no symlinks.');
-    }
-    return {...parsed, kind: 'shared', file: resolvedFile, mime, isExternal, project: null};
-  }
 
   if (isExternal) {
     const project = explicitProject ? canonicalNative(explicitProject) : projectRoot(engine, targetPath);
@@ -469,12 +436,6 @@ export function resolveGeneratedAsset(engine, src, options = {}) {
   return {...parsed, kind: 'engine', file: candidate, mime, isExternal: false, project: null};
 }
 
-/** Resolve a shared-cache asset (`/assets/generated/<shared-slug>/...`) strictly inside `<engine>/.cache/<shared-slug>/`. */
-export function sharedGeneratedAsset(engine, src) {
-  const resolved = resolveGeneratedAsset(engine, src);
-  return resolved?.kind === 'shared' ? {file: resolved.file, mime: resolved.mime} : null;
-}
-
 /** Resolve an external project's generated asset (`/assets/generated/<slug>/...`) strictly inside `<project>/public/assets/generated/`. */
 export function projectGeneratedAsset(engine, src, explicitProject) {
   const resolved = resolveGeneratedAsset(engine, src, explicitProject ? {explicitProject} : undefined);
@@ -483,7 +444,7 @@ export function projectGeneratedAsset(engine, src, explicitProject) {
 
 /** Target path for generated SVG (`<project>/public/assets/generated/<slug>/<file>`) with symlink checks; null when outside the engine without a valid project. */
 export function projectGeneratedAssetPath(engine, slug, file, targetPath) {
-  if (!SLUG.test(slug) || !SVG.test(file) || isSharedGeneratedAssetSlug(slug)) throw new Error('Invalid generated asset path.');
+  if (!SLUG.test(slug) || !SVG.test(file)) throw new Error('Invalid generated asset path.');
   const project = projectRoot(engine, targetPath);
   if (!project) return null;
   let current = project;
@@ -523,11 +484,7 @@ function rejectGeneratedRead(engine, file, targetPath, checkAssets) {
     throw new Error('External project access to engine-generated audio is disabled: the shared files may belong to another project. Use project-generated audio, explicitly supplied audio or a full-mix snapshot.');
   }
   if (!checkAssets || !isWithinEntity(resolve(engine, 'public/assets/generated'), file)) return;
-  const inSharedCache = SHARED_GENERATED_ASSET_SLUGS.some(slug => {
-    const cache = resolve(engine, '.cache', slug);
-    return isWithinEntity(cache, file) && !hasSymlinkEscape(engine, cache);
-  });
-  if (!inSharedCache) throw new Error('External project access to engine public/assets/generated/ is disabled. Use project-generated assets or the shared cache.');
+  throw new Error('External project access to engine public/assets/generated/ is disabled. Use project-generated assets.');
 }
 
 /** Keep the audio-only policy for generated write targets. */

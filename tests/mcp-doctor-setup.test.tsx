@@ -7,7 +7,7 @@ import test from 'node:test';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {ENGINE} from '../bin/frameforge.mjs';
-import {BLENDER_CANDIDATES, checkNodeModules, CHROME_CANDIDATES, runDoctor, VTRACER_VERSION, type DoctorReport} from '../mcp/doctor.mjs';
+import {checkNodeModules, CHROME_CANDIDATES, runDoctor, VTRACER_VERSION, type DoctorReport} from '../mcp/doctor.mjs';
 import {loadMcpServer, resolveMcpEntry} from '../mcp/entry.mjs';
 import {buildMcpArtifacts, BUNDLE_PATH, NOTICES_PATH} from '../scripts/build-mcp.mjs';
 
@@ -131,7 +131,7 @@ test('doctor explains how to select NumPy for optional narration', {
   assert.equal(Object.hasOwn(report.required, 'numpy'), false);
 });
 
-test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never writes __pycache__, and never mutates workspace', {
+test('runDoctor matches engine lookup rules for Chrome, ffprobe, never writes __pycache__, and never mutates workspace', {
   skip: process.platform === 'win32' ? 'POSIX execute bits and shell stubs are used' : false,
 }, () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-doctor-unit-')));
@@ -158,25 +158,12 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
   // D7: Python module on PYTHONPATH to verify doctor passes -B / PYTHONDONTWRITEBYTECODE=1.
   writeFileSync(join(pyDir, 'vtracer.py'), 'def convert_image_to_svg_py(*a): pass\n');
 
-  // D8: Broken first Blender candidate followed by a working second candidate.
-  const brokenBlender = join(scratch, 'broken-blender');
-  writeFileSync(brokenBlender, '#!/bin/sh\nexit 1\n');
-  chmodSync(brokenBlender, 0o755);
-  const workingBlender = join(scratch, 'working-blender');
-  writeFileSync(workingBlender, '#!/bin/sh\necho "Blender 4.2.0"\n');
-  chmodSync(workingBlender, 0o755);
-
   try {
-    // Verify CHROME_CANDIDATES and BLENDER_CANDIDATES stay in sync with engine scripts.
+    // Verify CHROME_CANDIDATES stay in sync with engine scripts.
     const renderSrc = readFileSync(join(ENGINE, 'scripts/render.mjs'), 'utf8');
     for (const candidate of CHROME_CANDIDATES) {
       assert.ok(renderSrc.includes(candidate), `scripts/render.mjs includes Chrome candidate ${candidate}`);
     }
-    const blenderSrc = readFileSync(join(ENGINE, 'scripts/assets/blender.py'), 'utf8');
-    for (const candidate of BLENDER_CANDIDATES) {
-      assert.ok(blenderSrc.includes(candidate), `scripts/assets/blender.py includes Blender candidate ${candidate}`);
-    }
-
     const sampleReport = runDoctor({
       engine: fakeEngine,
       project: {root: fakeEngine, films: join(fakeEngine, 'examples/samples')},
@@ -186,10 +173,8 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
         FFMPEG_PATH: customFfmpeg,
         FFPROBE_PATH: '',
         CHROME_PATH: nonExecChrome,
-        BLENDER_PATH: '',
       },
       nodeVersion: '22.1.0',
-      blenderCandidates: [brokenBlender, workingBlender],
     });
     assert.equal(sampleReport.ready, false);
     assert.equal(sampleReport.required.node_modules.ok, false);
@@ -205,22 +190,10 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
     assert.equal(sampleReport.required.ffmpeg.ok, true);
     assert.equal(sampleReport.required.ffprobe.ok, false);
     assert.equal(sampleReport.required.ffprobe.status, 'missing');
-    // D8: skips broken first candidate and finds working second candidate.
-    assert.equal(sampleReport.optional.blender.ok, true);
-    assert.equal(sampleReport.optional.blender.path, workingBlender);
     assert.equal(sampleReport.project.kind, 'engine_samples');
     assert.equal(sampleReport.project.isUserProject, false);
     assert.equal(sampleReport.project.usesEngineSamples, true);
     assert.equal(existsSync(join(fakeEngine, 'node_modules')), false, 'doctor never creates node_modules');
-
-    // D8 engine parity: scripts/assets/blender.py find_blender() chooses the exact same candidate.
-    const blenderParity = spawnSync('python3', [
-      '-B',
-      '-c',
-      `import os, sys; os.environ['PATH'] = ''; os.environ.pop('BLENDER_PATH', None); sys.path.insert(0, ${JSON.stringify(join(ENGINE, 'scripts/assets'))}); import blender; blender.CANDIDATES = (${JSON.stringify(brokenBlender)}, ${JSON.stringify(workingBlender)}); print(blender.find_blender() or '')`,
-    ], {encoding: 'utf8'});
-    assert.equal(blenderParity.status, 0, blenderParity.stderr || String(blenderParity.error));
-    assert.equal(blenderParity.stdout.trim(), workingBlender, 'blender.py find_blender matches doctor candidate fallback');
 
     // D3 positive check: once executable, CHROME_PATH passes with explicit executionChecked: false.
     chmodSync(nonExecChrome, 0o755);
@@ -242,13 +215,10 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
     // D7: python3 -B prevents __pycache__ creation in PYTHONPATH directory.
     assert.equal(existsSync(join(pyDir, '__pycache__')), false, 'doctor must not write __pycache__');
 
-    // N3: Bare command names on PATH for CHROME_PATH and BLENDER_PATH match engine spawn/subprocess resolution.
+    // N3: Bare command names on PATH for CHROME_PATH match engine spawn/subprocess resolution.
     const pathChrome = join(fakeBin, 'my-chrome');
     writeFileSync(pathChrome, '#!/bin/sh\necho "fake chrome"\n');
     chmodSync(pathChrome, 0o755);
-    const pathBlender = join(fakeBin, 'my-blender');
-    writeFileSync(pathBlender, '#!/bin/sh\necho "Blender 4.3.0-path"\n');
-    chmodSync(pathBlender, 0o755);
 
     const pathCmdReport = runDoctor({
       engine: fakeEngine,
@@ -257,7 +227,6 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
         ...process.env,
         PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
         CHROME_PATH: 'my-chrome',
-        BLENDER_PATH: 'my-blender',
       },
     });
     assert.equal(pathCmdReport.required.chrome.ok, true);
@@ -266,22 +235,6 @@ test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never 
     assert.equal(pathCmdReport.required.chrome.source, 'CHROME_PATH');
     assert.equal(pathCmdReport.required.chrome.executionChecked, false);
     assert.equal(pathCmdReport.required.chrome.verification, 'executable_file_only');
-    assert.equal(pathCmdReport.optional.blender.ok, true);
-    assert.equal(pathCmdReport.optional.blender.command, 'my-blender');
-    assert.equal(pathCmdReport.optional.blender.path, pathBlender);
-    assert.equal(pathCmdReport.optional.blender.source, 'BLENDER_PATH');
-    assert.equal(pathCmdReport.optional.blender.executionChecked, true);
-    assert.equal(pathCmdReport.optional.blender.verification, 'version_command');
-    assert.match(pathCmdReport.optional.blender.version ?? '', /Blender 4\.3\.0-path/);
-
-    // Verify blender.py parity for BLENDER_PATH=my-blender on PATH.
-    const blenderPathCmdParity = spawnSync('python3', [
-      '-B',
-      '-c',
-      `import os, subprocess, sys; sys.path.insert(0, ${JSON.stringify(join(ENGINE, 'scripts/assets'))}); import blender; b = blender.find_blender(); r = subprocess.run([b, '--version'], capture_output=True, text=True); print(b + '|' + str(r.returncode) + '|' + r.stdout.strip())`,
-    ], {encoding: 'utf8', env: {...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ''}`, BLENDER_PATH: 'my-blender'}});
-    assert.equal(blenderPathCmdParity.status, 0, blenderPathCmdParity.stderr);
-    assert.equal(blenderPathCmdParity.stdout.trim(), 'my-blender|0|Blender 4.3.0-path');
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }
@@ -384,7 +337,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 23, item.label);
+        assert.equal((await client.listTools()).tools.length, 21, item.label);
       } finally {
         await client.close();
       }
@@ -409,7 +362,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'broken-entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 23, item.label);
+        assert.equal((await client.listTools()).tools.length, 21, item.label);
         const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
         assert.equal(doc.required.node_modules.ok, false);
         assert.equal(doc.required.node_modules.status, 'incomplete');
@@ -488,7 +441,7 @@ console.log('simulated npm ci ok in ' + cwd);
   try {
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 23);
+    assert.equal(tools.length, 21);
     const setupTool = tools.find(t => t.name === 'setup');
     assert.deepEqual(setupTool?.inputSchema?.properties ?? {}, {}, 'setup keeps empty input schema {}');
     assert.match(setupTool?.description ?? '', /npm ci/);

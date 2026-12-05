@@ -9,8 +9,8 @@ import {basename, join, relative, resolve} from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {
-  externalProject, GENERATED_ASSET_TYPES, isSharedGeneratedAssetSlug, parseGeneratedAssetPath,
-  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity, sharedGeneratedAsset,
+  externalProject, GENERATED_ASSET_TYPES, parseGeneratedAssetPath,
+  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity,
 } from '../scripts/audio-guard.mjs';
 // @ts-expect-error render.mjs has no declaration file (tests/tooling.test.tsx imports it the same way)
 import {encodeArgs} from '../scripts/render.mjs';
@@ -70,60 +70,6 @@ function spawnAsync(command: string, args: string[], options: {cwd: string; env:
   });
 }
 
-async function startMockPolyHaven(): Promise<{url: string; close: () => Promise<void>}> {
-  const gltf = Buffer.from('{"asset":{"version":"2.0"}}');
-  const bin = Buffer.alloc(32, 7);
-  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
-  const hdr = Buffer.from('#?RADIANCE\n');
-  const md5 = (buf: Buffer) => createHash('md5').update(buf).digest('hex');
-  const server = createHttpServer((req, res) => {
-    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
-    const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
-    if (u.pathname === '/assets') {
-      const kind = u.searchParams.get('t');
-      const body = kind === 'models'
-        ? {ceramic_vase_01: {name: 'Ceramic Vase 01', tags: ['pot'], authors: {Tester: 'All'}}}
-        : {studio_small_09: {name: 'Studio Small 09', tags: ['studio'], authors: {Tester: 'All'}}};
-      res.writeHead(200, {'content-type': 'application/json'});
-      res.end(JSON.stringify(body));
-      return;
-    }
-    if (u.pathname === '/files/ceramic_vase_01') {
-      res.writeHead(200, {'content-type': 'application/json'});
-      res.end(JSON.stringify({
-        gltf: {
-          '1k': {
-            gltf: {
-              url: `${base}/dl/vase.gltf`, md5: md5(gltf),
-              include: {
-                'ceramic_vase_01.bin': {url: `${base}/dl/vase.bin`, md5: md5(bin)},
-                'textures/diff.jpg': {url: `${base}/dl/diff.jpg`, md5: md5(jpg)},
-              },
-            },
-          },
-        },
-      }));
-      return;
-    }
-    if (u.pathname === '/files/studio_small_09') {
-      res.writeHead(200, {'content-type': 'application/json'});
-      res.end(JSON.stringify({hdri: {'1k': {hdr: {url: `${base}/dl/sky.hdr`, md5: md5(hdr)}}}}));
-      return;
-    }
-    const files: Record<string, Buffer> = {'/dl/vase.gltf': gltf, '/dl/vase.bin': bin, '/dl/diff.jpg': jpg, '/dl/sky.hdr': hdr};
-    if (files[u.pathname]) {
-      res.writeHead(200, {'content-type': 'application/octet-stream'});
-      res.end(files[u.pathname]);
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const port = (server.address() as {port: number}).port;
-  return {url: `http://127.0.0.1:${port}`, close: () => new Promise<void>(done => server.close(() => done()))};
-}
-
 async function startMockNaturalEarth(): Promise<{url: string; close: () => Promise<void>}> {
   const geo = {
     type: 'FeatureCollection',
@@ -146,12 +92,11 @@ async function startMockNaturalEarth(): Promise<{url: string; close: () => Promi
   return {url: `http://127.0.0.1:${port}`, close: () => new Promise<void>(done => server.close(() => done()))};
 }
 
-test('two external projects with the same slug isolate art, models, and geo outputs without touching engine public', {timeout: 60000}, async () => {
+test('two external projects with the same slug isolate art and geo outputs without touching engine public', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-ext-assets-iso-'));
   const slug = `asset-iso-${randomBytes(4).toString('hex')}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
   const nestedInEngine = mkdtempSync(join(engine, 'guard-asset-nested-'));
-  const poly = await startMockPolyHaven();
   const ne = await startMockNaturalEarth();
   try {
     const projA = join(temp, 'proj-a');
@@ -169,30 +114,20 @@ test('two external projects with the same slug isolate art, models, and geo outp
           {name: 'cup', intent: 'steaming coffee mug', source: 'kit'},
         ],
       }));
-      writeFileSync(join(film, 'models.json'), JSON.stringify({
-        slug,
-        items: [{name: 'vase', kind: 'model', query: 'ceramic vase'}, {name: 'sky', kind: 'hdri', id: 'studio_small_09'}],
-      }));
       writeFileSync(join(film, 'geo.json'), JSON.stringify({
         slug,
         items: [{name: 'region', layer: 'countries', filter: {iso_a3: [iso]}}],
       }));
 
-      const env = cleanEnv({FRAMEFORGE_PROJECT: proj, POLYHAVEN_API: poly.url, NATURAL_EARTH_BASE: ne.url});
+      const env = cleanEnv({FRAMEFORGE_PROJECT: proj, NATURAL_EARTH_BASE: ne.url});
       const artRun = await spawnAsync('python3', [join(engine, 'scripts/assets/art.py'), join(film, 'assets.json')], {cwd: engine, env});
       assert.equal(artRun.status, 0, `${artRun.stdout}\n${artRun.stderr}`);
-      const modelsRun = await spawnAsync('python3', [join(engine, 'scripts/assets/models.py'), join(film, 'models.json')], {cwd: engine, env});
-      assert.equal(modelsRun.status, 0, `${modelsRun.stdout}\n${modelsRun.stderr}`);
       const geoRun = await spawnAsync('python3', [join(engine, 'scripts/assets/geo.py'), join(film, 'geo.json')], {cwd: engine, env});
       assert.equal(geoRun.status, 0, `${geoRun.stdout}\n${geoRun.stderr}`);
 
       const genDir = join(proj, 'public/assets/generated', slug);
       assert.ok(existsSync(join(genDir, 'hero.svg')), 'art wrote hero.svg inside project');
       assert.ok(existsSync(join(genDir, 'assets.json')), 'art wrote manifest inside project');
-      assert.ok(existsSync(join(genDir, 'models/vase/vase.gltf')), 'models wrote gltf inside project');
-      assert.ok(existsSync(join(genDir, 'models/vase/textures/diff.jpg')), 'models wrote include texture inside project');
-      assert.ok(existsSync(join(genDir, 'models/sky.hdr')), 'models wrote hdri inside project');
-      assert.ok(existsSync(join(film, 'models.lock.json')), 'models.lock.json stays next to spec');
       assert.ok(existsSync(join(genDir, 'geo/region.geojson')), 'geo wrote geojson inside project');
       assert.ok(existsSync(join(film, 'geo.lock.json')), 'geo.lock.json stays next to spec');
       assert.equal(existsSync(engineSlugDir), false, 'engine public/assets/generated stays clean');
@@ -204,9 +139,9 @@ test('two external projects with the same slug isolate art, models, and geo outp
     assert.match(readFileSync(join(projB, 'public/assets/generated', slug, 'geo/region.geojson'), 'utf8'), /"BBB"/);
 
     // Cross-project spec rejected when FRAMEFORGE_PROJECT points to another project.
-    for (const [script, specFile] of [['art.py', 'assets.json'], ['models.py', 'models.json'], ['geo.py', 'geo.json']] as const) {
+    for (const [script, specFile] of [['art.py', 'assets.json'], ['geo.py', 'geo.json']] as const) {
       const cross = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(projB, 'films', slug, specFile)], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA, POLYHAVEN_API: poly.url, NATURAL_EARTH_BASE: ne.url}),
+        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA, NATURAL_EARTH_BASE: ne.url}),
       });
       assert.notEqual(cross.status, 0, `${script} must reject cross-project spec`);
       assert.match(cross.stderr, /must stay within FRAMEFORGE_PROJECT/);
@@ -216,27 +151,15 @@ test('two external projects with the same slug isolate art, models, and geo outp
     const orphanFilm = join(temp, 'orphan/films', slug);
     mkdirSync(orphanFilm, {recursive: true});
     writeFileSync(join(orphanFilm, 'assets.json'), JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'}, assets: [{name: 'cup', intent: 'cup', source: 'kit'}]}));
-    writeFileSync(join(orphanFilm, 'models.json'), JSON.stringify({slug, items: [{name: 'sky', kind: 'hdri', id: 'studio_small_09'}]}));
     writeFileSync(join(orphanFilm, 'geo.json'), JSON.stringify({slug, items: [{name: 'world', layer: 'countries'}]}));
-    writeFileSync(join(orphanFilm, '3d.json'), JSON.stringify({slug, shots: [{name: 'hero', frames: 1, fps: 30, width: 64, height: 64}]}));
-    for (const [script, specFile] of [['art.py', 'assets.json'], ['models.py', 'models.json'], ['geo.py', 'geo.json'], ['blender.py', '3d.json']] as const) {
+    for (const [script, specFile] of [['art.py', 'assets.json'], ['geo.py', 'geo.json']] as const) {
       const res = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(orphanFilm, specFile)], {
-        cwd: engine, env: cleanEnv({POLYHAVEN_API: poly.url, NATURAL_EARTH_BASE: ne.url}),
+        cwd: engine, env: cleanEnv({NATURAL_EARTH_BASE: ne.url}),
       });
       assert.notEqual(res.status, 0, `${script} must refuse orphan spec`);
       assert.match(res.stderr, /requires a Frameforge project/);
       assert.equal(existsSync(engineSlugDir), false, `${script} orphan spec did not touch engine`);
     }
-
-    // Reserved shared cache slug rejected for external project specs.
-    const reservedFilm = join(projA, 'films/frameforge-scans');
-    mkdirSync(reservedFilm, {recursive: true});
-    writeFileSync(join(reservedFilm, 'models.json'), JSON.stringify({slug: 'frameforge-scans', items: [{name: 'sky', kind: 'hdri', id: 'studio_small_09'}]}));
-    const reservedRun = await spawnAsync('python3', [join(engine, 'scripts/assets/models.py'), join(reservedFilm, 'models.json')], {
-      cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA, POLYHAVEN_API: poly.url}),
-    });
-    assert.notEqual(reservedRun.status, 0, 'external project cannot claim reserved shared cache slug');
-    assert.match(reservedRun.stderr, /reserved for the shared asset cache/);
 
     // Nested project inside engine isolates to its own public/assets/generated/<slug>/.
     const nestedFilm = join(nestedInEngine, 'films', slug);
@@ -250,7 +173,6 @@ test('two external projects with the same slug isolate art, models, and geo outp
     assert.ok(existsSync(join(nestedInEngine, 'public/assets/generated', slug, 'geo/world.geojson')));
     assert.equal(existsSync(engineSlugDir), false, 'nested project did not write into engine public/assets/generated');
   } finally {
-    await poly.close();
     await ne.close();
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(nestedInEngine, {recursive: true, force: true});
@@ -265,7 +187,6 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on asset owner classi
   const engLinkDir = mkdtempSync(join(engine, 'guard-asset-parity-link-'));
   const slug = `read-parity-${randomBytes(4).toString('hex')}`;
   const engineAssets = join(engine, 'public/assets/generated', slug);
-  const cacheAsset = join(engine, '.cache/frameforge-scans', `${slug}.svg`);
   const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
   delete process.env.FRAMEFORGE_PROJECT;
   delete process.env.VIDEO_ENTRY;
@@ -372,11 +293,9 @@ print(json.dumps(out))
     }
 
     mkdirSync(engineAssets, {recursive: true});
-    mkdirSync(join(engine, '.cache/frameforge-scans'), {recursive: true});
     const engineAsset = join(engineAssets, 'fixture.svg');
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>read parity fixture</title><rect width="10" height="10" fill="#ff0000"/></svg>';
     writeFileSync(engineAsset, svg);
-    writeFileSync(cacheAsset, svg);
     symlinkSync(engineAsset, join(projReal, 'asset-link.svg'));
     const reading = [
       ['absolute', engineAsset],
@@ -384,7 +303,6 @@ print(json.dumps(out))
       ['project symlink', 'asset-link.svg'],
       ['long s', join(engine, 'public/a\u017f\u017fets/generated', slug, 'fixture.svg')],
       ['uppercase', join(engine, 'public/ASSETS/generated', slug, 'fixture.svg')],
-      ['shared cache', cacheAsset],
     ] as const;
     delete process.env.FRAMEFORGE_PROJECT;
     for (const [label, authored] of reading) {
@@ -427,22 +345,9 @@ else:
     assert.equal(engineRun.status, 0, engineRun.stderr);
     assert.match(readFileSync(join(engineAssets, 'hero.svg'), 'utf8'), /read parity fixture/);
 
-    const gltf = join(projReal, 'linked.gltf');
-    writeFileSync(gltf, JSON.stringify({images: [{uri: 'asset-link.svg'}]}));
     const detected = pyEval(`
-import blender_scene, struct, geo, models
-path = ${JSON.stringify(gltf)}
-glb = path + ".glb"
-with open(path, "rb") as f:
-    model = f.read()
-with open(glb, "wb") as f:
-    f.write(struct.pack("<4sIII4s", b"glTF", 2, 20 + len(model), len(model), b"JSON") + model)
-checks = [
-    lambda: blender_scene.check_gltf_inputs(path, False),
-    lambda: blender_scene.check_gltf_inputs(glb, False),
-    lambda: models.get_json(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False),
-    lambda: geo.fetch(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False),
-]
+import geo
+checks = [lambda: geo.fetch(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False)]
 blocked = []
 for check in checks:
     try:
@@ -453,7 +358,7 @@ for check in checks:
         blocked.append(False)
 print(json.dumps(blocked))
 `);
-    assert.deepEqual(detected, [true, true, true, true], 'Blender sidecars and local download inputs use the same rule');
+    assert.deepEqual(detected, [true], 'local download inputs use the same rule');
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
@@ -461,11 +366,10 @@ print(json.dumps(blocked))
     rmSync(nestedInEngine, {recursive: true, force: true});
     rmSync(engLinkDir, {recursive: true, force: true});
     rmSync(engineAssets, {recursive: true, force: true});
-    rmSync(cacheAsset, {force: true});
   }
 });
 
-test('art.py, models.py, geo.py, and blender.py refuse symlinked and hard-linked output entries', {timeout: 60000}, async () => {
+test('art.py and geo.py refuse symlinked and hard-linked output entries', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-asset-links-'));
   const slug = `link-${randomBytes(4).toString('hex')}`;
   const sentinelDir = join(engine, 'public/assets/generated', slug);
@@ -473,22 +377,17 @@ test('art.py, models.py, geo.py, and blender.py refuse symlinked and hard-linked
   const sentinelSvg = join(sentinelDir, 'hero.svg');
   const sentinelJson = join(sentinelDir, 'assets.json');
   const sentinelCredits = join(sentinelDir, 'CREDITS.md');
-  const sentinelGltf = join(sentinelDir, 'vase.gltf');
   const sentinelGeo = join(sentinelDir, 'world.geojson');
-  const sentinelPng = join(sentinelDir, '0000.png');
   const sentinelMissing = join(sentinelDir, 'must-not-exist');
   writeFileSync(sentinelSvg, 'ENGINE_SVG_SENTINEL');
   writeFileSync(sentinelJson, '{"sentinel":true}');
   writeFileSync(sentinelCredits, 'ENGINE_CREDITS_SENTINEL');
-  writeFileSync(sentinelGltf, 'ENGINE_GLTF_SENTINEL');
   writeFileSync(sentinelGeo, 'ENGINE_GEO_SENTINEL');
-  writeFileSync(sentinelPng, 'ENGINE_PNG_SENTINEL');
   const before = {
     svg: hash(sentinelSvg), json: hash(sentinelJson), credits: hash(sentinelCredits),
-    gltf: hash(sentinelGltf), geo: hash(sentinelGeo), png: hash(sentinelPng),
+    geo: hash(sentinelGeo),
   };
 
-  const poly = await startMockPolyHaven();
   const ne = await startMockNaturalEarth();
 
   const makeProj = (name: string) => {
@@ -503,9 +402,7 @@ test('art.py, models.py, geo.py, and blender.py refuse symlinked and hard-linked
       slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
       assets: [{name: 'hero', intent: 'box', source: 'host', file: `films/${slug}/src.svg`, recolor: false}],
     }));
-    writeFileSync(join(film, 'models.json'), JSON.stringify({slug, items: [{name: 'vase', kind: 'model', query: 'ceramic vase'}]}));
     writeFileSync(join(film, 'geo.json'), JSON.stringify({slug, items: [{name: 'world', layer: 'countries'}]}));
-    writeFileSync(join(film, '3d.json'), JSON.stringify({slug, shots: [{name: 'hero', frames: 2, fps: 30, width: 64, height: 64}]}));
     return {proj, film, genDir};
   };
 
@@ -539,35 +436,6 @@ test('art.py, models.py, geo.py, and blender.py refuse symlinked and hard-linked
       assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_SENTINEL');
     }
 
-    // 2. models.py symlink & hardlink rejections
-    for (const [label, setup] of [
-      ['models dir symlink', (genDir: string) => symlinkSync(sentinelDir, join(genDir, 'models'), 'dir')],
-      ['gltf file symlink', (genDir: string) => { mkdirSync(join(genDir, 'models/vase'), {recursive: true}); symlinkSync(sentinelGltf, join(genDir, 'models/vase/vase.gltf')); }],
-      ['broken gltf symlink', (genDir: string) => { mkdirSync(join(genDir, 'models/vase'), {recursive: true}); symlinkSync(sentinelMissing, join(genDir, 'models/vase/vase.gltf')); }],
-      ['CREDITS.md symlink', (genDir: string) => symlinkSync(sentinelCredits, join(genDir, 'CREDITS.md'))],
-    ] as const) {
-      const {proj, film, genDir} = makeProj(`models-${label.replace(/[^a-z0-9]+/gi, '-')}`);
-      setup(genDir);
-      const run = await spawnAsync('python3', [join(engine, 'scripts/assets/models.py'), join(film, 'models.json')], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, POLYHAVEN_API: poly.url}),
-      });
-      assert.notEqual(run.status, 0, `models.py must reject ${label}`);
-      assert.match(run.stderr, /symlink/i, label);
-    }
-    {
-      const {proj, film, genDir} = makeProj('models-hardlink');
-      mkdirSync(join(genDir, 'models/vase'), {recursive: true});
-      const other = join(temp, 'models-hardlink-src.gltf');
-      writeFileSync(other, 'HARDLINK_GLTF');
-      linkSync(other, join(genDir, 'models/vase/vase.gltf'));
-      const run = await spawnAsync('python3', [join(engine, 'scripts/assets/models.py'), join(film, 'models.json')], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, POLYHAVEN_API: poly.url}),
-      });
-      assert.notEqual(run.status, 0, 'models.py must reject hard-linked gltf');
-      assert.match(run.stderr, /hard-linked/i);
-      assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_GLTF');
-    }
-
     // 3. geo.py symlink & hardlink rejections
     for (const [label, setup] of [
       ['geo dir symlink', (genDir: string) => symlinkSync(sentinelDir, join(genDir, 'geo'), 'dir')],
@@ -596,63 +464,23 @@ test('art.py, models.py, geo.py, and blender.py refuse symlinked and hard-linked
       assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_GEO');
     }
 
-    // 4. blender.py symlink & hardlink rejections (pre-render directory & frame checks)
-    for (const [label, setup] of [
-      ['3d dir symlink', (genDir: string) => symlinkSync(sentinelDir, join(genDir, '3d'), 'dir')],
-      ['shot dir symlink', (genDir: string) => { mkdirSync(join(genDir, '3d'), {recursive: true}); symlinkSync(sentinelDir, join(genDir, '3d/hero'), 'dir'); }],
-      ['manifest.json symlink', (genDir: string) => { mkdirSync(join(genDir, '3d/hero'), {recursive: true}); symlinkSync(sentinelJson, join(genDir, '3d/hero/manifest.json')); }],
-      ['0000.png symlink', (genDir: string) => { mkdirSync(join(genDir, '3d/hero'), {recursive: true}); symlinkSync(sentinelPng, join(genDir, '3d/hero/0000.png')); }],
-      ['0000.png broken symlink', (genDir: string) => { mkdirSync(join(genDir, '3d/hero'), {recursive: true}); symlinkSync(sentinelMissing, join(genDir, '3d/hero/0000.png')); }],
-    ] as const) {
-      const {proj, film, genDir} = makeProj(`blender-${label.replace(/[^a-z0-9]+/gi, '-')}`);
-      setup(genDir);
-      // Supply a dummy executable BLENDER_PATH so pre-render guard checks run even on machines without Blender.
-      const fakeBlender = join(temp, 'fake-blender.sh');
-      writeFileSync(fakeBlender, '#!/bin/sh\nexit 0\n', {mode: 0o755});
-      const run = spawnSync('python3', [join(engine, 'scripts/assets/blender.py'), join(film, '3d.json'), '--frames', '0-0'], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, BLENDER_PATH: fakeBlender}), encoding: 'utf8',
-      });
-      assert.notEqual(run.status, 0, `blender.py must reject ${label}`);
-      assert.match(run.stderr, /symlink/i, label);
-    }
-    {
-      const {proj, film, genDir} = makeProj('blender-hardlink');
-      mkdirSync(join(genDir, '3d/hero'), {recursive: true});
-      const other = join(temp, 'blender-hardlink-src.png');
-      writeFileSync(other, 'HARDLINK_PNG');
-      linkSync(other, join(genDir, '3d/hero/0000.png'));
-      const fakeBlender = join(temp, 'fake-blender.sh');
-      writeFileSync(fakeBlender, '#!/bin/sh\nexit 0\n', {mode: 0o755});
-      const run = spawnSync('python3', [join(engine, 'scripts/assets/blender.py'), join(film, '3d.json'), '--frames', '0-0'], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj, BLENDER_PATH: fakeBlender}), encoding: 'utf8',
-      });
-      assert.notEqual(run.status, 0, 'blender.py must reject hard-linked 0000.png');
-      assert.match(run.stderr, /hard-linked/i);
-      assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_PNG');
-    }
-
     // Verify all engine sentinels remained untouched.
     assert.equal(hash(sentinelSvg), before.svg);
     assert.equal(hash(sentinelJson), before.json);
     assert.equal(hash(sentinelCredits), before.credits);
-    assert.equal(hash(sentinelGltf), before.gltf);
     assert.equal(hash(sentinelGeo), before.geo);
-    assert.equal(hash(sentinelPng), before.png);
     assert.equal(existsSync(sentinelMissing), false);
   } finally {
-    await poly.close();
     await ne.close();
     rmSync(sentinelDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }
 });
 
-test('outside project Vite enforces R(a) for /assets/generated/, allows generated formats only there, and serves shared scan cache', {timeout: 60000}, async () => {
+test('outside project Vite enforces R(a) for /assets/generated/, allows generated formats only there', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-assets-http-'));
   const slug = `http-${randomBytes(4).toString('hex')}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
-  const scanCacheDir = join(engine, '.cache/frameforge-scans/models/head');
-  const hadScanBefore = existsSync(join(scanCacheDir, 'head.gltf'));
   const ci = detectCaseInsensitive(temp);
 
   mkdirSync(engineSlugDir, {recursive: true});
@@ -662,17 +490,10 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
 
   const proj = join(temp, 'project');
   const projGen = join(proj, 'public/assets/generated', slug);
-  mkdirSync(join(projGen, '3d/hero'), {recursive: true});
-  mkdirSync(join(projGen, 'models/vase/textures'), {recursive: true});
   mkdirSync(join(projGen, 'geo'), {recursive: true});
   mkdirSync(join(proj, 'films', slug), {recursive: true});
   writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
   writeFileSync(join(projGen, 'own.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#123456"/></svg>');
-  writeFileSync(join(projGen, '3d/hero/manifest.json'), '{"frames":2,"fps":30}');
-  writeFileSync(join(projGen, '3d/hero/0000.png'), 'PROJECT_3D_PNG');
-  writeFileSync(join(projGen, 'models/vase/vase.gltf'), '{"asset":{"version":"2.0"}}');
-  writeFileSync(join(projGen, 'models/vase/vase.bin'), 'BINBYTES');
-  writeFileSync(join(projGen, 'models/sky.hdr'), '#?RADIANCE\n');
   writeFileSync(join(projGen, 'geo/world.geojson'), '{"type":"FeatureCollection","features":[]}');
   writeFileSync(join(projGen, 'evil.html'), '<html><body>nope</body></html>');
   writeFileSync(join(projGen, 'evil.js'), 'alert(1)');
@@ -681,21 +502,13 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
   writeFileSync(join(proj, 'public/top.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>TOP_SVG_SENTINEL</title></svg>');
   writeFileSync(join(proj, 'public/top.html'), '<html><body>TOP_HTML_SENTINEL</body></html>');
 
-  // Shared scan cache fixture (only write a temp file if not already cached).
-  const scanProbeName = `probe-${randomBytes(4).toString('hex')}.gltf`;
-  mkdirSync(scanCacheDir, {recursive: true});
-  writeFileSync(join(scanCacheDir, scanProbeName), '{"asset":{"version":"2.0","shared":true}}');
-
   // Assert format table invariants.
   assert.equal(PROJECT_MEDIA_TYPES['.svg'], undefined);
   assert.equal(PROJECT_MEDIA_TYPES['.html'], undefined);
   assert.equal(GENERATED_ASSET_TYPES['.svg'], 'image/svg+xml');
-  assert.equal(GENERATED_ASSET_TYPES['.gltf'], 'model/gltf+json');
   assert.equal(GENERATED_ASSET_TYPES['.geojson'], 'application/geo+json');
   assert.equal(GENERATED_ASSET_TYPES['.html'], undefined);
   assert.equal(GENERATED_ASSET_TYPES['.js'], undefined);
-  assert.equal(isSharedGeneratedAssetSlug('frameforge-scans'), true);
-  assert.equal(isSharedGeneratedAssetSlug(slug), false);
 
   const port = await freePort();
   const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
@@ -715,11 +528,6 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
     // Project-local generated assets served with correct MIME types.
     for (const [urlPath, expectedMime, expectedText] of [
       [`/assets/generated/${slug}/own.svg`, 'image/svg+xml', '#123456'],
-      [`/assets/generated/${slug}/3d/hero/manifest.json`, 'application/json', '"frames":2'],
-      [`/assets/generated/${slug}/3d/hero/0000.png`, 'image/png', 'PROJECT_3D_PNG'],
-      [`/assets/generated/${slug}/models/vase/vase.gltf`, 'model/gltf+json', '"version":"2.0"'],
-      [`/assets/generated/${slug}/models/vase/vase.bin`, 'application/octet-stream', 'BINBYTES'],
-      [`/assets/generated/${slug}/models/sky.hdr`, 'image/vnd.radiance', '#?RADIANCE'],
       [`/assets/generated/${slug}/geo/world.geojson`, 'application/geo+json', 'FeatureCollection'],
     ] as const) {
       const res = await rawReq(port, urlPath);
@@ -755,12 +563,6 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
     const topHtml = await rawReq(port, '/top.html');
     assert.doesNotMatch(topHtml.body, /TOP_HTML_SENTINEL/, 'general project public/ does not serve HTML');
 
-    // Shared cache exception serves from <engine>/.cache/frameforge-scans/.
-    const sharedRes = await rawReq(port, `/assets/generated/frameforge-scans/models/head/${scanProbeName}`);
-    assert.equal(sharedRes.status, 200, `shared scan cache served: ${sharedRes.body}`);
-    assert.equal(sharedRes.headers['content-type'], 'model/gltf+json');
-    assert.match(sharedRes.body, /"shared":true/);
-
     // Direct helper checks.
     const priorProj = process.env.FRAMEFORGE_PROJECT;
     try {
@@ -769,23 +571,18 @@ test('outside project Vite enforces R(a) for /assets/generated/, allows generate
       assert.throws(() => projectPublicMedia(engine, '/top.html'), /Unsupported project media format/);
       assert.ok(parseGeneratedAssetPath(engine, `/assets/generated/${slug}/own.svg`));
       assert.equal(projectGeneratedAsset(engine, `/assets/generated/${slug}/only-engine.svg`), null);
-      assert.ok(sharedGeneratedAsset(engine, `/assets/generated/frameforge-scans/models/head/${scanProbeName}`));
     } finally {
       if (priorProj === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProj;
     }
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>(done => child.once('exit', () => done()));
-    rmSync(join(scanCacheDir, scanProbeName), {force: true});
-    if (!hadScanBefore && existsSync(join(engine, '.cache/frameforge-scans'))) {
-      // leave any pre-existing scan cache intact; remove only our probe file
-    }
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }
 });
 
-test('external project render displays generated art SVG and Blender ImageSequence from project folder without touching engine public', {timeout: 180000}, async () => {
+test('external project render displays generated art SVG from project folder without touching engine public', {timeout: 180000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-ext-assets-render-'));
   const slug = `render-art-${randomBytes(4).toString('hex')}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
@@ -827,64 +624,16 @@ registerRoot(() => <Composition id="ExtArt" component={Film} fps={30} durationIn
     assert.equal(pixel.status, 0, pixel.stderr.toString());
     assert.ok(pixel.stdout[0]! > 230 && pixel.stdout[1]! < 25 && pixel.stdout[2]! < 25, `expected red project SVG pixel, got [${pixel.stdout[0]}, ${pixel.stdout[1]}, ${pixel.stdout[2]}]`);
 
-    // Blender ImageSequence render (only when Blender is installed).
-    const slug3d = `render-3d-${randomBytes(4).toString('hex')}`;
-    const engine3dDir = join(engine, 'public/assets/generated', slug3d);
-    const film3d = join(project, 'films', slug3d);
-    mkdirSync(film3d, {recursive: true});
-    writeFileSync(join(film3d, '3d.json'), JSON.stringify({
-      slug: slug3d,
-      shots: [{
-        name: 'hero', frames: 2, fps: 30, width: 128, height: 128, samples: 4,
-        background: '#FF00AA',
-        subject: {kind: 'primitive', primitive: 'cube', scale: 0.4},
-        camera: {preset: 'turntable', radius: 6, height: 1.5, fov: 35},
-      }],
-    }));
-    try {
-      const bRun = spawnSync('python3', [join(engine, 'scripts/assets/blender.py'), join(film3d, '3d.json')], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: project}), encoding: 'utf8', timeout: 120000,
-      });
-      if (bRun.status !== 0 && /Blender not found/.test(bRun.stderr)) {
-        return; // Blender unavailable on this machine; skip 3D render portion cleanly.
-      }
-      assert.equal(bRun.status, 0, `${bRun.stdout}\n${bRun.stderr}`);
-      assert.ok(existsSync(join(project, 'public/assets/generated', slug3d, '3d/hero/0000.png')));
-      assert.ok(existsSync(join(project, 'public/assets/generated', slug3d, '3d/hero/0001.png')));
-      assert.equal(existsSync(engine3dDir), false, 'blender did not write to engine public/assets/generated');
-
-      const entry3d = join(film3d, 'entry.tsx');
-      writeFileSync(entry3d, `import {AbsoluteFill, Composition, ImageSequence, registerRoot} from 'frameforge';
-function Film3d() {
-  return <AbsoluteFill style={{background: '#00ff00'}}><ImageSequence src="/assets/generated/${slug3d}/3d/hero" frames={2} fps={30} /></AbsoluteFill>;
-}
-registerRoot(() => <Composition id="ExtThreeD" component={Film3d} fps={30} durationInFrames={6} width={128} height={128} />);
-`);
-      const port3d = await freePort();
-      const out3d = join(project, '3d.mp4');
-      const r3d = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry3d, 'ExtThreeD', out3d, '--muted', '--concurrency', '1'], {
-        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(port3d)}), encoding: 'utf8', timeout: 120000,
-      });
-      assert.equal(r3d.status, 0, `${r3d.stdout}\n${r3d.stderr}`);
-      const corner = spawnSync(ffmpeg, ['-v', 'error', '-i', out3d, '-frames:v', '1', '-vf', 'crop=2:2:2:2', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']);
-      assert.equal(corner.status, 0, corner.stderr.toString());
-      // Corner shows Blender's #FF00AA background (R high, G low, B high), not the green fallback #00FF00.
-      assert.ok(corner.stdout[0]! > 200 && corner.stdout[1]! < 40 && corner.stdout[2]! > 130, `expected magenta Blender frame corner, got [${corner.stdout[0]}, ${corner.stdout[1]}, ${corner.stdout[2]}]`);
-    } finally {
-      rmSync(engine3dDir, {recursive: true, force: true});
-    }
   } finally {
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }
 });
 
-test('shared scan cache and external Vite artOnDemand leave tracked files and engine public untouched', {timeout: 60000}, async () => {
+test('external Vite artOnDemand leaves engine public untouched', {timeout: 60000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-scan-ondemand-'));
   const slug = `ondemand-${randomBytes(4).toString('hex')}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
-  const trackedLock = join(engine, 'scripts/assets/scans/models.lock.json');
-  const lockBefore = hash(trackedLock);
 
   const proj = join(temp, 'proj');
   const film = join(proj, 'films', slug);
@@ -917,7 +666,6 @@ test('shared scan cache and external Vite artOnDemand leave tracked files and en
     assert.match(res.body, /#aa2233/);
     assert.ok(existsSync(join(proj, 'public/assets/generated', slug, 'badge.svg')), 'artOnDemand wrote into project public/assets/generated');
     assert.equal(existsSync(engineSlugDir), false, 'artOnDemand did not touch engine public/assets/generated');
-    assert.equal(hash(trackedLock), lockBefore, 'tracked scans/models.lock.json untouched');
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>(done => child.once('exit', () => done()));
@@ -931,7 +679,6 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
   const tag = randomBytes(4).toString('hex');
   const slug = `ramat-${tag}`;
   const engineSlugDir = join(engine, 'public/assets/generated', slug);
-  const scanCacheDir = join(engine, '.cache/frameforge-scans/models/head');
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const ci = detectCaseInsensitive(temp);
   const priorProject = process.env.FRAMEFORGE_PROJECT;
@@ -974,20 +721,10 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
   const orphanEntry = join(orphanFilm, 'entry.tsx');
   writeFileSync(orphanEntry, '<Composition id="OrphSpot" fps={30} durationInFrames={30} />\n');
 
-  mkdirSync(scanCacheDir, {recursive: true});
-  const sharedMp4Name = `probe-${tag}.mp4`;
-  const sharedWavName = `probe-${tag}.wav`;
-  const sharedMp4 = join(scanCacheDir, sharedMp4Name);
-  const sharedWav = join(scanCacheDir, sharedWavName);
-  makeClip(sharedMp4, '64x64', 880);
-  makeWav(sharedWav, 880);
-
   const ownMp4Url = `/assets/generated/${slug}/own.mp4`;
   const ownWavUrl = `/assets/generated/${slug}/own.wav`;
   const engMp4Url = `/assets/generated/${slug}/only-eng.mp4`;
   const engWavUrl = `/assets/generated/${slug}/only-eng.wav`;
-  const sharedMp4Url = `/assets/generated/frameforge-scans/models/head/${sharedMp4Name}`;
-  const sharedWavUrl = `/assets/generated/frameforge-scans/models/head/${sharedWavName}`;
   const aliases = [
     ['case', `/ASSETS/GENERATED/${slug}/only-eng.mp4`, engMp4],
     ['long s', `/a\u017f\u017fets/generated/${slug}/only-eng.mp4`, engMp4],
@@ -1123,19 +860,6 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
           if (isValid) assert.ok(runEncode(`${ownWavUrl}${suffix}v=1`).includes(realpathSync.native(projWav)));
         }
 
-        // Row 3: shared cache exception (`frameforge-scans`)
-        const shRes = resolveGeneratedAsset(engine, sharedMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
-        assert.equal(shRes?.kind, 'shared', `${mode}: resolveGeneratedAsset shared`);
-        assert.ok(shRes?.file && sameEntity(shRes.file, sharedMp4));
-        const shMeta = await readMediaMetadata(join(engine, 'public'), sharedMp4Url);
-        assert.ok(!('error' in shMeta) && shMeta.width === 64, `${mode}: readMediaMetadata shared`);
-        assert.ok(runEncode(sharedMp4Url).some(a => sameEntity(a, sharedMp4)), `${mode}: encodeArgs shared mp4`);
-        assert.ok(runEncode(sharedWavUrl).some(a => sameEntity(a, sharedWav)), `${mode}: encodeArgs shared wav`);
-        assert.equal((await rawReq(srv.port, sharedMp4Url)).status, 200, `${mode}: HTTP GET shared`);
-        assert.equal((await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(sharedMp4Url)}`)).status, 200, `${mode}: HTTP media-metadata shared`);
-        assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(sharedMp4Url)}`)).status, 200, `${mode}: HTTP video-meta shared`);
-        assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(sharedMp4Url)}&frame=0&fps=30`)).status, 200, `${mode}: HTTP video-frame shared`);
-
         // Row 4: dot-segment & backslash variants (Defect 2 + encodeArgs + HTTP)
         for (const bad of dotVariants) {
           assert.throws(() => resolveGeneratedAsset(engine, bad, {allowedTypes: PROJECT_MEDIA_TYPES}), /public\/assets\/generated/, `${mode}: resolveGeneratedAsset dot ${bad}`);
@@ -1156,7 +880,7 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
       }
     }
 
-    // 3. Engine run still reads from engine public/assets/generated/ and shared cache
+    // 3. Engine run still reads from engine public/assets/generated/
     delete process.env.FRAMEFORGE_PROJECT;
     delete process.env.VIDEO_ENTRY;
     const engRes = resolveGeneratedAsset(engine, engMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
@@ -1169,14 +893,9 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
     for (const src of [`/foo/..${engWavUrl}`, engWavUrl.replace('/assets/', '/assets/./')]) {
       assert.ok(runEncode(src).includes(engWav), src);
     }
-    const engShared = resolveGeneratedAsset(engine, sharedMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
-    assert.equal(engShared?.kind, 'shared');
-    assert.ok(engShared?.file && sameEntity(engShared.file, sharedMp4));
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
-    rmSync(sharedMp4, {force: true});
-    rmSync(sharedWav, {force: true});
     rmSync(engineSlugDir, {recursive: true, force: true});
     rmSync(temp, {recursive: true, force: true});
   }

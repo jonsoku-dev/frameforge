@@ -63,14 +63,3 @@ export function mediaMetadata(root: string): Plugin {
     },
   };
 }
-
-/** Resolves optional peer packages that are not installed to a module that throws, so a lazy `import()` rejects instead of breaking the dev server. */
-export function optionalPeers(names: string[], root: string): Plugin {
-  const missing = names.filter(name => !existsSync(resolve(root, 'node_modules', name, 'package.json')));
-  return {
-    name: 'optional-peers',
-    enforce: 'pre',
-    resolveId: id => missing.includes(id) ? `\0optional-peer:${id}` : null,
-    load: id => id.startsWith('\0optional-peer:') ? `throw new Error(${JSON.stringify(`${id.slice(15)} is not installed`)});` : null,
-  };
-}

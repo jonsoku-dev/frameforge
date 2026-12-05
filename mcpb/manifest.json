@@ -58,8 +58,6 @@
     {"name": "lint", "description": "Determinism lint"},
     {"name": "art", "description": "Resolve illustrations from assets.json into <project>/public/assets/generated/<slug>/"},
     {"name": "voice", "description": "Generate narration audio into <project>/public/audio/generated/<slug>/ and narration.timing.json from narration.json"},
-    {"name": "blender", "description": "Render 3d.json shots with headless Blender into <project>/public/assets/generated/<slug>/3d/"},
-    {"name": "models", "description": "Download CC0 3D models, HDRIs and textures from Poly Haven into <project>/public/assets/generated/<slug>/"},
     {"name": "audio_snapshot_prepare", "description": "Create a manifest for an explicit project-local WAV (POSIX only)"},
     {"name": "render", "description": "Render a film or frame range to MP4"},
     {"name": "contact_sheet", "description": "Render frames into one PNG sheet, returned as an image"},

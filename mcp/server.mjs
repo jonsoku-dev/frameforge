@@ -149,7 +149,6 @@ export const SKILL_DOCS = {
   'docs/product-explainer': 'docs/guides/product-explainer.md',
   'docs/samples-rules': 'docs/samples/rules.md',
   'docs/seekable': 'docs/reference/seekable.md',
-  'docs/three-d': 'docs/reference/three-d.md',
   'docs/voice': 'docs/reference/voice.md',
 };
 
@@ -200,10 +199,10 @@ export function buildServer(state) {
     if (!deps.ok) throw new Error(`${name} requires engine node_modules in ${ENGINE} (${deps.detail}); call doctor to inspect requirements or setup to run npm ci.`);
   };
 
-  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional NumPy for narration, Blender, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, python3, and Blender are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
+  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional NumPy for narration, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, and python3 are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
     return text(runDoctor({engine: ENGINE, project: state.project}));
   });
-  tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, Python packages or Blender; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
+  tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, or Python packages; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
     if (extra?.signal?.aborted) return text('setup was cancelled.', true);
     if (state.setup) return text('setup is already running.', true);
     if (state.studio) return text('Cannot run setup while the studio is running or starting; call studio_stop first.', true);
@@ -294,23 +293,6 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no narration.json; write it with film_files first.`);
     return result(await cli(p, ['voice', spec], {timeout: 15 * MINUTE, extra}));
   });
-  tool('blender', 'Render the 3D shots in films/<slug>/3d.json with headless Blender into PNG sequences under <project>/public/assets/generated/<slug>/3d/ (or engine public/assets/generated/<slug>/3d/ for engine samples). Default builtin head shots may fetch the CC0 scan once into the engine .cache/frameforge-scans/ cache from Poly Haven without modifying tracked files.', {
-    slug: slugArg,
-    frames: z.string().regex(/^\d+(-\d+)?$/).optional().describe('Optional inclusive frame range "a-b" (or single frame "a"), passed as --frames'),
-    project: projectArg,
-  }, {...writes, openWorldHint: true}, async ({slug, frames, project}, extra) => {
-    const p = pick(project);
-    const spec = join(filmFolder(p, slug), '3d.json');
-    if (!existsSync(spec)) throw new Error(`${slug} has no 3d.json; write it with film_files first.`);
-    return result(await cli(p, ['blender', spec, ...(frames ? ['--frames', frames] : [])], {timeout: 60 * MINUTE, extra}));
-  });
-  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven into <project>/public/assets/generated/<slug>/ (or engine public/assets/generated/<slug>/ for engine samples) and pin them in models.lock.json next to the spec. Requires network access.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
-    const p = pick(project);
-    const spec = join(filmFolder(p, slug), 'models.json');
-    if (!existsSync(spec)) throw new Error(`${slug} has no models.json; write it with film_files first.`);
-    return result(await cli(p, ['models', spec], {timeout: 15 * MINUTE, extra}));
-  });
-
   tool('audio_snapshot_prepare', 'POSIX only: read the entire selected project-local WAV and create the explicitly named new project-local manifest without overwriting. The hash identifies bytes; supplied composition metadata and source provenance are not verified.', {
     snapshot: z.string().min(1).describe('Existing project-relative WAV path; the entire file is read'),
     manifest: z.string().min(1).describe('New project-relative .json path; existing files are not overwritten'),

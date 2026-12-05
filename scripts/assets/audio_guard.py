@@ -16,7 +16,6 @@ GENERATED_SUBPATHS = {
     'audio': ('public', 'audio', 'generated'),
     'assets': ('public', 'assets', 'generated'),
 }
-SHARED_ASSET_CACHE_SLUGS = ('frameforge-scans',)
 MAX_SYMLINK_HOPS = 40
 _NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 _CI_CACHE = {}
@@ -251,30 +250,6 @@ def _engine_generated_root(engine, category='audio'):
     return os.path.join(os.path.realpath(engine), *GENERATED_SUBPATHS[category])
 
 
-def is_shared_asset_cache_slug(slug):
-    return str(slug) in SHARED_ASSET_CACHE_SLUGS
-
-
-def shared_cache_dir(engine, name):
-    """Return the validated engine-level shared cache directory `<engine>/.cache/<name>` without creating it."""
-    if not is_shared_asset_cache_slug(name):
-        raise SystemExit(f'Unknown shared asset cache name: {name!r}')
-    engine_root = os.path.realpath(engine)
-    cache_root = os.path.join(engine_root, '.cache')
-    if os.path.islink(cache_root):
-        raise SystemExit(f'Refusing to use symlinked shared cache root: {cache_root}')
-    if os.path.lexists(cache_root) and not os.path.isdir(cache_root):
-        raise SystemExit(f'Expected directory for shared cache root: {cache_root}')
-    target = os.path.join(cache_root, name)
-    if os.path.islink(target):
-        raise SystemExit(f'Refusing to use symlinked shared cache directory: {target}')
-    if os.path.lexists(target) and not os.path.isdir(target):
-        raise SystemExit(f'Expected directory for shared cache: {target}')
-    if not _is_within_entity(engine_root, target):
-        raise SystemExit(f'Shared cache directory escapes engine root: {target}')
-    return target
-
-
 def reject_engine_generated_asset_read(engine, path, allow_engine):
     """Reject engine-generated asset inputs for external specs, using the file's real location."""
     if allow_engine:
@@ -282,13 +257,6 @@ def reject_engine_generated_asset_read(engine, path, allow_engine):
     target = os.path.realpath(path)
     if not _is_within_entity(_engine_generated_root(engine, 'assets'), target):
         return
-    for name in SHARED_ASSET_CACHE_SLUGS:
-        try:
-            cache = shared_cache_dir(engine, name)
-        except SystemExit:
-            continue
-        if _is_within_entity(cache, target):
-            return
     raise SystemExit(f'External project access to engine public/assets/generated/ is disabled: {path}')
 
 
@@ -298,41 +266,6 @@ def reject_engine_generated_asset_request(engine, request, allow_engine):
         from urllib.request import url2pathname
         reject_engine_generated_asset_read(engine, url2pathname(request.selector), allow_engine)
 
-
-def ensure_safe_cache_dir(engine, name):
-    """Create `<engine>/.cache/<name>` step-by-step without following symlinks and return its real path."""
-    target = shared_cache_dir(engine, name)
-    cache_root = os.path.dirname(target)
-    for folder in (cache_root, target):
-        if os.path.islink(folder):
-            raise SystemExit(f'Refusing to use symlinked shared cache directory: {folder}')
-        if not os.path.lexists(folder):
-            try:
-                os.mkdir(folder)
-            except FileExistsError:
-                pass
-        if os.path.islink(folder) or not os.path.isdir(folder):
-            raise SystemExit(f'Expected non-symlink directory for shared cache: {folder}')
-    return os.path.realpath(shared_cache_dir(engine, name))
-
-
-def shared_scan_gltf(engine):
-    """Canonical path to the cached CC0 scanned bust glTF under `<engine>/.cache/frameforge-scans/`."""
-    return os.path.join(shared_cache_dir(engine, 'frameforge-scans'), 'models', 'head', 'head.gltf')
-
-
-def has_safe_shared_scan(engine):
-    """True iff the shared CC0 scan glTF exists under `<engine>/.cache/frameforge-scans/` with no symlinks or hard links."""
-    cache = shared_cache_dir(engine, 'frameforge-scans')
-    if not os.path.isdir(cache):
-        return False
-    cur = os.path.realpath(cache)
-    for part in ('models', 'head'):
-        nxt = os.path.join(cur, part)
-        if os.path.islink(nxt) or not os.path.isdir(nxt):
-            return False
-        cur = os.path.realpath(nxt)
-    return is_safe_regular_file(cur, 'head.gltf')
 
 
 def _validate_filename(name):
@@ -516,8 +449,6 @@ def safe_generated_folder(engine, project_root, out_root, slug, category='audio'
     """Validate and return `<out_root>/<slug>` through the same single destination policy."""
     if not SLUG_RE.fullmatch(str(slug)):
         raise SystemExit(f'Invalid generated {category} slug: {slug!r}')
-    if category == 'assets' and is_shared_asset_cache_slug(slug):
-        raise SystemExit(f'Slug {slug!r} is reserved for the shared asset cache.')
     authorize_destination(engine, project_root, out_root, category=category)
     target = os.path.join(os.path.abspath(out_root), slug)
     return authorize_destination(engine, project_root, target, category=category)

@@ -7,8 +7,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
-  audioBufferToDataUrl, createSmoothSvgPath, createTikTokStyleCaptions, fillTextBox, fitText, fitTextOnNLines, FrameProvider, getWaveformPortion, loadFont, loadThreeFiber,
-  measureText, parseColor, parseSrt, parseVtt, preloadAudio, preloadFont, preloadImage, preloadVideo, serializeSrt, ThreeCanvas, visualizeAudio, visualizeAudioWaveform,
+  audioBufferToDataUrl, createSmoothSvgPath, createTikTokStyleCaptions, fillTextBox, fitText, fitTextOnNLines, FrameProvider, getWaveformPortion, loadFont,
+  measureText, parseColor, parseSrt, parseVtt, preloadAudio, preloadFont, preloadImage, preloadVideo, serializeSrt, visualizeAudio, visualizeAudioWaveform,
   zColor, zMatrix, zTextarea, FRAMEFORGE_COLOR_BRAND, type MediaUtilsAudioData, type TextWord,
 } from '../src/core/index';
 import {readMediaMetadata} from '../src/packages/dev-server';
@@ -117,13 +117,6 @@ test('loadFont derives the format from the extension and needs a browser', async
   await assert.rejects(loadFont({family: 'A', url: '/a.woff2?v=1'}), /derive font format from extension: woff2\?v=1\. Pass the "format" parameter explicitly/);
   await assert.rejects(loadFont({family: 'A', url: '/a.ttf'}), /needs a browser with the FontFace API/);
   await assert.rejects(loadFont({family: 'A', url: '/a', format: 'truetype'}), /needs a browser/);
-});
-
-test('ThreeCanvas explains how to install its optional packages', async () => {
-  // three and @react-three/fiber are installed now, so the loader resolves; the install message is covered by the ThreeCanvas error path.
-  assert.ok(await loadThreeFiber());
-  const config = {id: 'T', width: 64, height: 64, fps: 30, durationInFrames: 10};
-  assert.equal(renderToStaticMarkup(<FrameProvider frame={0} config={config}><ThreeCanvas width={64} height={64}><span /></ThreeCanvas></FrameProvider>), '');
 });
 
 test('the media metadata endpoint probes public/ files and refuses paths outside it', async () => {

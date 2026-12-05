@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
-import {mediaMetadata, optionalPeers} from './src/packages/dev-server.ts';
+import {mediaMetadata} from './src/packages/dev-server.ts';
 import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -114,7 +114,7 @@ function projectMedia(): Plugin {
   }};
 }
 
-/** Serves `/assets/generated/...` from the project's `public/assets/generated/` (or `<engine>/.cache/<shared>/` for shared caches) and resolves missing SVGs on demand. */
+/** Serves `/assets/generated/...` from the project's `public/assets/generated/` and resolves missing SVGs on demand. */
 function generatedAssets(): Plugin {
   const noGenerate = process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE === '1';
   const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -128,13 +128,6 @@ function generatedAssets(): Plugin {
         try { resolved = resolveGeneratedAsset(directory, req.url ?? '/'); }
         catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
         if (!resolved) return next();
-        if (resolved.kind === 'shared') {
-          serveMediaFile(req, res, resolved.file!, resolved.mime!);
-          return;
-        }
-        if (resolved.isShared) {
-          res.statusCode = 404; res.end('Shared generated asset not found.'); return;
-        }
         if (resolved.isExternal) {
           if (resolved.kind === 'project') {
             serveMediaFile(req, res, resolved.file!, resolved.mime!);
@@ -313,7 +306,7 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), generatedAssets(), projectMedia(), voiceOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
+  plugins: [tailwindcss(), generatedAssets(), projectMedia(), voiceOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},

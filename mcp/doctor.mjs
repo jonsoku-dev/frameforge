@@ -18,14 +18,6 @@ export const CHROME_CANDIDATES = [
   '/usr/bin/google-chrome',
 ];
 
-// Must match scripts/assets/blender.py's CANDIDATES order.
-export const BLENDER_CANDIDATES = [
-  '/opt/homebrew/bin/blender',
-  '/Applications/Blender.app/Contents/MacOS/Blender',
-  '/usr/bin/blender',
-  '/snap/bin/blender',
-];
-
 const isFile = path => {
   try { return existsSync(path) && statSync(path).isFile(); } catch { return false; }
 };
@@ -319,65 +311,6 @@ function checkPythonModule(pythonOk, moduleName, versionCode, env, {detailMissin
     : {ok: false, status: 'missing', ...base, detail: detailMissing, fix};
 }
 
-function checkBlender(env, candidates = BLENDER_CANDIDATES) {
-  const purpose = 'Render 3D shots in 3d.json via the blender tool';
-  const fix = 'Install Blender (`brew install --cask blender` on macOS or https://www.blender.org/download/) or set BLENDER_PATH';
-  if (env.BLENDER_PATH) {
-    if (!hasPathSeparator(env.BLENDER_PATH)) {
-      const {found, nonExecutable} = resolveOnPath(env.BLENDER_PATH, env);
-      if (!found && nonExecutable) {
-        return {ok: false, status: 'invalid', optional: true, command: env.BLENDER_PATH, path: nonExecutable, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH command is not executable: ${nonExecutable}`, purpose, fix};
-      }
-      if (!found) {
-        return {ok: false, status: 'missing', optional: true, command: env.BLENDER_PATH, path: null, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH command not found on PATH: ${env.BLENDER_PATH}`, purpose, fix};
-      }
-      const probe = probeCommand(env.BLENDER_PATH, ['--version'], env, 10_000);
-      return probe.ok
-        ? {ok: true, status: 'ok', optional: true, command: env.BLENDER_PATH, path: found, source: 'BLENDER_PATH', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose}
-        : {ok: false, status: 'invalid', optional: true, command: env.BLENDER_PATH, path: found, source: 'BLENDER_PATH', executionChecked: true, verification: 'version_command', detail: probe.reason, purpose, fix};
-    }
-    if (!isFile(env.BLENDER_PATH)) {
-      return {ok: false, status: 'missing', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH does not exist: ${env.BLENDER_PATH}`, purpose, fix};
-    }
-    if (!isExecutableFile(env.BLENDER_PATH)) {
-      return {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: false, verification: 'version_command', detail: `BLENDER_PATH is not executable: ${env.BLENDER_PATH}`, purpose, fix};
-    }
-    const probe = probeCommand(env.BLENDER_PATH, ['--version'], env, 10_000);
-    return probe.ok
-      ? {ok: true, status: 'ok', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose}
-      : {ok: false, status: 'invalid', optional: true, path: env.BLENDER_PATH, source: 'BLENDER_PATH', executionChecked: true, verification: 'version_command', detail: probe.reason, purpose, fix};
-  }
-  let probed = false;
-  let lastFailure = null;
-  const pathLookup = resolveOnPath('blender', env);
-  if (pathLookup.found) {
-    probed = true;
-    const onPath = probeCommand('blender', ['--version'], env, 10_000);
-    if (onPath.ok) {
-      return {ok: true, status: 'ok', optional: true, command: 'blender', path: pathLookup.found, source: 'PATH', version: onPath.output, executionChecked: true, verification: 'version_command', detail: onPath.output, purpose};
-    }
-    lastFailure = `${pathLookup.found}: ${onPath.reason}`;
-  }
-  for (const candidate of candidates) {
-    if (!isExecutableFile(candidate)) continue;
-    probed = true;
-    const probe = probeCommand(candidate, ['--version'], env, 10_000);
-    if (probe.ok) {
-      return {ok: true, status: 'ok', optional: true, path: candidate, source: 'default', version: probe.output, executionChecked: true, verification: 'version_command', detail: probe.output, purpose};
-    }
-    lastFailure = `${candidate}: ${probe.reason}`;
-  }
-  return {
-    ok: false,
-    status: 'missing',
-    optional: true,
-    executionChecked: probed,
-    verification: 'version_command',
-    detail: lastFailure ? `Blender candidates failed (${lastFailure})` : 'Blender not found on PATH, BLENDER_PATH, or default locations',
-    purpose,
-    fix,
-  };
-}
 
 function checkKokoro(pythonOk, env) {
   const purpose = 'Local neural narration TTS (en/ja) in the voice tool; macOS say and silent timing work without it';
@@ -410,7 +343,7 @@ function checkKokoro(pythonOk, env) {
 }
 
 /** Runs every read-only requirement check and reports the active default project status. */
-export function runDoctor({engine, project, env = process.env, nodeVersion = process.versions.node, chromeCandidates = CHROME_CANDIDATES, blenderCandidates = BLENDER_CANDIDATES}) {
+export function runDoctor({engine, project, env = process.env, nodeVersion = process.versions.node, chromeCandidates = CHROME_CANDIDATES}) {
   const nodeModules = checkNodeModules(engine);
   const node = checkNode(nodeVersion);
   const chrome = checkChrome(env, chromeCandidates);
@@ -446,7 +379,6 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     if (executable.ok) numpy.detail = `NumPy could not be imported by Python ${executable.output}`;
   }
 
-  const blender = checkBlender(env, blenderCandidates);
   const vtracer = checkPythonModule(
     python3.ok,
     'vtracer',
@@ -503,7 +435,7 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
   }
 
   const required = {node_modules: nodeModules, node, chrome, ffmpeg, ffprobe, python3};
-  const optional = {blender, vtracer, kokoro, numpy};
+  const optional = {vtracer, kokoro, numpy};
   const ready = Object.values(required).every(item => item.ok) && projectInfo.kind !== 'invalid_project';
   const next = [];
   if (!nodeModules.ok) next.push(`Call setup (runs \`npm ci\` in ${engine}) or run: ${nodeModules.fix}`);

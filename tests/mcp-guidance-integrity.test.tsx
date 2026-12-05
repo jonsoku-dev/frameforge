@@ -51,13 +51,6 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'node_modules',
   // Map data properties and example Poly Haven asset IDs.
   'adm0_a3', 'iso_a2', 'iso_a3', 'name_ko', 'name_long',
-  'ceramic_vase_01', 'horse_statue_01', 'marble_bust_01', 'rubber_duck_toy', 'vintage_pocket_watch',
-  // Blender helpers and properties referenced by the 3D guide.
-  'camera_pose', 'subject_pose', 'sweep_level', 'material_index', 'taa_render_samples',
-  'compositing_node_group', 'import_scene', 'node_tree', 'read_factory_settings', 'use_adaptive_sampling',
-  'use_animated_seed', 'use_empty', 'use_stamp_',
-  // Python module names included in the Blender render's manifest hash.
-  'blender_builtins', 'blender_looks', 'blender_scene', 'blender_studio',
   // GLSL uniforms in the generative recipes and shader API.
   'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
   'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
@@ -75,8 +68,6 @@ const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
   {pattern: /\bnpm\s+run\s+geo\b/g, label: 'npm run geo'},
   {pattern: /\bgeo\.py\s+--self-check\b/g, label: 'geo.py --self-check'},
-  {pattern: /\bblender\.py\s+--self-check\b/g, label: 'blender.py --self-check'},
-  {pattern: /\bmodels\.py\s+--self-check\b/g, label: 'models.py --self-check'},
   {pattern: /\bvoice\.py\s+--self-check\b/g, label: 'voice.py --self-check'},
   {pattern: /\bnpm\s+run\s+skill:install\b/g, label: 'npm run skill:install'},
   {pattern: /(?<![a-zA-Z0-9-])--inspect\b/g, label: '--inspect', flag: '--inspect'},
@@ -358,7 +349,7 @@ test('all skill, reference, prompt, agent, and command references resolve via re
 
     // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
     const docNames = skillList.filter(name => name.startsWith('docs/'));
-    assert.equal(docNames.length, 12);
+    assert.equal(docNames.length, 11);
     const entries: GuidanceEntry[] = [];
     for (const name of skillList) {
       const res = await call('read_skill', {name});
