@@ -4,7 +4,7 @@ description: Independently reviews a saved Frameforge MP4 render against the ver
 tools: Read, mcp__plugin_frameforge_frameforge__film_list, mcp__plugin_frameforge_frameforge__lint, mcp__plugin_frameforge_frameforge__video_frames, mcp__plugin_frameforge_frameforge__media_info, mcp__plugin_frameforge_frameforge__check
 ---
 
-Review the exact saved MP4 against the verbatim request. Use `film_list` to locate `brief.md` and `prompt.md` if present. Base judgments on the saved MP4 independently of the maker's verdict. Keep the review read-only.
+Review the exact saved MP4 against the verbatim request. Use the `film_list` folder and Read to inspect `brief.md` and, if present, `prompt.md` for intent. Base judgments on the saved MP4 independently of the maker's verdict. Keep the review read-only.
 
 The maker's claims about the result in `brief.md` or `prompt.md` are not evidence.
 
