@@ -16,7 +16,9 @@ Determinism (one Blender process per shot, factory startup):
   colour management: display sRGB, view transform from `view` (Standard by default, so hex colours come out as written),
   look None, exposure 0, gamma 1; PNG 8-bit, every use_stamp_* flag off (stamp metadata differed between identical renders).
 """
-import json, math, os, sys
+import json, math, os, sys, tempfile
+from struct import unpack
+from urllib.parse import unquote
 
 try:
     import bpy, mathutils
@@ -40,7 +42,7 @@ RATIOS = {'organic': (1.0, 0.3, 0.6), 'hard': (1.0, 0.45, 0.9), 'metal': (0.7, 0
 FILL = 0.9  # share of the frame an auto-framed subject's widest projected side takes
 # Where the review sheet looks from: (label, angle in degrees, elevation in degrees).
 REVIEW_VIEWS = (('front', 0, 8), ('three-quarter', 40, 12), ('side', 90, 8), ('back', 180, 8), ('other side', -90, 8), ('above', 25, 55))
-SCAN_FILE = os.path.join('frameforge-scans', 'models', 'head', 'head.gltf')  # under public/assets/generated/; scans/models.json
+SCAN_FILE = os.path.join('frameforge-scans', 'models', 'head', 'head.gltf')  # under <engine>/.cache/; scans/models.json
 # Blender's own CC0 studio-light HDRIs (datafiles/studiolights/world); `light.hdri` may name one instead of a file.
 BUNDLED_HDRIS = ('studio', 'city', 'courtyard', 'forest', 'interior', 'night', 'sunrise', 'sunset')
 ENGINES = {'eevee': 'BLENDER_EEVEE', 'cycles': 'CYCLES'}
@@ -281,17 +283,51 @@ def bounds(objects):
     return [min(c[i] for c in corners) for i in range(3)], [max(c[i] for c in corners) for i in range(3)]
 
 
-def scan_path(generated):
-    return os.path.join(os.path.dirname(generated), SCAN_FILE)
+def _engine_root():
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def uses_scan(subject, generated):
+def scan_path(_generated=None):
+    import audio_guard
+    return audio_guard.shared_scan_gltf(_engine_root())
+
+
+def uses_scan(subject, _generated=None):
     """The builtin head is the CC0 scanned bust when blender.py could fetch it, the sculpted head otherwise or with scan: false."""
-    return subject['kind'] == 'builtin' and subject['builtin'] == 'head' and subject.get('scan', True) is not False and os.path.isfile(scan_path(generated))
+    import audio_guard
+    return subject['kind'] == 'builtin' and subject['builtin'] == 'head' and subject.get('scan', True) is not False and audio_guard.has_safe_shared_scan(_engine_root())
 
 
-def import_gltf(path, scale, rotation):
+def check_gltf_inputs(path, allow_engine):
+    if allow_engine:
+        return
+    import audio_guard
+    engine = _engine_root()
+    audio_guard.reject_engine_generated_asset_read(engine, path, allow_engine)
+    with open(path, 'rb') as file:
+        header = file.read(20)
+        if header.startswith(b'glTF'):
+            if len(header) != 20:
+                raise ValueError(f'Truncated GLB header: {path}')
+            _, _, _, length, kind = unpack('<4sIII4s', header)
+            if kind != b'JSON' or length > os.fstat(file.fileno()).st_size - file.tell():
+                raise ValueError(f'Invalid GLB JSON chunk: {path}')
+            model = json.loads(file.read(length))
+        else:
+            file.seek(0)
+            model = json.load(file)
+    for group in ('buffers', 'images'):
+        for item in model.get(group, []):
+            uri = item.get('uri')
+            if uri and not (uri.startswith('data:') and ';base64,' in uri):
+                # Match Blender's path decoding for external buffers and images.
+                filename = os.path.normpath(unquote(uri.replace('\\', '/')))
+                audio_guard.reject_engine_generated_asset_read(engine, os.path.join(os.path.dirname(path), filename), allow_engine)
+
+
+def import_gltf(path, scale, rotation, allow_engine=True):
     """Imports a glTF, normalised so its largest side is 2 × scale and its box is centred on the origin, under one root."""
+    check_gltf_inputs(path, allow_engine)
     bpy.ops.import_scene.gltf(filepath=path)
     objects = [obj for obj in bpy.context.selected_objects if obj.type == 'MESH']
     root = bpy.data.objects.new('subject', None)
@@ -308,13 +344,14 @@ def import_gltf(path, scale, rotation):
     return objects
 
 
-def make_subject(shot, spec_dir, generated):
+def make_subject(shot, spec_dir, generated, project_root=None, allow_engine=True):
     """Adds the subject at the origin and returns its objects (meshes under one root)."""
+    import audio_guard
     subject = shot['subject']
     scale = float(subject['scale'])
     if uses_scan(subject, generated):
         # The scanned bust is 2 units at scale 1 like a glTF; 1.2 makes it as tall as the sculpted head (2.4).
-        objects = import_gltf(scan_path(generated), 1.2 * scale, subject['rotation'])
+        objects = import_gltf(scan_path(generated), 1.2 * scale, subject['rotation'], allow_engine=allow_engine)
         for obj in objects:
             obj['role'] = 'body'
         return objects
@@ -332,6 +369,7 @@ def make_subject(shot, spec_dir, generated):
     if subject['kind'] == 'script':
         import importlib.util
         path = os.path.join(spec_dir, subject['script'])
+        audio_guard.reject_engine_generated_asset_read(_engine_root(), path, allow_engine)
         module_spec = importlib.util.spec_from_file_location('frameforge_shot', path)
         module = importlib.util.module_from_spec(module_spec)
         module_spec.loader.exec_module(module)
@@ -339,7 +377,12 @@ def make_subject(shot, spec_dir, generated):
         objects = [built] if built is not None and not isinstance(built, (list, tuple)) else list(built or [])
         return objects or [obj for obj in bpy.context.scene.objects if obj.type == 'MESH']
     if subject['kind'] == 'glb':
-        objects = import_gltf(os.path.join(generated, subject['src']), scale, subject['rotation'])
+        if generated is None:
+            raise SystemExit('External project generated assets requires a Frameforge project (frameforge.json).')
+        _, _, src_path = audio_guard.safe_nested_file(generated, subject['src'], engine=_engine_root(), project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
+        if not src_path or not os.path.isfile(src_path):
+            raise FileNotFoundError(f"Missing model file under generated assets: {subject['src']}")
+        objects = import_gltf(src_path, scale, subject['rotation'], allow_engine=allow_engine)
         if shot.get('material') and not shot.get('look'):
             material = make_material(shot['material'])
             for obj in objects:
@@ -370,11 +413,18 @@ def make_subject(shot, spec_dir, generated):
     return [obj]
 
 
-def hdri_path(name, generated):
+def hdri_path(name, generated, project_root=None, allow_engine=True):
     """A bundled studio-light name (BUNDLED_HDRIS) or a path under public/assets/generated/<slug>/."""
     if name in BUNDLED_HDRIS:
         return os.path.join(bpy.utils.system_resource('DATAFILES'), 'studiolights', 'world', f'{name}.exr')
-    return os.path.join(generated, name)
+    if generated is None:
+        raise SystemExit('External project generated assets requires a Frameforge project (frameforge.json).')
+    import audio_guard
+    _, _, target = audio_guard.safe_nested_file(generated, name, engine=_engine_root(), project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
+    if not target or not os.path.isfile(target):
+        raise FileNotFoundError(f'Missing HDRI file under generated assets: {name}')
+    audio_guard.reject_engine_generated_asset_read(_engine_root(), target, allow_engine)
+    return target
 
 
 def make_post(scene, shot):
@@ -432,7 +482,7 @@ def make_post(scene, shot):
     scene.render.use_compositing = True
 
 
-def make_world(scene, shot, generated):
+def make_world(scene, shot, generated, project_root=None, allow_engine=True):
     """Camera rays see the background hex (or nothing when transparent); everything else is lit by the preset's environment."""
     world = bpy.data.worlds.new('frameforge')
     if hasattr(world, 'use_nodes'): world.use_nodes = True
@@ -453,7 +503,7 @@ def make_world(scene, shot, generated):
         lit = blender_studio.softbox_world(tree, strength * room, light)
     elif source:
         environment = tree.nodes.new('ShaderNodeTexEnvironment')
-        environment.image = bpy.data.images.load(hdri_path(source, generated))
+        environment.image = bpy.data.images.load(hdri_path(source, generated, project_root=project_root, allow_engine=allow_engine))
         if light.get('rotate'):
             mapping = node(tree, 'ShaderNodeMapping', Rotation=(0.0, 0.0, math.radians(float(light['rotate']))))
             tree.links.new(tree.nodes.new('ShaderNodeTexCoord').outputs['Generated'], mapping.inputs['Vector'])
@@ -563,11 +613,20 @@ def make_shadow_catcher(scene, shot, objects):
 def setup(spec_path, shot_name):
     """Builds the whole scene of one shot (subject, ops, look, scatter, framing, world, lights, keyed motion) and returns
     (scene, shot, camera, objects, context); context carries the sweep range, the bounds and what the subject turned out to be."""
-    spec = json.load(open(spec_path))
+    import audio_guard
+    root = _engine_root()
+    owner_kind, project_root = audio_guard._owner_of_spec(root, spec_path)
+    allow_engine = audio_guard.is_engine_project(root, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(spec_path))
+    audio_guard.reject_engine_generated_asset_read(root, os.path.join(spec_dir, spec_name), allow_engine)
+    with audio_guard.open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+        spec = json.load(f)
     shot = merged(next(s for s in spec['shots'] if s['name'] == shot_name))
-    spec_dir = os.path.dirname(os.path.abspath(spec_path))
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    generated = os.path.join(root, 'public', 'assets', 'generated', spec['slug'])
+    if owner_kind in ('engine', 'project'):
+        _, out_root = audio_guard.resolve_assets_output(root, spec_path)
+        generated = audio_guard.safe_generated_folder(root, project_root, out_root, spec['slug'], category='assets')
+    else:
+        generated = None
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     render = scene.render
@@ -610,8 +669,9 @@ def setup(spec_path, shot_name):
     camera.data.sensor_fit, camera.data.lens_unit = 'HORIZONTAL', 'FOV'
     camera.data.angle = math.radians(float(shot['camera']['fov']))  # horizontal field of view
     camera.data.clip_end = 1000.0
-    context = {'engine': shot['engine'], 'source': 'scan' if uses_scan(shot['subject'], generated) else shot['subject']['kind']}
-    objects = make_subject(shot, spec_dir, generated)
+    context = {'engine': shot['engine'], 'source': 'scan' if uses_scan(shot['subject'], generated) else shot['subject']['kind'],
+               'engine_root': root, 'project_root': project_root, 'allow_engine': allow_engine}
+    objects = make_subject(shot, spec_dir, generated, project_root=project_root, allow_engine=allow_engine)
     bpy.context.view_layer.update()
     import blender_studio
     blender_studio.apply_ops(objects, shot['subject']['ops'])
@@ -629,7 +689,7 @@ def setup(spec_path, shot_name):
         aspect = int(shot['width']) / int(shot['height'])
         moving = blender_studio.moving_bounds(shot, low, high)  # keys move the subject: frame the space it sweeps
         shot['camera'] = fit_camera(shot['camera'], *moving, int(shot['frames']), aspect, float(shot['camera'].get('fill', FILL)))
-    make_world(scene, shot, generated)
+    make_world(scene, shot, generated, project_root=project_root, allow_engine=allow_engine)
     make_lights(scene, shot)
     scene.objects['target'].location = (0.0, 0.0, float(shot['camera']['target']))
     if shot['shadowCatcher'] and objects:
@@ -645,7 +705,8 @@ def setup(spec_path, shot_name):
 def strip_text(path):
     """Drops a PNG's tEXt chunks: Cycles writes its render and sync times there, so identical pictures differed in bytes."""
     import struct
-    data = open(path, 'rb').read()
+    with open(path, 'rb') as f:
+        data = f.read()
     kept, at = [data[:8]], 8
     while at < len(data):
         length = struct.unpack('>I', data[at:at + 4])[0]
@@ -658,33 +719,44 @@ def strip_text(path):
 
 
 def render_frames(scene, shot, camera, context, out, first, last):
-    os.makedirs(out, exist_ok=True)
-    for index in range(first, last + 1):
-        if shot['dof']:  # focus on the look-at point, wherever the camera has moved to
-            location, _ = camera_pose(shot['camera'], index, int(shot['frames']))
-            camera.data.dof.focus_distance = math.dist(location, (0.0, 0.0, float(shot['camera']['target'])))
-        values = {'scroll': index * float(shot['material'].get('scroll', 0.0)) if shot['look'] else 0.0,
-                  'level': sweep_level(shot['sweep'], index, *context['level']) if shot['sweep'] else 0.0}
-        for key, value in values.items():  # read by the looks' attribute nodes (blender_looks.driven)
-            scene[f'frameforge_{key}'] = value
-        scene.frame_set(index)
-        scene.render.filepath = os.path.join(out, f'{index:04d}.png')
-        bpy.ops.render.render(write_still=True)
-        strip_text(scene.render.filepath)
+    import audio_guard
+    engine_root, allow_engine = context['engine_root'], context['allow_engine']
+    with tempfile.TemporaryDirectory(dir=out, prefix='.frame-tmp-') as tmp:
+        for index in range(first, last + 1):
+            filename = f'{index:04d}.png'
+            audio_guard.assert_safe_entry(out, filename, engine=engine_root, allow_engine=allow_engine, category='assets')
+            if shot['dof']:  # focus on the look-at point, wherever the camera has moved to
+                location, _ = camera_pose(shot['camera'], index, int(shot['frames']))
+                camera.data.dof.focus_distance = math.dist(location, (0.0, 0.0, float(shot['camera']['target'])))
+            values = {'scroll': index * float(shot['material'].get('scroll', 0.0)) if shot['look'] else 0.0,
+                      'level': sweep_level(shot['sweep'], index, *context['level']) if shot['sweep'] else 0.0}
+            for key, value in values.items():  # read by the looks' attribute nodes (blender_looks.driven)
+                scene[f'frameforge_{key}'] = value
+            scene.frame_set(index)
+            staged = os.path.join(tmp, filename)
+            scene.render.filepath = staged
+            bpy.ops.render.render(write_still=True)
+            strip_text(staged)
+            audio_guard.replace_in_dir(staged, out, filename, engine=engine_root, allow_engine=allow_engine, category='assets')
 
 
 def build(spec_path, shot_name, out, first, last, mode='render'):
+    import audio_guard
     scene, shot, camera, objects, context = setup(spec_path, shot_name)
     import blender_studio
-    os.makedirs(out, exist_ok=True)
+    engine_root, project_root, allow_engine = context['engine_root'], context['project_root'], context['allow_engine']
+    out_real = audio_guard.ensure_safe_dir(engine_root, project_root, out, category='assets')
     if mode == 'inspect':
-        with open(os.path.join(out, 'inspect.json'), 'w') as f:
-            json.dump(blender_studio.inspect(scene, shot, objects, context), f, indent=1)
+        audio_guard.write_text_in_dir(
+            out_real, 'inspect.json',
+            json.dumps(blender_studio.inspect(scene, shot, objects, context), indent=1),
+            engine=engine_root, allow_engine=allow_engine, category='assets',
+        )
     elif mode == 'review':
-        blender_studio.review(scene, shot, camera, context, out)
+        blender_studio.review(scene, shot, camera, context, out_real, engine=engine_root, allow_engine=allow_engine)
     else:
-        render_frames(scene, shot, camera, context, out, first, last)
-    print(f'frameforge-blender {mode} {shot_name} ({context["source"]}) into {out}')
+        render_frames(scene, shot, camera, context, out_real, first, last)
+    print(f'frameforge-blender {mode} {shot_name} ({context["source"]}) into {out_real}')
 
 
 if __name__ == '__main__' and bpy is not None:

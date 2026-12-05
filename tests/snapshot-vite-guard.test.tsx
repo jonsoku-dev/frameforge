@@ -23,18 +23,22 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
   const root = mkdtempSync(join(tmpdir(), 'frameforge-snapshot-vite-'));
   const slug = `snapshot${randomBytes(8).toString('hex')}`;
   const film = join(root, 'films', slug);
-  const images = join(engine, 'public/assets/generated', slug);
+  const sharedImages = join(engine, 'public/assets/generated', slug);
+  const projectImages = join(root, 'public/assets/generated', slug);
   const sharedAudio = join(engine, 'public/audio/generated', slug);
   const projectAudio = join(root, 'public/audio/generated', slug);
   mkdirSync(film, {recursive: true});
-  mkdirSync(images, {recursive: true});
+  mkdirSync(sharedImages, {recursive: true});
+  mkdirSync(projectImages, {recursive: true});
   mkdirSync(sharedAudio, {recursive: true});
   mkdirSync(projectAudio, {recursive: true});
   writeFileSync(join(root, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
   // Invalid JSON fails before any provider lookup; default-mode logs prove each generator was attempted.
   writeFileSync(join(film, 'assets.json'), '{');
   writeFileSync(join(film, 'audio.json'), '{');
-  writeFileSync(join(images, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  writeFileSync(join(sharedImages, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine</title></svg>');
+  writeFileSync(join(sharedImages, 'shared-only.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine-only</title></svg>');
+  writeFileSync(join(projectImages, 'existing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   writeFileSync(join(sharedAudio, 'existing.wav'), 'engine shared audio');
   writeFileSync(join(sharedAudio, 'shared-only.wav'), 'engine shared audio');
   writeFileSync(join(projectAudio, 'existing.wav'), 'project audio');
@@ -58,6 +62,9 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
         }
         assert.ok(ready, `Vite did not start: ${logs}`);
         assert.equal(await (await get(`/assets/generated/${slug}/existing.svg`)).text(), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        const sharedOnlySvg = await get(`/assets/generated/${slug}/shared-only.svg`);
+        assert.equal(sharedOnlySvg.status, 404, 'engine-only generated asset is never served to outside projects');
+        assert.doesNotMatch(await sharedOnlySvg.text(), /engine-only/);
         assert.equal(await (await get(`/audio/generated/${slug}/existing.wav`)).text(), 'project audio', 'project-local generated audio wins over engine shared audio');
         const sharedOnly = await get(`/audio/generated/${slug}/shared-only.wav`);
         assert.doesNotMatch(await sharedOnly.text(), /engine shared audio/, 'engine shared audio is never served to outside projects');
@@ -84,7 +91,7 @@ test('snapshot Vite mode serves existing generated assets but never runs their g
     }
   } finally {
     rmSync(root, {recursive: true, force: true});
-    rmSync(images, {recursive: true, force: true});
+    rmSync(sharedImages, {recursive: true, force: true});
     rmSync(sharedAudio, {recursive: true, force: true});
   }
 });

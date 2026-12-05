@@ -16,6 +16,14 @@ The result is written to public/assets/generated/<slug>/geo/<name>.geojson and p
 file exists is not fetched again; --force refetches. Offline or an unknown layer: a clear error and exit 1."""
 import hashlib, json, os, re, sys, urllib.error, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from audio_guard import (  # noqa: E402
+    ensure_safe_dir, ensure_safe_subdir, is_engine_project,
+    is_safe_regular_file, open_in_dir, resolve_assets_output,
+    reject_engine_generated_asset_read, reject_engine_generated_asset_request,
+    safe_generated_folder, safe_subdir, write_text_in_dir,
+)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'public', 'assets', 'generated')
 BASE = os.environ.get('NATURAL_EARTH_BASE', 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson')
@@ -37,8 +45,9 @@ def url_for(item):
     return f"{BASE}/ne_{item.get('scale', '110m')}_{LAYERS[item['layer']]}.geojson"
 
 
-def fetch(url):
+def fetch(url, allow_engine=True):
     request = urllib.request.Request(url, headers={'User-Agent': 'frameforge-geo'})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return response.read()
 
@@ -96,15 +105,17 @@ def transform(collection, item):
     return {'type': 'FeatureCollection', 'features': features}
 
 
-def resolve(item, folder, prior, force):
+def resolve(item, folder, prior, force, engine=None, project_root=None, allow_engine=True):
     """Write one item under <folder>/geo/ and return its lock record."""
     url = url_for(item)
     spec = {'url': url, 'layer': item['layer'], 'scale': item.get('scale', '110m'), 'filter': item.get('filter'), 'simplify': item.get('simplify')}
-    target = os.path.join(folder, 'geo', f"{item['name']}.geojson")
-    if prior and not force and all(prior.get(k) == v for k, v in spec.items()) and os.path.isfile(target):
+    folder_real = os.path.realpath(folder)
+    geo_dir = safe_subdir(folder_real, 'geo', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+    filename = f"{item['name']}.geojson"
+    if prior and not force and all(prior.get(k) == v for k, v in spec.items()) and os.path.isdir(geo_dir) and is_safe_regular_file(geo_dir, filename, engine=engine, allow_engine=allow_engine, category='assets'):
         return prior
     try:
-        raw = fetch(url)
+        raw = fetch(url, allow_engine=allow_engine)
     except urllib.error.HTTPError as error:
         raise LookupError(f'{url}: HTTP {error.code}; Natural Earth offers {", ".join(SCALES)} for {", ".join(LAYERS)}')
     except (urllib.error.URLError, OSError, TimeoutError) as error:
@@ -118,12 +129,13 @@ def resolve(item, folder, prior, force):
     result = transform(collection, item)
     if not result['features']:
         raise LookupError(f"{item['name']}: no feature matches filter {item.get('filter')} in {url}")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target + '.part', 'w') as f:
-        json.dump(result, f, separators=(',', ':'), ensure_ascii=False)
-    os.replace(target + '.part', target)
+    geo_dir = ensure_safe_subdir(folder_real, 'geo', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+    write_text_in_dir(
+        geo_dir, filename, json.dumps(result, separators=(',', ':'), ensure_ascii=False),
+        engine=engine, allow_engine=allow_engine, category='assets',
+    )
     return {**spec, 'sha256': hashlib.sha256(raw).hexdigest(), 'licence': LICENCE, 'licence_url': LICENCE_URL, 'features': len(result['features']),
-            'file': f"/assets/generated/{os.path.basename(folder)}/geo/{item['name']}.geojson"}
+            'file': f"/assets/generated/{os.path.basename(folder_real)}/geo/{item['name']}.geojson"}
 
 
 def validate(spec, path):
@@ -141,23 +153,34 @@ def validate(spec, path):
     need(len(names) == len(set(names)), 'item names must be unique')
 
 
-def generate(path, force=False):
+def generate(path, force=False, explicit_out=None):
+    project_root, out_root = resolve_assets_output(ROOT, path, explicit_out=explicit_out)
+    allow_engine = is_engine_project(ROOT, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
-        spec = json.load(open(path))
+        with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            spec = json.load(f)
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
-    folder = os.path.join(OUT, spec['slug'])
-    lock_path = os.path.join(os.path.dirname(os.path.abspath(path)), 'geo.lock.json')
-    prior = json.load(open(lock_path)) if os.path.exists(lock_path) else {}
+    folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'], category='assets')
+    folder = ensure_safe_dir(ROOT, project_root, folder, category='assets')
+    prior = {}
+    if is_safe_regular_file(spec_dir, 'geo.lock.json', reject_hardlinks=False):
+        reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, 'geo.lock.json'), allow_engine)
+        with open_in_dir(spec_dir, 'geo.lock.json', 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            prior = json.load(f)
     lock = {}
     for item in spec['items']:
         try:
-            lock[item['name']] = resolve(item, folder, prior.get(item['name']), force)
+            lock[item['name']] = resolve(
+                item, folder, prior.get(item['name']), force,
+                engine=ROOT, project_root=project_root, allow_engine=allow_engine,
+            )
         except LookupError as error:
             fail(path, f"{item['name']}: {error}")
-    with open(lock_path, 'w') as f:
-        json.dump(lock, f, indent=1, ensure_ascii=False)
+    write_text_in_dir(spec_dir, 'geo.lock.json', json.dumps(lock, indent=1, ensure_ascii=False), reject_hardlinks=False)
     print(json.dumps({'slug': spec['slug'], 'items': {name: r['file'] for name, r in lock.items()}, 'features': {name: r['features'] for name, r in lock.items()}}, ensure_ascii=False))
 
 
@@ -187,7 +210,8 @@ def self_check():
     assert simplify([[0, 0], [1, 0.1], [2, 0]], 0.5) == [[0, 0], [2, 0]] and simplify([[0, 0], [1, 2], [2, 0]], 0.5) == [[0, 0], [1, 2], [2, 0]]
     assert simplify_geometry({'type': 'Polygon', 'coordinates': [square(0, 0, 0.001)]}, 0.01) is None, 'a ring that collapses is dropped'
     with tempfile.TemporaryDirectory() as folder:
-        OUT = os.path.join(folder, 'generated')
+        open(os.path.join(folder, 'frameforge.json'), 'w').write(json.dumps({'engine': ROOT, 'films': 'films'}))
+        OUT = os.path.join(folder, 'public', 'assets', 'generated')
         spec = os.path.join(folder, 'geo.json')
         items = [{'name': 'world', 'layer': 'countries'}, {'name': 'korea', 'layer': 'countries', 'scale': '50m', 'filter': {'iso_a3': ['BBB']}, 'simplify': 0.01},
                  {'name': 'gamma', 'layer': 'countries', 'filter': {'ADM0_A3': ['GGG']}, 'simplify': 0.01}, {'name': 'coast', 'layer': 'coastline', 'simplify': 0.01}]

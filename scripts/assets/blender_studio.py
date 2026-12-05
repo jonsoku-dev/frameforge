@@ -3,7 +3,7 @@
 
 Everything here is a function of the shot (scatter uses random.Random(seed)), so the same shot gives the same scene.
 """
-import json, math, os, random
+import json, math, os, random, tempfile
 
 import bpy, bmesh
 
@@ -299,22 +299,30 @@ def inspect(scene, shot, objects, context):
     return report
 
 
-def review(scene, shot, camera, context, out):
+def review(scene, shot, camera, context, out, engine=None, allow_engine=True):
     """REVIEW_VIEWS from a static camera framed per view, one PNG each (review-0.png ...), at a third of the shot's width
     (at least 480 px); blender.py tiles them into review.png. The camera's keys are dropped so frame 0 poses the rest."""
+    import audio_guard
     low, high = context['bounds']
     aspect = int(shot['width']) / int(shot['height'])
     camera.animation_data_clear()
     scene.render.resolution_x = max(480, int(shot['width']) // 3)
     scene.render.resolution_y = round(scene.render.resolution_x / aspect)
     scene.frame_set(0)
-    for at, (label, angle, elevation) in enumerate(REVIEW_VIEWS):
-        view = fit_camera({'preset': 'static', 'from': angle, 'elevation': elevation, 'fov': shot['camera']['fov']}, low, high, 1, aspect, FILL)
-        camera.location, camera.rotation_euler = camera_pose(view, 0, 1)
-        scene.objects['target'].location = (0.0, 0.0, view['target'])
-        if shot['dof']:
-            camera.data.dof.focus_distance = math.dist(camera.location, (0.0, 0.0, view['target']))
-        scene.render.filepath = os.path.join(out, f'review-{at}.png')
-        bpy.ops.render.render(write_still=True)
-    with open(os.path.join(out, 'review.json'), 'w') as f:
-        json.dump([label for label, _, _ in REVIEW_VIEWS], f)
+    with tempfile.TemporaryDirectory(dir=out, prefix='.review-tmp-') as tmp:
+        for at, (label, angle, elevation) in enumerate(REVIEW_VIEWS):
+            filename = f'review-{at}.png'
+            audio_guard.assert_safe_entry(out, filename, engine=engine, allow_engine=allow_engine, category='assets')
+            view = fit_camera({'preset': 'static', 'from': angle, 'elevation': elevation, 'fov': shot['camera']['fov']}, low, high, 1, aspect, FILL)
+            camera.location, camera.rotation_euler = camera_pose(view, 0, 1)
+            scene.objects['target'].location = (0.0, 0.0, view['target'])
+            if shot['dof']:
+                camera.data.dof.focus_distance = math.dist(camera.location, (0.0, 0.0, view['target']))
+            staged = os.path.join(tmp, filename)
+            scene.render.filepath = staged
+            bpy.ops.render.render(write_still=True)
+            audio_guard.replace_in_dir(staged, out, filename, engine=engine, allow_engine=allow_engine, category='assets')
+    audio_guard.write_text_in_dir(
+        out, 'review.json', json.dumps([label for label, _, _ in REVIEW_VIEWS]),
+        engine=engine, allow_engine=allow_engine, category='assets',
+    )

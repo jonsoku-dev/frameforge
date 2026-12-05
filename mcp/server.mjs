@@ -303,7 +303,7 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no audio.json; write it with film_files first.`);
     return result(await cli(p, ['score', spec], {timeout: 15 * MINUTE, extra}));
   });
-  tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit). Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project); library lookup may access external sources.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
+  tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit) into <project>/public/assets/generated/<slug>/ (or engine public/assets/generated/<slug>/ for engine samples). Library lookup may access external sources.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
     requireEngineDeps('art');
     const spec = join(filmFolder(p, slug), 'assets.json');
@@ -316,7 +316,7 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no narration.json; write it with film_files first.`);
     return result(await cli(p, ['voice', spec], {timeout: 15 * MINUTE, extra}));
   });
-  tool('blender', 'Render the 3D shots in films/<slug>/3d.json with headless Blender into PNG sequences. Outputs are written to the engine\'s shared public/assets/generated/<slug>/3d/ directory (not isolated per external project); default builtin head shots may fetch the CC0 scan from Poly Haven.', {
+  tool('blender', 'Render the 3D shots in films/<slug>/3d.json with headless Blender into PNG sequences under <project>/public/assets/generated/<slug>/3d/ (or engine public/assets/generated/<slug>/3d/ for engine samples). Default builtin head shots may fetch the CC0 scan once into the engine .cache/frameforge-scans/ cache from Poly Haven without modifying tracked files.', {
     slug: slugArg,
     frames: z.string().regex(/^\d+(-\d+)?$/).optional().describe('Optional inclusive frame range "a-b" (or single frame "a"), passed as --frames'),
     project: projectArg,
@@ -326,7 +326,7 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no 3d.json; write it with film_files first.`);
     return result(await cli(p, ['blender', spec, ...(frames ? ['--frames', frames] : [])], {timeout: 60 * MINUTE, extra}));
   });
-  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven and pin them in models.lock.json. Outputs are written to the engine\'s shared public/assets/generated/<slug>/ directory (not isolated per external project) and require network access.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
+  tool('models', 'Download CC0 3D models, HDRIs and textures listed in films/<slug>/models.json from Poly Haven into <project>/public/assets/generated/<slug>/ (or engine public/assets/generated/<slug>/ for engine samples) and pin them in models.lock.json next to the spec. Requires network access.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
     const spec = join(filmFolder(p, slug), 'models.json');
     if (!existsSync(spec)) throw new Error(`${slug} has no models.json; write it with film_files first.`);
@@ -357,7 +357,7 @@ export function buildServer(state) {
     }
   };
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
-  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When audio.json or narration.json exists, normal renders generate audio into <project>/public/audio/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
+  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. Normal renders generate audio from audio.json or narration.json into <project>/public/audio/generated/<slug>/ and resolve illustrations from assets.json into <project>/public/assets/generated/<slug>/ when those specs exist. An explicitly selected snapshot skips generation preflight. Returns the path and renderer summary.', {
     slug: slugArg, frame_range: z.array(z.number().int().min(0)).length(2).optional().describe('[from, to] inclusive'),
     name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem; default <slug>'), concurrency: z.number().int().min(1).max(8).optional(),
     idempotent_frames: z.array(z.number().int().min(0)).min(1).optional().describe('Output frame numbers to render twice and compare; the summary reports the frames checked'),

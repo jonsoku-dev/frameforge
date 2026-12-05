@@ -799,12 +799,16 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
   const pipDir = join(trapDir, 'pip');
   const pipCalled = join(scratch, 'pip-called');
   const slug = `test-no-vtracer-${process.pid}-${Date.now()}`;
-  const generatedDir = join(ENGINE, 'public/assets/generated', slug);
+  const engineGeneratedDir = join(ENGINE, 'public/assets/generated', slug);
+  const projectDir = join(scratch, 'project');
+  const projectGeneratedDir = join(projectDir, 'public/assets/generated', slug);
   mkdirSync(pipDir, {recursive: true});
+  mkdirSync(join(projectDir, 'films', slug), {recursive: true});
+  writeFileSync(join(projectDir, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'films'}));
   writeFileSync(join(trapDir, 'vtracer.py'), 'raise ModuleNotFoundError("No module named \'vtracer\'")\n');
   writeFileSync(join(pipDir, '__init__.py'), '');
   writeFileSync(join(pipDir, '__main__.py'), `open(${JSON.stringify(pipCalled)}, 'w').write('called')\nraise SystemExit(99)\n`);
-  const specPath = join(scratch, 'assets.json');
+  const specPath = join(projectDir, 'films', slug, 'assets.json');
   writeFileSync(specPath, JSON.stringify({
     slug,
     palette: {ink: '#101820', accent: '#ff5a36', soft: '#a7c4bc', paper: '#fbf7f0'},
@@ -823,6 +827,8 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
     });
     assert.equal(run.status, 0, `art.py failed: ${run.stderr}`);
     assert.equal(existsSync(pipCalled), false, 'pip was never invoked');
+    assert.equal(existsSync(join(projectGeneratedDir, 'tile.png')), true, 'generated raster lands in project public/assets/generated');
+    assert.equal(existsSync(engineGeneratedDir), false, 'engine public/assets/generated stays clean');
     const summary = JSON.parse(run.stdout.trim());
     assert.equal(summary.providers.tile, 'image-command');
     assert.match(summary.assets.tile, /tile\.png$/);
@@ -830,7 +836,7 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
     assert.match(run.stderr, /vtracer unavailable/);
     assert.match(run.stderr, /python3 -m pip install --user vtracer==0\.6\.15/);
   } finally {
-    rmSync(generatedDir, {recursive: true, force: true});
+    rmSync(engineGeneratedDir, {recursive: true, force: true});
     rmSync(scratch, {recursive: true, force: true});
   }
 });

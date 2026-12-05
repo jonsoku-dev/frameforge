@@ -26,10 +26,18 @@ blender, seconds, generation}. A shot whose manifest carries the same specHash a
 --force renders again. specHash covers the shot, the script/model/HDRI file bytes, the blender_*.py builders and GENERATION.
 Blender: BLENDER_PATH, `blender` on PATH, or the usual macOS/Linux install paths. The scene itself is built by
 blender_scene.py, which lists the determinism settings."""
-import glob, hashlib, json, os, re, shutil, subprocess, sys, time
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_scene as scene  # noqa: E402
+from audio_guard import (  # noqa: E402
+    assert_safe_entry, ensure_safe_dir, ensure_safe_subdir,
+    has_safe_shared_scan, is_engine_project, is_safe_regular_file,
+    open_in_dir, remove_in_dir, replace_in_dir, resolve_assets_output,
+    reject_engine_generated_asset_read,
+    safe_generated_folder, safe_nested_file, safe_subdir,
+    shared_scan_gltf, write_text_in_dir,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'public', 'assets', 'generated')
@@ -129,30 +137,47 @@ def wants_scan(shot):
     return subject.get('kind') == 'builtin' and subject.get('builtin', 'head') == 'head' and subject.get('scan', True) is not False
 
 
-def fetch_scan():
+def fetch_scan(allow_engine=True):
     """Fetches the CC0 scanned bust once (scans/models.json, pinned by scans/models.lock.json) into the shared
-    public/assets/generated/frameforge-scans/; offline it says so and the sculpted head renders instead."""
-    if os.path.isfile(os.path.join(OUT, scene.SCAN_FILE)):
+    engine cache (<engine>/.cache/frameforge-scans/) without modifying tracked files; offline it says so and the
+    sculpted head renders instead."""
+    if has_safe_shared_scan(ROOT):
         return True
     import contextlib, io, models
+    err = io.StringIO()
     try:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
-            models.generate(SCANS)
-    except SystemExit:
-        print(f'scanned head unavailable ({err.getvalue().strip()}); rendering the sculpted head', file=sys.stderr)
-    return os.path.isfile(os.path.join(OUT, scene.SCAN_FILE))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            models.ensure_scan_cache(ROOT, allow_engine=allow_engine)
+    except (SystemExit, urllib.error.URLError, OSError, ValueError, LookupError) as exc:
+        detail = err.getvalue().strip() or str(exc)
+        print(f'scanned head unavailable ({detail}); rendering the sculpted head', file=sys.stderr)
+    return has_safe_shared_scan(ROOT)
 
 
-def shot_files(spec, shot, spec_dir):
+def shot_files(spec, shot, spec_dir, slug_folder=None, project_root=None, allow_engine=True):
     """Files outside 3d.json that change the picture: the subject script, the model, the scanned head, the HDRI."""
-    generated = os.path.join(OUT, spec['slug'])
+    generated = slug_folder if slug_folder is not None else os.path.join(OUT, spec['slug'])
     subject, light = shot.get('subject') or {}, shot.get('light') or {}
     paths = [os.path.join(spec_dir, subject['script'])] if subject.get('script') else []
-    scan = os.path.dirname(os.path.join(OUT, scene.SCAN_FILE))
-    if wants_scan(shot) and os.path.isdir(scan):
-        paths += sorted(os.path.join(folder, name) for folder, _, names in os.walk(scan) for name in names)
-    paths += [os.path.join(generated, subject['src'])] if subject.get('src') else []
-    paths += [os.path.join(generated, light['hdri'])] if light.get('hdri') and light['hdri'] not in scene.BUNDLED_HDRIS else []
+    if wants_scan(shot) and has_safe_shared_scan(ROOT):
+        scan = os.path.dirname(shared_scan_gltf(ROOT))
+        for folder, dirs, names in os.walk(scan, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(folder, d)))
+            for name in sorted(names):
+                assert_safe_entry(folder, name, category='assets')
+                paths.append(os.path.join(folder, name))
+    if subject.get('src'):
+        if os.path.isdir(generated):
+            _, _, target = safe_nested_file(generated, subject['src'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
+            paths.append(target or os.path.join(generated, subject['src']))
+        else:
+            paths.append(os.path.join(generated, subject['src']))
+    if light.get('hdri') and light['hdri'] not in scene.BUNDLED_HDRIS:
+        if os.path.isdir(generated):
+            _, _, target = safe_nested_file(generated, light['hdri'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
+            paths.append(target or os.path.join(generated, light['hdri']))
+        else:
+            paths.append(os.path.join(generated, light['hdri']))
     return paths
 
 
@@ -190,66 +215,98 @@ def tile(parts, columns, path):
         fail('blender.py', f'ffmpeg could not tile the review sheet: {run.stderr.strip()}')
 
 
-def report_shot(spec, shot, spec_path, blender, mode):
+def report_shot(spec, shot, spec_path, blender, mode, project_root, slug_folder, allow_engine):
     """--inspect writes and prints <shot>/inspect.json; --review also renders REVIEW_VIEWS and tiles them into review.png."""
     if blender is None:
         fail(spec_path, 'Blender not found: install Blender 4.2+ or set BLENDER_PATH to its executable')
     if wants_scan(shot):
-        fetch_scan()
-    out = os.path.join(OUT, spec['slug'], '3d', shot['name'])
-    os.makedirs(out, exist_ok=True)
+        fetch_scan(allow_engine)
+    slug_real = ensure_safe_dir(ROOT, project_root, slug_folder, category='assets')
+    threed_dir = ensure_safe_subdir(slug_real, '3d', engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+    out = ensure_safe_subdir(threed_dir, shot['name'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+    assert_safe_entry(out, 'inspect.json', engine=ROOT, allow_engine=allow_engine, category='assets')
     run_blender(blender, spec_path, shot, out, 0, 0, 'inspect')
-    report = json.load(open(os.path.join(out, 'inspect.json')))
+    with open_in_dir(out, 'inspect.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine, category='assets') as f:
+        report = json.load(f)
     if mode == 'review':
+        assert_safe_entry(out, 'review.png', engine=ROOT, allow_engine=allow_engine, category='assets')
+        assert_safe_entry(out, 'review.json', engine=ROOT, allow_engine=allow_engine, category='assets')
+        part_names = [f'review-{i}.png' for i in range(len(scene.REVIEW_VIEWS))]
+        for name in part_names:
+            assert_safe_entry(out, name, engine=ROOT, allow_engine=allow_engine, category='assets')
         run_blender(blender, spec_path, shot, out, 0, 0, 'review')
-        parts = [os.path.join(out, f'review-{i}.png') for i in range(len(scene.REVIEW_VIEWS))]
-        tile(parts, 3, os.path.join(out, 'review.png'))
-        for part in parts:
-            os.remove(part)
-        report['review'] = {'sheet': os.path.relpath(os.path.join(out, 'review.png'), ROOT), 'views': [label for label, _, _ in scene.REVIEW_VIEWS], 'columns': 3}
+        parts = [assert_safe_entry(out, name, engine=ROOT, allow_engine=allow_engine, category='assets') for name in part_names]
+        with tempfile.TemporaryDirectory(dir=out, prefix='.review-tmp-') as tmp:
+            staged = os.path.join(tmp, 'review.png')
+            tile(parts, 3, staged)
+            replace_in_dir(staged, out, 'review.png', engine=ROOT, allow_engine=allow_engine, category='assets')
+        for name in part_names:
+            remove_in_dir(out, name, engine=ROOT, allow_engine=allow_engine, category='assets')
+        base = project_root or ROOT
+        report['review'] = {'sheet': os.path.relpath(os.path.join(out, 'review.png'), base), 'views': [label for label, _, _ in scene.REVIEW_VIEWS], 'columns': 3}
     return report
 
 
-def render_shot(spec, shot, spec_path, frames, force, blender):
-    spec_dir = os.path.dirname(os.path.abspath(spec_path))
-    out = os.path.join(OUT, spec['slug'], '3d', shot['name'])
-    scanned = wants_scan(shot) and (os.path.isfile(os.path.join(OUT, scene.SCAN_FILE)) or (blender is not None and fetch_scan()))
-    files = shot_files(spec, shot, spec_dir)
+def render_shot(spec, shot, spec_path, frames, force, blender, project_root, slug_folder, allow_engine):
+    spec_dir = os.path.dirname(os.path.realpath(spec_path))
+    base = project_root or ROOT
+    scanned = wants_scan(shot) and (has_safe_shared_scan(ROOT) or (blender is not None and fetch_scan(allow_engine)))
+    files = shot_files(spec, shot, spec_dir, slug_folder, project_root, allow_engine)
     for path in files:
+        reject_engine_generated_asset_read(ROOT, path, allow_engine)
         if not os.path.isfile(path):
-            fail(spec_path, f"shot {shot['name']}: missing {os.path.relpath(path, ROOT)} (run npm run models for models and HDRIs)")
+            fail(spec_path, f"shot {shot['name']}: missing {os.path.relpath(path, base)} (run npm run models for models and HDRIs)")
     key = spec_hash(shot, files)
     first, last = scene.frame_range(frames, shot['frames'])
-    manifest_path = os.path.join(out, 'manifest.json')
-    prior = json.load(open(manifest_path)) if os.path.isfile(manifest_path) else {}
-    wanted = [os.path.join(out, f'{i:04d}.png') for i in range(first, last + 1)]
-    if not force and prior.get('specHash') == key and all(os.path.isfile(p) for p in wanted):
-        return {**prior, 'skipped': True}
+    wanted_names = [f'{i:04d}.png' for i in range(first, last + 1)]
+    prior = {}
+    out_existing = None
+    if os.path.isdir(slug_folder):
+        threed_existing = safe_subdir(slug_folder, '3d', engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+        if os.path.isdir(threed_existing):
+            out_existing = safe_subdir(threed_existing, shot['name'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+            if os.path.isdir(out_existing):
+                if is_safe_regular_file(out_existing, 'manifest.json', engine=ROOT, allow_engine=allow_engine, category='assets'):
+                    with open_in_dir(out_existing, 'manifest.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine, category='assets') as f:
+                        prior = json.load(f)
+                if not force and prior.get('specHash') == key and all(is_safe_regular_file(out_existing, name, engine=ROOT, allow_engine=allow_engine, category='assets') for name in wanted_names):
+                    return {**prior, 'skipped': True}
     if blender is None:
         fail(spec_path, 'Blender not found: install Blender 4.2+ or set BLENDER_PATH to its executable')
+    slug_real = ensure_safe_dir(ROOT, project_root, slug_folder, category='assets')
+    threed_dir = ensure_safe_subdir(slug_real, '3d', engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+    out = ensure_safe_subdir(threed_dir, shot['name'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
+    assert_safe_entry(out, 'manifest.json', engine=ROOT, allow_engine=allow_engine, category='assets')
+    for name in wanted_names:
+        assert_safe_entry(out, name, engine=ROOT, allow_engine=allow_engine, category='assets')
     if prior.get('specHash') != key:
-        for stale in glob.glob(os.path.join(out, '[0-9][0-9][0-9][0-9].png')):
-            os.remove(stale)
-    os.makedirs(out, exist_ok=True)
+        for name in os.listdir(out):
+            if re.fullmatch(r'\d{4}\.png', name):
+                remove_in_dir(out, name, engine=ROOT, allow_engine=allow_engine, category='assets')
     began = time.time()
     run = run_blender(blender, spec_path, shot, out, first, last)
-    if not all(os.path.isfile(p) for p in wanted):
+    if not all(is_safe_regular_file(out, name, engine=ROOT, allow_engine=allow_engine, category='assets') for name in wanted_names):
         fail(spec_path, f"shot {shot['name']}: Blender wrote no frames\n{(run.stdout + chr(10) + run.stderr)[-2000:]}")
     version = next((line.split()[1] for line in run.stdout.splitlines() if line.startswith('Blender ')), 'unknown')
     manifest = {'frames': shot['frames'], 'fps': shot['fps'], 'width': shot['width'], 'height': shot['height'], 'specHash': key,
                 'blender': version, 'seconds': round(time.time() - began, 1), 'generation': GENERATION,
                 'subject': 'scan' if scanned else (shot.get('subject') or {}).get('kind', 'primitive')}
-    with open(manifest_path, 'w') as f:
-        json.dump(manifest, f, indent=1)
+    write_text_in_dir(out, 'manifest.json', json.dumps(manifest, indent=1), engine=ROOT, allow_engine=allow_engine, category='assets')
     return {**manifest, 'rendered': [first, last]}
 
 
 def generate(path, only=None, frames=None, force=False, mode='render'):
+    project_root, out_root = resolve_assets_output(ROOT, path)
+    allow_engine = is_engine_project(ROOT, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
-        spec = json.load(open(path))
+        with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            spec = json.load(f)
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
+    slug_folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'], category='assets')
     shots = [s for s in spec['shots'] if only is None or s['name'] == only]
     if not shots:
         fail(path, f'no shot named {only}')
@@ -260,9 +317,9 @@ def generate(path, only=None, frames=None, force=False, mode='render'):
         fail(path, str(error))
     blender = find_blender()
     if mode != 'render':
-        print(json.dumps({'slug': spec['slug'], 'shots': {shot['name']: report_shot(spec, shot, path, blender, mode) for shot in shots}}, indent=1))
+        print(json.dumps({'slug': spec['slug'], 'shots': {shot['name']: report_shot(spec, shot, path, blender, mode, project_root, slug_folder, allow_engine) for shot in shots}}, indent=1))
         return
-    results = {shot['name']: render_shot(spec, shot, path, frames, force, blender) for shot in shots}
+    results = {shot['name']: render_shot(spec, shot, path, frames, force, blender, project_root, slug_folder, allow_engine) for shot in shots}
     print(json.dumps({'slug': spec['slug'], 'shots': {name: {k: r[k] for k in r if k in ('frames', 'fps', 'width', 'height', 'specHash', 'blender', 'seconds', 'skipped', 'rendered', 'subject')}
                                                         for name, r in results.items()}}))
 

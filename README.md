@@ -76,7 +76,7 @@ frameforge render demo-spot DemoSpot out.mp4 --frame-range 0-59
 frameforge check out.mp4          # frame-check와 flash-check
 ```
 
-외부 프로젝트의 생성 오디오(음악·효과음·음성)는 그 프로젝트의 `public/audio/generated/<slug>/`에 저장되며 스튜디오·렌더·`narration-check`도 그 경로에서 읽습니다. 엔진의 공용 생성 오디오(`public/audio/generated/`)나 다른 프로젝트 경로·심볼릭 링크 접근은 차단합니다. 사용자가 직접 준비한 프로젝트의 `public/music.wav`도 `<Audio src="/music.wav" />`로 사용할 수 있습니다. 생성 이미지·3D(`public/assets/generated/<slug>`)와 캐시(`.cache`)는 아직 엔진 저장소를 공유하므로 다른 프로젝트와 slug를 겹치지 않게 하고 사용자 파일을 확인하세요. 자세한 동작은 [docs/reference/cli.md](docs/reference/cli.md)에 있습니다.
+외부 프로젝트의 생성 오디오(음악·효과음·음성)는 그 프로젝트의 `public/audio/generated/<slug>/`에, 생성 이미지·벡터·3D·모델·지도(`art`·`blender`·`models`·`geo`)는 그 프로젝트의 `public/assets/generated/<slug>/`에 저장됩니다. 스튜디오와 렌더는 두 종류 모두 해당 프로젝트에서 읽고, `narration-check`는 해당 프로젝트의 생성 음성을 읽습니다. 외부 실행은 엔진의 작품별 생성 음향과 생성 에셋에 접근할 수 없습니다. 공용 CC0 스캔 캐시는 엔진의 `.cache/frameforge-scans/`에서 공유합니다. 사용자가 직접 준비한 프로젝트의 `public/music.wav`도 `<Audio src="/music.wav" />`로 사용할 수 있습니다. 공용 캐시(`.cache`)는 엔진 저장소를 공유합니다. 자세한 동작은 [docs/reference/cli.md](docs/reference/cli.md)에 있습니다.
 
 ### 3. 에이전트 플러그인으로
 

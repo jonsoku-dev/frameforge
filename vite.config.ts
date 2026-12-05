@@ -8,7 +8,7 @@ import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
 import {mediaMetadata, optionalPeers} from './src/packages/dev-server.ts';
-import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectSharedAudio, viteFsPath} from './scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 /** A project outside this checkout (`frameforge init`), realpath'd because Vite compares real paths; its films folder comes from frameforge.json. */
@@ -54,9 +54,9 @@ function rawRequestPathname(url: string): string {
   return posix.normalize('/' + path.replace(/^\/+/, ''));
 }
 
-/** Never serve or load any file whose real path resolves into the engine's shared generated audio for an outside project. */
-function sharedAudioGuard(): Plugin {
-  const guardTarget = (candidate: string) => rejectSharedAudio(directory, candidate);
+/** Check the actual file before an external project falls back to Vite's engine files. */
+function engineGeneratedMediaGuard(): Plugin {
+  const guardTarget = (candidate: string) => rejectEngineGeneratedMedia(directory, candidate);
   const guardUrl = (rawUrl: string) => {
     const path = rawRequestPathname(rawUrl);
     if (/^\/@fs\//i.test(path)) {
@@ -68,7 +68,7 @@ function sharedAudioGuard(): Plugin {
     guardTarget(resolve(directory, '.' + path));
   };
   return {
-    name: 'shared-audio-guard',
+    name: 'engine-generated-media-guard',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!externalProject(directory)) return next();
@@ -114,27 +114,69 @@ function projectMedia(): Plugin {
   }};
 }
 
-/** Resolves a composition's assets from its assets.json the first time one of its SVGs is requested. */
-function artOnDemand(): Plugin {
+/** Serves `/assets/generated/...` from the project's `public/assets/generated/` (or `<engine>/.cache/<shared>/` for shared caches) and resolves missing SVGs on demand. */
+function generatedAssets(): Plugin {
   const noGenerate = process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE === '1';
+  const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+  const SVG_RE = /^[a-z0-9][a-z0-9-]*\.svg$/;
   return {
-    name: 'art-on-demand',
+    name: 'generated-assets',
     configureServer(server) {
-      server.middlewares.use('/assets/generated', (req, res, next) => {
-        const match = /^\/([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*\.svg)$/.exec((req.url ?? '').split('?')[0] ?? '');
-        if (!match) return next();
-        const [, slug = '', file = ''] = match;
-        const target = resolve(directory, 'public/assets/generated', slug, file);
-        if (existsSync(target)) return next();
-        if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing asset: ${slug}/${file}`); return; }
-        const spec = resolve(films, slug, 'assets.json');
-        if (!existsSync(spec)) return next();
-        const result = spawnSync('python3', [resolve(directory, 'scripts/assets/art.py'), spec], {cwd: directory, encoding: 'utf8'});
-        console.log(`[art] ${slug}: ${result.status === 0 ? result.stdout.trim().split('\n').pop() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
-        if (!existsSync(target)) return next();
-        res.setHeader('content-type', 'image/svg+xml');
-        res.setHeader('content-length', String(statSync(target).size));
-        createReadStream(target).pipe(res);
+      server.middlewares.use((req, res, next) => {
+        if (!['GET', 'HEAD'].includes(req.method ?? '')) return next();
+        let resolved: ReturnType<typeof resolveGeneratedAsset>;
+        try { resolved = resolveGeneratedAsset(directory, req.url ?? '/'); }
+        catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
+        if (!resolved) return next();
+        if (resolved.kind === 'shared') {
+          serveMediaFile(req, res, resolved.file!, resolved.mime!);
+          return;
+        }
+        if (resolved.isShared) {
+          res.statusCode = 404; res.end('Shared generated asset not found.'); return;
+        }
+        if (resolved.isExternal) {
+          if (resolved.kind === 'project') {
+            serveMediaFile(req, res, resolved.file!, resolved.mime!);
+            return;
+          }
+          if (!resolved.project) { res.statusCode = 404; res.end('Generated asset not found.'); return; }
+          const singleSvg = resolved.parts.length === 1 && SLUG_RE.test(resolved.slug) && SVG_RE.test(resolved.parts[0]!);
+          if (singleSvg) {
+            const file = resolved.parts[0]!;
+            try {
+              const target = projectGeneratedAssetPath(directory, resolved.slug, file);
+              if (!target) { res.statusCode = 404; res.end('Generated asset not found.'); return; }
+            } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
+            if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing asset: ${resolved.slug}/${file}`); return; }
+            const spec = resolve(films, resolved.slug, 'assets.json');
+            if (existsSync(spec)) {
+              if (hasSymlinkEscape(resolved.project, spec)) { res.statusCode = 403; res.end('Project asset spec must stay within the project and contain no symlinks.'); return; }
+              const result = spawnSync('python3', [resolve(directory, 'scripts/assets/art.py'), spec], {cwd: directory, env: {...process.env, FRAMEFORGE_PROJECT: resolved.project}, encoding: 'utf8'});
+              console.log(`[art] ${resolved.slug}: ${result.status === 0 ? result.stdout.trim().split('\n').pop() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
+              try {
+                const generated = resolveGeneratedAsset(directory, req.url ?? '/');
+                if (generated?.kind === 'project') { serveMediaFile(req, res, generated.file!, generated.mime!); return; }
+              } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
+            }
+          }
+          res.statusCode = 404; res.end('Generated asset not found.'); return;
+        }
+        // Engine project: preserve existing on-demand SVG resolution and Vite public fallback.
+        if (resolved.kind === 'engine') return next();
+        if (resolved.parts.length === 1 && SLUG_RE.test(resolved.slug) && SVG_RE.test(resolved.parts[0]!)) {
+          const file = resolved.parts[0]!;
+          if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing asset: ${resolved.slug}/${file}`); return; }
+          const spec = resolve(films, resolved.slug, 'assets.json');
+          if (!existsSync(spec)) return next();
+          const result = spawnSync('python3', [resolve(directory, 'scripts/assets/art.py'), spec], {cwd: directory, encoding: 'utf8'});
+          console.log(`[art] ${resolved.slug}: ${result.status === 0 ? result.stdout.trim().split('\n').pop() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
+          const generated = resolveGeneratedAsset(directory, req.url ?? '/');
+          if (generated?.kind !== 'engine') return next();
+          serveMediaFile(req, res, generated.file!, generated.mime ?? 'image/svg+xml');
+          return;
+        }
+        return next();
       });
     },
   };
@@ -193,7 +235,7 @@ function staticFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__frameforge/static-files', (_req, res) => {
         const publicDirectory = resolve(directory, 'public');
-        const files = existsSync(publicDirectory) ? readdirSync(publicDirectory, {recursive: true, encoding: 'utf8'}).map(entry => resolve(publicDirectory, entry)).filter(file => { try { rejectSharedAudio(directory, file); return statSync(file).isFile(); } catch { return false; } }).slice(0, 10000).map(file => {
+        const files = existsSync(publicDirectory) ? readdirSync(publicDirectory, {recursive: true, encoding: 'utf8'}).map(entry => resolve(publicDirectory, entry)).filter(file => { try { rejectEngineGeneratedMedia(directory, file); return statSync(file).isFile(); } catch { return false; } }).slice(0, 10000).map(file => {
           const name = relative(publicDirectory, file).split(sep).join('/');
           const stats = statSync(file); // follows symlinks, so a link reports its target's size
           return {name, src: '/' + name.split('/').map(encodeURIComponent).join('/'), sizeInBytes: stats.size, lastModified: Math.round(stats.mtimeMs)};
@@ -214,10 +256,17 @@ function videoFrames(): Plugin {
   const publicDirectory = resolve(directory, 'public');
   const sourceFile = async (src: string | null) => {
     if (/^https:\/\//i.test(src ?? '')) return downloadRemote(directory, src!);
+    if (src?.startsWith('/')) {
+      const asset = resolveGeneratedAsset(directory, src, {allowedTypes: PROJECT_MEDIA_TYPES});
+      if (asset) {
+        if (asset.file) return asset.file;
+        throw new Error(`Video src must name a file under public/ or an https:// URL: ${src}`);
+      }
+    }
     const projectFile = src && projectPublicMedia(directory, src);
     if (projectFile) return projectFile;
     const engineFile = src?.startsWith('/') ? resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/)[0] ?? '')) : '';
-    rejectSharedAudio(directory, engineFile);
+    rejectEngineGeneratedMedia(directory, engineFile);
     if (!engineFile || !isWithinEntity(publicDirectory, engineFile) || !existsSync(engineFile) || !statSync(engineFile).isFile()) throw new Error(`Video src must name a file under public/ or an https:// URL: ${src}`);
     return engineFile;
   };
@@ -265,7 +314,7 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), projectMedia(), scoreOnDemand(), sharedAudioGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), artOnDemand(), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
+  plugins: [tailwindcss(), generatedAssets(), projectMedia(), scoreOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},

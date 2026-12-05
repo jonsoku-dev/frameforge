@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
+import {rejectEngineGeneratedMedia, rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
 import {exec, runChecks, type CheckResult} from './checks.ts';
 
 export type RenderKind = 'mp4' | 'sheet';
@@ -53,7 +53,7 @@ export async function versionOf(root: string, folder: string | null): Promise<nu
   if (!folder) return 1;
   try {
     const file = join(root, folder, 'process.json');
-    rejectSharedAudio(ENGINE, file);
+    rejectEngineGeneratedMedia(ENGINE, file);
     const log = JSON.parse(await readFile(file, 'utf8')) as {runs?: {kind?: string}[]};
     return Math.max(1, (log.runs ?? []).filter(run => run.kind === 'author' || run.kind === 'fix').length);
   } catch { return 1; }
@@ -129,7 +129,7 @@ async function pump(root: string) {
 
 async function readJson(file: string): Promise<Record<string, unknown> | null> {
   try {
-    rejectSharedAudio(ENGINE, file);
+    rejectEngineGeneratedMedia(ENGINE, file);
     return JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
   } catch { return null; }
 }
