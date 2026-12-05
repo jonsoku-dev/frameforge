@@ -1,5 +1,5 @@
 import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
-import {NeonContours, NeonDot, NeonGrid, NeonHaze, NeonOrbit, NeonPulse, NeonStroke, NeonTrace, StarField, StyleCanvas, neon, neonDraw} from 'frameforge/styles/glow-sketch/kit';
+import {NeonArrival, neonJourney, NeonContours, NeonDot, NeonGrid, NeonHaze, NeonOrbit, NeonPulse, NeonStroke, NeonTrace, StarField, StyleCanvas, neon, neonDraw} from 'frameforge/styles/glow-sketch/kit';
 
 const ridge = 'M294 471C368 453 399 407 438 364C511 283 595 262 706 240C844 211 975 211 1046 243C1104 269 1118 316 1090 346';
 const keel = 'M1090 346C1041 405 949 426 865 441C740 463 624 461 526 452C432 441 391 496 294 492';
@@ -63,12 +63,13 @@ function Rider({wave, opacity}: {wave: number; opacity: number}) {
 export function GlowSketch() {
   const frame = useCurrentFrame();
   const {fps, durationInFrames} = useVideoConfig();
-  const time = frame / fps;
-  const travel = frame / (durationInFrames - 1);
-  const wave = Math.sin(time * 1.45);
+  const {travel, arrival} = neonJourney({frame, fps, durationInFrames, from: 8});
+  const time = Math.min(frame, arrival) / fps;
+  const stage = travel * arrival;
+  const wave = Math.sin(time * 1.45) * (1 - travel);
   const draw = (delay: number) => neonDraw({frame, fps, delay});
-  const x = -22 + travel * 124;
-  const y = 57 - travel * 132 + wave * 12;
+  const x = -76 + travel * 460;
+  const y = 150 - travel * 109 + wave * 12;
   const crest = 'M366 431C484 301 672 246 837 255Q950 256 1004 280';
   const upperCloud = 'M-130 235Q-28 181 36 200Q73 146 145 168Q190 172 217 199Q263 175 327 205';
   const echo = 'M547 430Q661 389 808 426Q925 444 1038 383';
@@ -78,18 +79,21 @@ export function GlowSketch() {
 
   return <>
     <StyleCanvas>
-      <StarField shift={-travel * 18} frame={frame} />
+      <StarField shift={-travel * 18} frame={Math.min(frame, arrival)} />
       <NeonHaze y={540} />
-      <NeonContours frame={frame} depth={.6} color="#8f80c9" paths={[upperCloud]} />
-      <NeonGrid frame={frame} horizon={718} color="#857bdb" />
-      <NeonContours paths={clouds.filter((_, i) => i % 2 === 0)} frame={frame} depth={.85} />
+      <NeonContours frame={stage} depth={.6} color="#8f80c9" paths={[upperCloud]} />
+      <NeonGrid frame={stage} horizon={718} color="#857bdb" />
+      <NeonContours paths={clouds.filter((_, i) => i % 2 === 0)} frame={stage} depth={.85} />
       <NeonOrbit x={1267} y={121} rx={77} ry={22} tilt={-26} frame={frame} fps={fps} from={53} color="#8a8fcc" />
       <circle cx="1267" cy="121" r="41" fill="#111a33" stroke="#778bb3" strokeWidth="1.35" opacity=".68" />
       <g fill="none" stroke="#a0c0dc" opacity=".51" strokeLinecap="round">
         <path d="M336 148h12m-6 -6v12M471 85h15m-7.5 -7.5v15M566 139h7m-3.5 -3.5v7" strokeWidth="1.05" />
         <path d="M363 141Q412 103 466 93M489 93Q526 107 559 133" strokeDasharray="2 9" opacity=".46" />
       </g>
-      <City frame={frame} />
+      <City frame={stage} />
+      <path d="M1230 183L1110 355H1420Z" fill={neon.amber} opacity={.05 + .12 * travel ** 3} />
+      <NeonDot x={1230} y={183} color={neon.amber} radius={5} />
+      <NeonArrival x={1258} y={349} rx={178} ry={88} progress={travel ** 3} />
       <NeonTrace d="M175 709V671H209V690H250V710M960 710V685H981V657H1021V710" frame={frame} fps={fps}
         from={111} color={neon.violet} width={1.5} glow={0} opacity={.45} />
       <g opacity={wake} transform={["translate(", x * .75, " ", y + Math.sin(time * 2.25) * 8, ")"].join("")}>
@@ -97,8 +101,8 @@ export function GlowSketch() {
         <NeonPulse d={wakePath} color="#9fe5f1" phase={phase * .55 + .46} width={2.4} length={.18} opacity={.68} />
         <path d="M56 510Q133 487 204 498M111 448q40 8 70 24" fill="none" stroke="#6387b0" opacity=".42" strokeWidth="1.2" strokeLinecap="round" />
       </g>
-      <g data-subject="Whale and rider" transform={['translate(', x, ' ', y, ') rotate(', -7 + wave * 2.1, ' 660 366)'].join(' ')}>
-        <g transform={'rotate(' + Math.sin(time * 2.25) * 16 + ' 312 476)'}>
+      <g data-subject="Whale and rider" transform={`translate(${x} ${y}) scale(.8) rotate(${-7 + wave * 2.1} 660 366)`}>
+        <g transform={'rotate(' + Math.sin(time * 2.25) * 16 * (1 - travel) + ' 312 476)'}>
           <path d={fluke} fill="#081723" stroke="#2a6d8c" strokeWidth="1.6" />
           <NeonStroke d={fluke} draw={draw(14)} width={2.7} opacity={.8} />
           <NeonStroke d="M130 360Q197 366 221 385Q245 415 267 438M329 332Q303 380 283 418" draw={draw(29)} width={1.4} opacity={.53} glow={0} />
@@ -106,6 +110,7 @@ export function GlowSketch() {
         <path d={body} fill="#081725" stroke="#315d77" strokeWidth="1.7" />
         <NeonStroke d={ridge} draw={draw(3)} width={4.5} />
         <NeonStroke d={keel} draw={draw(12)} color="#6aa9ef" width={3.5} />
+        <NeonStroke d={keel} color={neon.amber} width={3.5} opacity={travel ** 8} />
         <NeonStroke d="M333 456C445 403 491 318 633 280Q792 237 955 246" draw={draw(24)} width={1.45} glow={0} opacity={.52} />
         <NeonStroke d="M900 375Q992 381 1088 338" draw={draw(31)} width={2} glow={0} opacity={.86} />
         {pleats.map((d, i) => <NeonStroke key={d} d={d} draw={draw(23 + i * 5)} width={1.4} glow={0} color="#7baaf3" opacity={.69 - i * .11} />)}
@@ -125,8 +130,8 @@ export function GlowSketch() {
         <NeonTrace d={echo} frame={frame} fps={fps} from={144} width={1.8} color={neon.cyan} opacity={.7} />
         <Rider opacity={.42 + .58 * draw(23)} wave={wave} />
       </g>
-      <NeonContours paths={clouds.filter((_, i) => i % 2 === 1)} frame={frame} depth={1.55} color="#b098f0" />
-      <NeonContours paths={['M-30 781Q132 726 289 768T663 773', 'M923 806Q1036 737 1195 766T1530 732']} frame={frame} depth={1.8} color="#796ecd" />
+      <NeonContours paths={clouds.filter((_, i) => i % 2 === 1)} frame={stage} depth={1.55} color="#b098f0" />
+      <NeonContours paths={['M-30 781Q132 726 289 768T663 773', 'M923 806Q1036 737 1195 766T1530 732']} frame={stage} depth={1.8} color="#796ecd" />
     </StyleCanvas>
     <Audio src="/audio/generated/style-glow-sketch/music.wav" volume={0.9} />
   </>;

@@ -6,6 +6,7 @@ import {test} from 'node:test';
 import {z} from 'zod';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
+import {neonJourney} from '../styles/glow-sketch/kit';
 
 const label = z.string().trim().min(1);
 const range = z.object({min: z.number(), default: z.number(), max: z.number()})
@@ -22,6 +23,13 @@ const schema = z.object({
   springs: z.array(z.enum(Object.keys(springTokens))).min(1),
   examples: z.array(label).min(2).max(3),
   referenceScene: label,
+});
+
+test('glow journey arrives before the final second and stays at its destination', () => {
+  const timing = {fps: 30, durationInFrames: 240, from: 10};
+  assert.deepEqual(neonJourney({...timing, frame: 10}), {travel: 0, arrival: 210});
+  assert.equal(neonJourney({...timing, frame: 110}).travel, .5);
+  for (const frame of [210, 239]) assert.equal(neonJourney({...timing, frame}).travel, 1);
 });
 
 test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', async () => {

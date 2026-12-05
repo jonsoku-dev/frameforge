@@ -31,6 +31,8 @@ const kitExports = {
     NeonTrace: '지정 프레임부터 SVG 경로를 스프링으로 그림.',
     NeonHaze: '수평선 부근에 퍼지는 색 안개.',
     NeonContours: '깊이에 따라 이동하는 원경 윤곽선.',
+    neonJourney: '마지막 1초 전에 끝나는 여정 진행도와 도착 프레임을 계산.',
+    NeonArrival: '도착 좌표를 밝히는 타원형 빛과 고리.',
     NeonGrid: '지평선을 기준으로 흐르는 원근 격자.',
     NeonOrbit: '기울어진 타원 궤도와 그려지는 궤도선.',
   },

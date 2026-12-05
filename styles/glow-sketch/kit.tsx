@@ -99,6 +99,29 @@ export function NeonContours({paths, frame, depth = 1, color = neon.violet}: {
   </g>;
 }
 
+export function neonJourney({frame, fps, durationInFrames, from = 0}: {
+  frame: number; fps: number; durationInFrames: number; from?: number;
+}) {
+  const arrival = Math.max(from + 1, durationInFrames - fps);
+  const t = Math.max(0, Math.min(1, (frame - from) / (arrival - from)));
+  return {travel: t * t * (3 - 2 * t), arrival};
+}
+
+export function NeonArrival({x, y, rx = 160, ry = 65, progress = 1, color = neon.amber}: {
+  x: number; y: number; rx?: number; ry?: number; progress?: number; color?: string;
+}) {
+  const light = useId();
+  return <g transform={`translate(${x} ${y})`} opacity={.22 + .78 * progress}>
+    <defs><radialGradient id={light}>
+      <stop stopColor={color} stopOpacity=".65" />
+      <stop offset="1" stopColor={color} stopOpacity="0" />
+    </radialGradient></defs>
+    <ellipse rx={rx} ry={ry} fill={`url(#${light})`} />
+    <ellipse rx={rx * .78} ry={ry * .62} fill="none" stroke={color} strokeWidth="1.8" opacity={.34 + .26 * progress} />
+    <ellipse rx={rx * .91} ry={ry * .82} fill="none" stroke={color} strokeWidth="1" strokeDasharray="2 13" opacity=".52" />
+  </g>;
+}
+
 export function NeonGrid({frame, horizon = 533, focus = 720, color = neon.violet}: {
   frame: number; horizon?: number; focus?: number; color?: string;
 }) {
