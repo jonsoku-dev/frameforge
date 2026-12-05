@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {AbsoluteFill, Audio, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Bell} from '@/assets';
 import {Checklist, Counter, GlyphRise, HighlightSweep, LogoOutro, LowerThird, MessageThread, NotificationCard, StatCard, Ticker, Typewriter, WordCascade, ZoomSwap, blockRise, type BlockProps, type LowerThirdVariant} from '@/blocks';
 
@@ -14,7 +14,6 @@ const palette = {ink: '#15161A', paper: '#F3F1EB', accent: '#E8481F', soft: '#FF
 const fonts = {display: googleFont('Gothic A1', {weights: [900], fallback: 'sans-serif'}), ui: googleFont('Noto Sans KR', {weights: [500], fallback: 'sans-serif'})};
 const AT = {hook: 0, cascade: 80, zoom: 170, type: 280, sweep: 360, counter: 440, stats: 500, inbox: 580, check: 730, outro: 800, end: 900};
 const GROW = 12;
-const HITS = [AT.cascade, AT.counter, AT.outro];
 const DISC = {x: W * 0.72, y: H * 0.5};
 const PANEL = {width: W * 0.8, height: H * 0.36};
 const CARD = {size: S * 0.06, x: W * 0.1, y: H * 0.3};
@@ -158,10 +157,6 @@ const SCENES: [number, (props: Scene) => ReactNode][] = [[AT.hook, Hook], [AT.ca
 export function BlocksReel() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: palette.ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/blocks-reel/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/blocks-reel/whoosh.wav" role="move" families={['wipe', 'card']} quiet={HITS} />
-    <MotionSound src="/audio/generated/blocks-reel/pop.wav" role="land" families={['card', 'shape']} quiet={HITS} />
-    <MotionSound src="/audio/generated/blocks-reel/ding.wav" role="appear" families={['card', 'text']} quiet={HITS} />
     {/* A scene stays mounted while the next scene's field grows over it. */}
     {SCENES.map(([at, Scene], i) => frame >= at && frame < (SCENES[i + 1]?.[0] ?? AT.end) + GROW ? <Scene key={at} frame={frame} /> : null)}
   </AbsoluteFill>;

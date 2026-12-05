@@ -1,4 +1,4 @@
-import {Audio, interpolate, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {interpolate, useCurrentFrame, useVideoConfig} from 'frameforge';
 import {BentoBars, BentoCard, BentoDonut, BentoRing, BentoSparkline, ReportHeader, StyleCanvas, bento, bentoCue, bentoFocus} from 'frameforge/styles/bento-dashboard/kit';
 
 const week = [
@@ -75,6 +75,5 @@ export function BentoDashboard() {
         </div>
       </div>
     </StyleCanvas>
-    <Audio src="/audio/generated/style-bento-dashboard/music.wav" volume={0.9} />
   </>;
 }

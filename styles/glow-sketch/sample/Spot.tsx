@@ -1,4 +1,4 @@
-import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {useCurrentFrame, useVideoConfig} from 'frameforge';
 import {NeonArrival, neonJourney, NeonContours, NeonDot, NeonGrid, NeonHaze, NeonLight, NeonOrbit, NeonPulse, NeonStroke, NeonTrace, StarField, StyleCanvas, neon, neonDraw} from 'frameforge/styles/glow-sketch/kit';
 
 const ridge = 'M294 471C368 453 399 407 438 364C511 283 595 262 706 240C844 211 975 211 1046 243C1104 269 1118 316 1090 346';
@@ -137,6 +137,5 @@ export function GlowSketch() {
       <NeonContours paths={clouds.filter((_, i) => i % 2 === 1)} frame={stage} depth={1.55} color="#b098f0" />
       <NeonContours paths={['M-30 781Q132 726 289 768T663 773', 'M923 806Q1036 737 1195 766T1530 732']} frame={stage} depth={1.8} color="#796ecd" />
     </StyleCanvas>
-    <Audio src="/audio/generated/style-glow-sketch/music.wav" volume={0.9} />
   </>;
 }

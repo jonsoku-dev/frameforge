@@ -9,7 +9,6 @@ The worked example for the six-section brief (`docs/samples/rules.md` 기획 구
 - States the hero becomes: button, loader, check, toggle, slider, tabs, chart card, toast, name pill.
 - Palette: paper #ECE9E4 (warm grey canvas), soft #D5D0C8 (tracks, quiet bars), ink #161616 (text, dark surfaces), accent #E2461C (the hero, the active thing).
 - Fonts: Gothic A1 800 (numbers, the name), Noto Sans KR 500/700 (UI labels).
-- Music: 120 BPM, generated from `audio.json` (mood tech, A minor).
 
 ## Direction
 
@@ -38,11 +37,10 @@ Cuts: none
 ## Build
 
 - Format: 1920x1080, 60 fps, 960 frames, composition id `MorphUi`.
-- Beats come from `beatsFromSpec(audio.json, 60)`; `AT` in Spot.tsx names the beat each state starts on.
+- `AT` in Spot.tsx names each state’s start frame.
 - Width, height, radius, camera scale, cursor x/y and the accent bar edges are `springTrack`s: one spring per change, so each stays a pure function of the frame. The toggle knob and the tab indicator have a slow trailing edge and a fast leading edge.
 - The drag is direct manipulation: while held, the knob's x follows an eased curve and the cursor sits on the knob; the step count is computed from the knob position.
-- Motion blur: `<CameraMotionBlur shutterAngle={180} samples={4}>` around the picture. `Audio`, `MotionSound` and the probes (camera scale, hero width, cursor press) sit outside it at the root.
-- Sound: sections on bar lines, hits on the check (2 s), the chart (10 s) and the name (13 s). Derived effects: a click when the cursor press lands, a swish when the camera moves; the engine thins them.
+- Motion blur: `<CameraMotionBlur shutterAngle={180} samples={4}>` around the picture. The probes (camera scale, hero width, cursor press) sit outside it at the root.
 - Assets: the cursor is the only drawn asset (`assets.tsx`); everything else is the hero itself plus text.
 - Before the full render: a contact sheet at 20, 75, 135, 200, 240, 290, 345, 400, 450, 500, 560, 640, 690, 750, 820, 900.
 - Check: `node bin/frameforge.mjs check renders/samples/morph-ui.mp4 --film morph-ui`.

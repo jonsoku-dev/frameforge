@@ -438,7 +438,7 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     env,
     {
       detailMissing: 'NumPy could not be imported by python3',
-      fix: 'Use a Python environment with NumPy on PATH: PATH="/path/to/python-env/bin:$PATH" frameforge score <slug>. Give the MCP server the same PATH before starting it.',
+      fix: 'Use a Python environment with NumPy on PATH: PATH="/path/to/python-env/bin:$PATH" frameforge voice <slug>. Give the MCP server the same PATH before starting it.',
     },
   );
   if (python3.ok && !numpy.ok) {
@@ -502,8 +502,8 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     };
   }
 
-  const required = {node_modules: nodeModules, node, chrome, ffmpeg, ffprobe, python3, numpy};
-  const optional = {blender, vtracer, kokoro};
+  const required = {node_modules: nodeModules, node, chrome, ffmpeg, ffprobe, python3};
+  const optional = {blender, vtracer, kokoro, numpy};
   const ready = Object.values(required).every(item => item.ok) && projectInfo.kind !== 'invalid_project';
   const next = [];
   if (!nodeModules.ok) next.push(`Call setup (runs \`npm ci\` in ${engine}) or run: ${nodeModules.fix}`);

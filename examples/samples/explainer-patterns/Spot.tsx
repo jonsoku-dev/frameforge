@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, Sequence, breathe, drift, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, Sequence, breathe, drift, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {MASK_DROP, blockMask} from '@/blocks';
 import {Card, Cup, type Asset} from './assets';
 
@@ -161,10 +161,6 @@ export function ExplainerPatterns() {
   // Two camera pushes at most: the screen callout and the name.
   const camera = push(frame, AT.beat2 + 36, 30, 0.04) * push(frame, AT.name, 30, 0.04);
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/template/music.wav" volume={0.9} />
-    {/* Effects come from the motion probes (Screen rise, hero pop); quiet lists the music hits so the music plays those. */}
-    <MotionSound src="/audio/generated/template/whoosh.wav" role="move" families={['card', 'wipe']} quiet={[AT.beat1, AT.name]} />
-    <MotionSound src="/audio/generated/template/impact.wav" role="land" families={['card', 'shape']} quiet={[AT.beat1, AT.name]} />
     <AbsoluteFill style={{transform: `scale(${camera})`}}>
       {frame < AT.beat1 ? <Hook frame={frame} /> : null}
       {frame >= AT.beat1 && frame < AT.beat2 ? <Beat frame={frame} at={AT.beat1} title="TODO 첫째 요점" items={[[Cup, 'TODO 하나'], [Card, 'TODO 둘'], [Cup, 'TODO 셋']]} /> : null}

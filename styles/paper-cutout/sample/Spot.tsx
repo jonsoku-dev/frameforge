@@ -1,4 +1,4 @@
-import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {useCurrentFrame, useVideoConfig} from 'frameforge';
 import {CloudBank, PaperLayer, PaperPiece, PaperTerrain, PaperWake, StyleCanvas, paper, paperDrift} from 'frameforge/styles/paper-cutout/kit';
 
 const spine = 'M324 408C425 381 456 294 592 256C697 227 809 209 933 231C1030 248 1061 287 1071 326C1078 360 1031 396 968 420C858 463 730 468 604 446C503 428 441 450 342 455Q314 445 324 408Z';
@@ -115,6 +115,5 @@ export function PaperCutout() {
         <PaperTerrain y={718} form="wave" fill="#a46791" edge="#704b7d" depth={12} height={.62} />
       </PaperLayer>
     </StyleCanvas>
-    <Audio src="/audio/generated/style-paper-cutout/music.wav" volume={0.9} />
   </>;
 }

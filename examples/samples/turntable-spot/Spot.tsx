@@ -1,6 +1,6 @@
 import type {CSSProperties} from 'react';
 import type {} from '@react-three/fiber'; // brings in the <group> JSX type
-import {AbsoluteFill, Audio, Easing, Freeze, ImageSequence, Model, MotionProbe, MotionSound, Sequence, StudioLights, ThreeCanvas, Turntable, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, Freeze, ImageSequence, Model, MotionProbe, Sequence, StudioLights, ThreeCanvas, Turntable, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Cup, Heart, Leaf, Mug, type ArtProps} from '@/assets';
 
 // 24 s product spot for 결 세라믹, a fictional ceramics brand: a Blender-rendered mug turns on a transparent film over
@@ -144,11 +144,7 @@ function Name({frame}: {frame: number}) {
 
 export function TurntableSpot() {
   const frame = useCurrentFrame();
-  const quiet = [AT.hero, AT.beats, AT.dolly, AT.name];
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/turntable-spot/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/turntable-spot/whoosh.wav" role="move" families={['card', 'wipe', 'camera']} quiet={quiet} />
-    <MotionSound src="/audio/generated/turntable-spot/impact.wav" role="land" families={['card', 'shape']} quiet={quiet} />
     {frame < AT.hero ? <Hook frame={frame} /> : null}
     {frame >= AT.hero && frame < AT.beats ? <Hero frame={frame} /> : null}
     {frame >= AT.beats && frame < AT.dolly ? <Beats frame={frame} /> : null}

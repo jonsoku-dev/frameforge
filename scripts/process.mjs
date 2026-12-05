@@ -48,8 +48,7 @@ export function validate(doc) {
 
 function read(file) {
   if (existsSync(file)) return validate(JSON.parse(readFileSync(file, 'utf8')));
-  const audio = file.endsWith('/process.json') && existsSync(join(dirname(file), 'audio.json')) ? 'audio.json' : undefined;
-  return {brief: 'prompt.md', ...(audio ? {audio} : {}), runs: []};
+  return {brief: 'prompt.md', runs: []};
 }
 
 function write(file, doc) {

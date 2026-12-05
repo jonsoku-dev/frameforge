@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Audio, Easing, Formula, MotionProbe, MotionSound, Subtitles, Voiceover, googleFont, interpolate, spring, useCurrentFrame, useNarration} from 'frameforge';
+import {AbsoluteFill, Easing, Formula, MotionProbe, Subtitles, Voiceover, googleFont, interpolate, spring, useCurrentFrame, useNarration} from 'frameforge';
 import {Clock, LineChart} from '@/assets';
 import timing from './narration.timing.json';
 
@@ -177,9 +177,6 @@ export function NarratedExplainer() {
   const camera = push(frame, at.result, 40, 0.04) * push(frame, at.close, 40, 0.04);
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
     <Voiceover src="/audio/generated/narrated-explainer/voice.wav" />
-    <Audio src="/audio/generated/narrated-explainer/music.wav" volume={0.45} />
-    <MotionSound src="/audio/generated/narrated-explainer/whoosh.wav" role="move" families={['wipe', 'card']} quiet={[at.define, at.result]} />
-    <MotionSound src="/audio/generated/narrated-explainer/pop.wav" role="land" families={['card', 'shape']} quiet={[at.define, at.result]} />
     <AbsoluteFill style={{transform: `scale(${camera})`}}>
       {scene === 'hook' ? <Hook frame={frame} at={n.at('hook')} /> : null}
       {scene === 'define' ? <Define frame={frame} at={at.define} progress={spoken('define')} /> : null}

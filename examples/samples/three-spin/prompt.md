@@ -9,5 +9,4 @@
 | 240–300 | 제목·태그라인, 정지 | 제목 |
 
 팔레트: ink `#0B1220`, paper `#E2E8F0`, accent `#38BDF8`. 글꼴: Black Han Sans, Noto Sans KR.
-소리: `audio.json` mood tech, 카메라 스케일에 모션 프로브 하나. 렌더 로그의 motionSounds: land@8 하나(whoosh는 발화 안 함).
 검증: 60프레임 두 번 렌더 PSNR inf(동일), 연속 프레임은 전부 다름(움직임 있음). Metal GPU에서만 확인했다.

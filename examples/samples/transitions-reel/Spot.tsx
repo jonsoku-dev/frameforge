@@ -1,6 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react';
 import type {TransitionTiming} from '@/packages/transitions';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {TransitionSeries, clockWipe, fade, iris, linearTiming, slide, springTiming, wipe} from '@/packages/transitions';
 import {Bridge, Tower, Volcano, type Asset} from './assets';
 
@@ -100,9 +100,6 @@ function Name({frame}: {frame: number}) {
 export function TransitionsReel() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/transitions-reel/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/transitions-reel/pop.wav" role="land" families={['shape']} quiet={[120, 480]} />
-    <MotionSound src="/audio/generated/transitions-reel/whoosh.wav" role="move" families={['wipe']} quiet={[120, 480]} />
     <MotionProbe id="fade" value={progressAt(TIMING.fade, frame, 0)} family="wipe" axis="progress" />
     <MotionProbe id="slide" value={progressAt(TIMING.slide, frame, AT.seoul)} family="wipe" axis="progress" />
     <MotionProbe id="wipe" value={progressAt(TIMING.wipe, frame, AT.busan)} family="wipe" axis="progress" />

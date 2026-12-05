@@ -1,7 +1,7 @@
 """Resolve the illustrations of a film's assets.json into sanitized SVG files: handed over by the host agent, drawn by an image
 command, fetched from a CC0 library, or mapped to the motif kit.
 
-assets.json sits next to the film's audio.json:
+assets.json sits next to the film's entry.tsx:
   {"slug", "palette": {"ink", "accent", "soft", "paper"},
    "assets": [{"name", "intent", "source"?: auto|host|image-command|library|kit, "recolor"?: true, "file"?: "path"}]}
 Providers, in order (an entry's `source` pins one; `auto` tries them in this order):

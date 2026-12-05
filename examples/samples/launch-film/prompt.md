@@ -35,11 +35,6 @@ The current runs leftward (x−). Each row starts on its cut frame; every cut is
 | 600-720 | Payoff | ember field; two lines at 141 px in paper, the paper ring (470 px) at right drawing closed around 68° | WordCascade, ring draws (stroke) and pulses on the beat, GlyphRise 68° | 720 cutTheCurve x−; the ring rides left and lands as the plate under the name tumbler | 아침의 온도 / 저녁까지 그대로. · 68° · 오후 6시 · 예시 |
 | 720-899 | Name | ink field; ember tumbler (about 760 px) rises out of the ring at right, name left; still from 840 | tumbler rises, orbit render, LogoOutro, nothing moves after 840 | — | 늘온 · 처음 온도 그대로 · 늘온 텀블러 · 가상 브랜드 |
 
-## Sound
-
-`audio.json`: mood dramatic, 120 bpm (one bar = 2 s = 60 frames, so every cut is a bar line and `beatsFromSpec` puts the grid on the cuts). Sections: tension 0-4 (0.3), product 4-10 (0.55), mechanism 10-14 (0.65), proof 14-20 (0.8), payoff 20-24 (1.0), name 24-28 (0.45), hold 28-30 (0.08) so the music fades in the last 2 s. Hits on the big visual events: 4 s tumbler rises (lift), 10 s zoom into the wall (soft), 14 s proof (soft), 20 s payoff field (slam), 24 s name (lift). Effects derive from motion probes: `whoosh` on move (camera, card), `tick` on appear (text, the counter's steps), `thud` on land (card, shape); `quiet` holds the five hit frames.
-Beat sync (`beatsFromSpec`): the cut frames are the grid's bar lines, the counter and the chart start on beats, the ring pulses on every beat in the tension and payoff scenes. The render derived four effects: thud at 145 and 743 (tumbler lands), tick at 332 and 616 (leader line, ring draw); whoosh derived none, every camera move sits inside a hit's quiet window.
-
 ## References
 
 examples/samples/seam-reel (nested Seam tree, carrier above the tree), examples/samples/turntable-spot (scripted Blender subject, ImageSequence offset), examples/samples/blocks-reel (block usage, born-from fields).
@@ -56,7 +51,6 @@ Check frames (contact sheet): 40, 100, 114, 126, 160, 250, 296, 306, 380, 426, 5
 ## Review round (independent reviewer, 40 frames)
 
 Changed: incoming type and objects start 8 frames before each cut; the next field colour sweeps in from the right under the outgoing content over the last 10 frames (120, 300, 420, 720); seams run one at a time (nesting stacked the first seam's paper under the Z seam); the number shows 72 from frame 0 and drops one step per beat (7 steps to 38); headlines use a local copy of the template's glyph rise with a 0.14 em mask so serif descenders and commas fit; the tumbler emerges through the plate's front arc. 3D: `light.environment` (stone sky gradient) and a numeric `shadowCatcher` darkness were added to `scripts/assets/blender_scene.py` (other films unchanged: both default to the old behaviour), studio strength 0.72 so the coat samples #D5502F against #D94F2B, two hard rims, satin ink lid, a vertical NEULON wordmark, and a lidless section with a stone vacuum gap, steel inner wall and softened cut edges. Proof: BarChart draws the competitors in stone, the 늘온 column and its 150 px 68° count are drawn on the chart's geometry in ember, the column opens into the payoff field with a clip-path. Payoff ring 470 px with 68° at 210 px. End card: name, a rule the name's width, tagline 72 px, label, lockup with the tumbler; a music hit at 26 s and a hand-placed swell tail at 800.
-Engine finding (not fixed, outside this film's scope): `scripts/render.mjs` ducks the music with `sidechaincompress` keyed on the effects stem, and the mix ends when that stem ends; the first delivery's music stopped at 25.3 s after the last effect. The tail effect keeps the effects stem to 30 s here.
 Product orbit is slow: frame-check sees still runs 170-225 and 235-290, so a spec line rises at 225.
 
 ## Measured

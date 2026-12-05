@@ -1,5 +1,5 @@
 import {flushSync} from 'react-dom';
-import {setInputProps, setStaticFiles, collectAudio, collectFrameHints, collectMotion, collectSoundMaps, deriveSoundEvents, mapSoundEvents, type AudioClip, type ClipRect, type StaticFile, type MotionSample, type SoundMap, type DerivedClip} from '../core/index';
+import {setInputProps, setStaticFiles, collectAudio, collectFrameHints, collectMotion, type AudioClip, type ClipRect, type StaticFile, type MotionSample} from '../core/index';
 import {collectArtifacts, collectVideos, type ArtifactEntry, type VideoClip} from '../core/index';
 import {clippedTextMessage, findClippedText, type ClippedText} from './textGuard';
 import {findLayoutFaults, type LayoutFault} from './audit';
@@ -22,8 +22,6 @@ declare global {
       video: () => VideoClip[];
       /** The <Artifact> files rendered since the last call, for scripts/artifacts.mjs. */
       artifacts: () => ArtifactEntry[];
-      /** Clips derived from the motion reported by every frame rendered so far (reset when frame 0 renders). */
-      soundClips: (fps: number) => DerivedClip[];
       /** Every motion sample reported so far (reset when frame 0 renders); seam-check reads the dump the renderer writes from it. */
       motion: () => MotionSample[];
     };
@@ -41,7 +39,6 @@ async function start() {
     if (renderMode) {
       document.body.classList.add('render-mode');
       const motion: MotionSample[] = [];
-      let maps: SoundMap[] = [];
       let shown: {width: number; height: number} | null = null;
       let allowedClips: (Omit<ClippedText, 'element' | 'allowed'> & {code: 'allowed_text_clipped'})[] = [];
       window.__FRAMEFORGE__ = {
@@ -57,7 +54,7 @@ async function start() {
           if (!composition) throw new Error(`Unknown composition ${id}`);
           if (!Number.isInteger(frame) || frame < 0 || frame >= composition.durationInFrames) throw new Error(`Frame out of range: ${frame}`);
           setInputProps(input);
-          if (frame === 0) { motion.length = 0; maps = []; }
+          if (frame === 0) motion.length = 0;
           shown = composition;
           allowedClips = [];
           window.__FRAMEFORGE_ERROR__ = undefined;
@@ -71,11 +68,8 @@ async function start() {
           if (unmarked.length) throw new Error(clippedTextMessage(unmarked));
           allowedClips = clipped.map(({element, allowed, ...item}) => ({...item, code: 'allowed_text_clipped'}));
           motion.push(...collectMotion());
-          const declared = collectSoundMaps();
-          if (declared.length) maps = declared;
           return collectFrameHints();
         },
-        soundClips: () => mapSoundEvents(deriveSoundEvents(motion), maps, definitions.values().next().value?.fps ?? 30),
         motion: () => motion,
         audit: () => [...allowedClips, ...(shown ? findLayoutFaults(target, shown) : [])],
         audio: collectAudio,

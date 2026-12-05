@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Audio, Easing, Sequence, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, Sequence, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Camera, FestivalMap, MAP_EDGES, MAP_NODES, Music, Sparkle, Ticket} from './assets';
 
 const W = 1920;
@@ -213,14 +213,5 @@ export function LightFestivalSpot() {
     {frame >= AT.cta && frame < AT.name + 30 ? <Cta frame={frame} /> : null}
     {frame >= AT.name ? <Lockup frame={frame} /> : null}
 
-    <Audio src="/audio/generated/light-festival/music.wav" volume={0.9} />
-    <Sequence from={180} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={240} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={360} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={660} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={780} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={1260} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={1500} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={1650} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
   </AbsoluteFill>;
 }

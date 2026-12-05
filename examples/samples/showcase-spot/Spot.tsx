@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Audio, Encircle, Generative, Highlight, ImageSequence, MotionProbe, MotionSound, Seam, Sequence, Solid, Subtitles, Voiceover, googleFont, grainEffect, interpolate, lightLeakEffect, spring, useCurrentFrame, useNarration, vignetteEffect} from 'frameforge';
+import {AbsoluteFill, Encircle, Generative, Highlight, ImageSequence, MotionProbe, Seam, Sequence, Solid, Subtitles, Voiceover, googleFont, grainEffect, interpolate, lightLeakEffect, spring, useCurrentFrame, useNarration, vignetteEffect} from 'frameforge';
 import {Donut, GlyphRise, LogoOutro, LowerThird, NotificationCard, ProcessSteps, StatCard, type BlockProps} from '@/blocks';
 import {Book, Calendar, Card} from '@/assets';
 import timing from './narration.timing.json';
@@ -125,9 +125,6 @@ export function ShowcaseSpot() {
   const leak = interpolate(frame, [at.cta - 14, at.cta + 14], [0, 1], clamp);
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
     <Voiceover src="/audio/generated/showcase-spot/voice.wav" />
-    <Audio src="/audio/generated/showcase-spot/music.wav" volume={0.45} />
-    <MotionSound src="/audio/generated/showcase-spot/whoosh.wav" role="move" families={['card', 'camera']} quiet={[at.brand, at.cta]} />
-    <MotionSound src="/audio/generated/showcase-spot/pop.wav" role="land" families={['card', 'shape']} quiet={[at.brand, at.cta]} />
     {/* One leftward current; Z seams only where the meaning asks: deeper into the name, and the promise arriving bigger. */}
     <Seam at={at.brand - SEAM / 2} duration={SEAM} technique="zoomThrough" subject="text" id="s1" fromBackground={ink} toBackground={paper} from={<Hook frame={frame} at={n.at('hook')} progress={spoken('hook')} />} to={
       <Seam at={at.product - SEAM / 2} duration={SEAM} id="s2" fromBackground={paper} toBackground={paper} from={<Brand frame={frame} at={at.brand} />} to={

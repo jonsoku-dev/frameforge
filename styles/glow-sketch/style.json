@@ -14,7 +14,6 @@
     "duration": {"min": 4, "default": 8, "max": 20},
     "intensity": {"min": 0, "default": 1, "max": 1.5}
   },
-  "music": {"mood": "lofi", "bpm": 90, "key": "D minor", "energy": 0.58},
   "springs": ["gentle"],
   "examples": ["글로우 스케치로 심해를 헤엄치는 해파리를 그려 줘.", "2번 스타일로 밤하늘에서 펼쳐지는 연의 궤적을 그려 줘."],
   "referenceScene": "파란 고래와 탑승자가 밤 도시를 가로질러 구름 위 호박색 빛에 도착한다."

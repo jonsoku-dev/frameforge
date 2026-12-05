@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, getLength, getPointAtLength, getTangentAtLength, googleFont, interpolate, interpolateColors, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, getLength, getPointAtLength, getTangentAtLength, googleFont, interpolate, interpolateColors, spring, useCurrentFrame} from 'frameforge';
 import {Door, PIN_TIP, Pin, RADIUS, STROKE, Scooter} from './assets';
 
 const display = googleFont('Jua', {weights: [400], fallback: 'sans-serif'});
@@ -128,11 +128,6 @@ function Name({frame}: {frame: number}) {
 export function RouteStory() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: paper, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/route-story/music.wav" volume={0.9} />
-    {/* No hand-placed effects: the engine derives them from the motion probes; quiet = the music hits at 2.5 s and 15 s. */}
-    <MotionSound src="/audio/generated/route-story/whoosh.wav" role="move" families={['card']} quiet={[75, 450]} />
-    <MotionSound src="/audio/generated/route-story/pop.wav" role="land" families={['shape']} quiet={[75, 450]} />
-    <MotionSound src="/audio/generated/route-story/ding.wav" role="appear" families={['wipe']} quiet={[75, 450]} />
     {frame < 100 ? <Order frame={frame} /> : null}
     {frame >= 70 && frame < 540 ? <Map frame={frame} /> : null}
     {frame >= 412 && frame < 540 ? <Arrival frame={frame} /> : null}

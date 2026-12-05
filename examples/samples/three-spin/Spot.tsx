@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {BackSide, EdgesGeometry, IcosahedronGeometry} from 'three';
 import type {} from '@react-three/fiber'; // brings in the <mesh>/<group> JSX types
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, ThreeCanvas, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, ThreeCanvas, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 
 // 10 s spot for a fictional 3D studio: a low-poly gem drawn with ink edges turns under one key light, then the name rises.
 const W = 1920;
@@ -59,9 +59,6 @@ export function Spot() {
   const camera = 1 + 0.04 * Math.sin(span(frame, AT.slide, 90) * Math.PI);
   const bar = span(frame, AT.name + 30, 20);
   return <AbsoluteFill style={{background: ink}}>
-    <Audio src="/audio/generated/three-spin/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/three-spin/whoosh.wav" role="move" families={['camera', 'text']} quiet={[AT.slide]} />
-    <MotionSound src="/audio/generated/three-spin/impact.wav" role="land" families={['shape']} quiet={[AT.slide]} />
     <MotionProbe id="gem" value={spring({frame, fps: 30, delay: AT.enter, durationInFrames: 30})} family="shape" axis="scale" />
     <MotionProbe id="camera" value={camera} family="camera" axis="scale" />
     <MotionProbe id="name" value={span(frame, AT.name, 40)} family="text" axis="progress" />

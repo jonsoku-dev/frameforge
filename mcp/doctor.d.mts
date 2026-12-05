@@ -44,12 +44,12 @@ export interface DoctorReport {
     ffmpeg: CheckEntry;
     ffprobe: CheckEntry;
     python3: CheckEntry;
-    numpy: CheckEntry;
   };
   optional: {
     blender: CheckEntry;
     vtracer: CheckEntry;
     kokoro: CheckEntry;
+    numpy: CheckEntry;
   };
   next: string[];
 }

@@ -9,7 +9,6 @@
 ## Format
 
 - 1920×1080, 30 fps, 600 frames (20 s). Composition id `MapStory`, entry `entry.tsx`, component `Spot.tsx`. Render port 4351.
-- Sound: `audio.json` (mood `upbeat`, 120 BPM, A major, 2 s bars). Music at root volume 0.9; effects come from motion (`MotionSound`), nothing is hand placed.
 
 ## Palette (four colours, no others)
 
@@ -41,15 +40,9 @@ All map scenes are one stack of blocks on one camera: `camera(frame)` returns a 
 
 One continuous camera carries the film: the zoom is the only large move, and every scene after it is born on the same map (the route draws on the Korea that just lit up, the pins land on the route's cities). The name card wipes upward. There is no hard cut between the map scenes; the scene boundaries are where the headline and the top block change.
 
-## Audio cues
-
-- Music `/audio/generated/map-story/music.wav` at 0.9, sections on bar lines (0, 4, 8, 12, 16, 18, 20 s), energy 0.1 in the last 2 s.
-- Hits at 7.0 s (Korea fills accent, frame 210), 11.5 s (the dot reaches Jeju, frame 345), 16.5 s (the brand lands, frame 495).
-- Effects derived from motion: the zoom and the name wipe (`whoosh`, move, family wipe), outline, route, scooter and pins (`tick`, land, families shape and card). Quiet frames are the three hits.
-
 ## References and why
 
-- `examples/samples/data-reel/Spot.tsx`: block placement, headline timing, MotionSound wiring.
+- `examples/samples/data-reel/Spot.tsx`: block placement, headline timing.
 - `examples/samples/explainer-patterns/Spot.tsx`: sizes and the still hold.
 - `docs/reference/blocks-maps.md`: the map block props used here.
 

@@ -5,7 +5,7 @@
   npm run blender -- examples/samples/<slug>/3d.json --review [--shot hero]    the numbers plus <shot>/review.png, six angles
   python3 scripts/assets/blender.py --self-check
 
-3d.json sits next to the film's audio.json:
+3d.json sits next to the film's entry.tsx:
   {"slug", "shots": [{"name", "frames", "fps", "width", "height", "seed", "engine": eevee|cycles, "samples", "transparent",
     "camera": {"preset": turntable|orbit|dolly|static, "radius", "height", "fov", "from", "to", "ease": linear|inout|out,
                "radiusTo", "heightTo", "target"},

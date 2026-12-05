@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, Encircle, Generative, Highlight, MotionProbe, MotionSound, Sequence, Solid, Underline, aurora, googleFont, grainEffect, interpolate, spring, useCurrentFrame, vignetteEffect} from 'frameforge';
+import {AbsoluteFill, Easing, Encircle, Generative, Highlight, MotionProbe, Sequence, Solid, Underline, aurora, googleFont, grainEffect, interpolate, spring, useCurrentFrame, vignetteEffect} from 'frameforge';
 import {Wave} from '@/assets';
 
 // 물결 스튜디오 (fictional) ident: an aurora that evolves for the whole film, a flow field the wave turns into, a paper-wipe seam, a grained final card.
@@ -145,10 +145,6 @@ function Name({frame}: {frame: number}) {
 function GenerativeIdentSpot({auroraSeed = 'mulgyeol', auroraBands = 4, auroraSpeed = 0.06}: GenerativeIdentProps) {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/generative-ident/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/generative-ident/whoosh.wav" role="move" families={['wipe', 'card']} quiet={[AT.flow, AT.name]} />
-    <MotionSound src="/audio/generated/generative-ident/impact.wav" role="land" families={['shape', 'card']} quiet={[AT.flow, AT.name]} />
-    <MotionSound src="/audio/generated/generative-ident/stroke.wav" role="appear" families={['text']} quiet={[AT.flow, AT.name]} />
     <AbsoluteFill>
       {frame < AT.statement ? <Sky bands={auroraBands} speed={auroraSpeed} seed={auroraSeed} /> : null}
       {frame >= AT.flow && frame < AT.statement ? <Flow frame={frame} /> : null}

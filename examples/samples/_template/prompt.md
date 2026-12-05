@@ -9,7 +9,6 @@ Replace every TODO below and in the code.
 - Fictional names: TODO (plausible, specific, stated as fictional here).
 - Palette: TODO colours by role, derived from the concept; choose the range the subject needs.
 - Fonts: TODO available authorized typefaces (display, and UI if needed); prefer reproducible licensed local fonts and record any substitution.
-- Music: TODO BPM, sections on bar lines, hits on the biggest changes (`audio.json`).
 
 ## Direction
 
@@ -36,7 +35,6 @@ Cuts: TODO comma-separated cut frames (e.g. `120, 240` or `120 (zoomThrough), 24
 - Camera: TODO framing, movement or a deliberate hold for each shot.
 - Determinism: seeded values from `rng(seed)` made once; particles as closed forms of the frame; no state between paints.
 - Sizes: headline at least 10 % of the short side, labels 3.5 %, 5 % margins. Canvas and shader text is checked on the contact sheet, not by the audit.
-- Sound: music from `audio.json`; `<MotionProbe>` on the big moves so the effects are derived.
 - Check: `frameforge check renders/TODO-slug.mp4 --film TODO-slug` (or MCP `check`); record each actual diagnostic status and inspect flagged intervals against the brief; never add motion only to force a PASS.
 
 ## Second pass

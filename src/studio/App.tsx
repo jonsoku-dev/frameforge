@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {CircleHelp, Clapperboard} from 'lucide-react';
-import {renderToStaticMarkup} from 'react-dom/server';
-import {BufferContext, FrameProvider, collectAudio, collectFrameHints, collectMotion, collectSoundMaps, deriveSoundEvents, mapSoundEvents, setSampling, type AudioClip, type DerivedClip, type MotionSample, type ResolvedComposition, type SoundMap} from '../core/index';
+import {BufferContext, collectAudio, type AudioClip, type ResolvedComposition} from '../core/index';
 import {Button} from '@/components/ui/button';
 import {cn} from '@/lib/utils';
 import {api, watchJob, type JobEvent, type JobInfo} from './api';
@@ -71,8 +70,6 @@ export function App() {
   const [editor, setEditor] = useState<Editor>(() => storage.get('frameforge:editor') === 'cursor' ? 'cursor' : 'vscode');
   const [audioPrefs, setAudioPrefs] = useState({muted: false, volume: 1});
   const [audioBlocked, setAudioBlocked] = useState(false);
-  // Sounds the engine derives from the composition's motion: sampled without a DOM in chunks when the composition changes.
-  const [derived, setDerived] = useState<DerivedClip[]>([]);
   const [saveState, setSaveState] = useState<{saving: boolean; fault: string | null; savedAt: number | null}>({saving: false, fault: null, savedAt: null});
   const [layout, setLayout] = useState(() => ({wide: matches(wideQuery), mid: matches(midQuery), min: matches(minQuery)}));
   const [copied, setCopied] = useState(false);
@@ -82,17 +79,6 @@ export function App() {
   deskRef.current = desk;
   const pendingEdit = useRef<number | null>(null);
   const players = useRef(new Map<string, HTMLAudioElement>());
-  // Derived motion sounds carry a pan; a StereoPanner per element applies it (the graph is created on the first play, a user gesture).
-  const graph = useRef<{context: AudioContext; panners: Map<HTMLAudioElement, StereoPannerNode>} | null>(null);
-  const panOf = (element: HTMLAudioElement, pan: number) => {
-    if (typeof AudioContext === 'undefined') return;
-    graph.current ??= {context: new AudioContext(), panners: new Map()};
-    const {context, panners} = graph.current;
-    let node = panners.get(element);
-    if (!node) { node = context.createStereoPanner(); context.createMediaElementSource(element).connect(node).connect(context.destination); panners.set(element, node); }
-    node.pan.value = pan;
-    if (context.state === 'suspended') void context.resume();
-  };
   const watching = useRef(new Map<string, () => void>());
 
   const infos = useMemo(() => [...definitions.values()].map(info), []);
@@ -195,34 +181,8 @@ export function App() {
 
   const audioRef = useRef(audioPrefs);
   audioRef.current = audioPrefs;
-  useEffect(() => {
-    let cancelled = false;
-    const samples: MotionSample[] = [];
-    let maps: SoundMap[] = [];
-    const total = composition.durationInFrames;
-    setDerived([]);
-    const chunk = (from: number) => {
-      if (cancelled) return;
-      setSampling(true);
-      try {
-        for (let frame = from; frame < Math.min(total, from + 60); frame++) {
-          try { renderToStaticMarkup(<FrameProvider frame={frame} config={composition}><composition.component {...composition.props} /></FrameProvider>); } catch { /* the stage reports composition errors; sampling only listens */ }
-          samples.push(...collectMotion());
-          const declared = collectSoundMaps();
-          if (declared.length) maps = declared;
-          collectAudio(); collectFrameHints();
-        }
-      } finally { setSampling(false); }
-      if (from + 60 < total) setTimeout(() => chunk(from + 60), 0);
-      else if (maps.length) setDerived(mapSoundEvents(deriveSoundEvents(samples), maps, composition.fps));
-    };
-    const timer = setTimeout(() => chunk(0), 0);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [composition]);
-  const syncAudio = (rendered: AudioClip[]) => {
+  const syncAudio = (clips: AudioClip[]) => {
     const {playing, frame} = deskRef.current;
-    const span = composition.fps * 3;
-    const clips: (AudioClip & {pan?: number})[] = [...rendered, ...derived.filter(clip => frame >= clip.startFrame && frame < clip.startFrame + span).map(clip => ({key: clip.key, src: clip.src, volume: clip.volume, trimBefore: 0, startFrame: clip.startFrame, pan: clip.pan}))];
     const live = new Map(playing ? clips.map(clip => [clip.key, clip]) : []);
     for (const clip of clips) if (!players.current.has(clip.key)) players.current.set(clip.key, new Audio(clip.src));
     for (const [key, element] of players.current) {
@@ -234,7 +194,6 @@ export function App() {
       // The renderer ducks the music under effects; the studio approximates it by dipping root clips while any effect plays.
       const ducked = clip.startFrame === 0 && [...live.values()].some(other => other.startFrame > 0) ? 0.6 : 1;
       element.volume = audioRef.current.muted ? 0 : clip.volume * audioRef.current.volume * ducked;
-      if (clip.pan !== undefined) panOf(element, clip.pan);
       // A clip shorter than its Sequence window ends early; play() on an ended element restarts it from 0, stacking repeats.
       if (element.ended || (Number.isFinite(element.duration) && expected >= element.duration - 0.02)) { if (!element.paused) element.pause(); continue; }
       if (!element.paused && Math.abs(element.currentTime - expected) <= 0.08) continue;

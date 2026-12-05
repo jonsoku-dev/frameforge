@@ -3,7 +3,7 @@
   npm run models -- examples/samples/<slug>/models.json [--force]
   python3 scripts/assets/models.py --self-check
 
-models.json sits next to the film's audio.json:
+models.json sits next to the film's entry.tsx:
   {"slug", "items": [{"name", "kind": model|hdri|texture, "query": "ceramic vase", "id"?: exact Poly Haven id, "resolution"?: "1k"}]}
 The catalogue (https://api.polyhaven.com/assets?t=models|hdris|textures) has no search, so the pick is made here: the exact
 `id` when given, else the first asset (ids sorted) whose id holds every query word, then whose name or tags do, then any word.

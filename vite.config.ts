@@ -182,15 +182,15 @@ function generatedAssets(): Plugin {
   };
 }
 
-/** Generates a composition's score from its audio spec the first time one of its files is requested. */
-function scoreOnDemand(): Plugin {
+/** Generates a composition’s narration from its narration spec the first time one of its files is requested. */
+function voiceOnDemand(): Plugin {
   const noGenerate = process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE === '1';
   return {
-    name: 'score-on-demand',
+    name: 'voice-on-demand',
     configureServer(server) {
       server.middlewares.use('/audio/generated', (req, res, next) => {
         if (!['GET', 'HEAD'].includes(req.method ?? '')) return next();
-        const match = /^\/([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*\.wav)$/.exec((req.url ?? '').split('?')[0] ?? '');
+        const match = /^\/([a-z0-9][a-z0-9-]*)\/(voice\.wav)$/.exec((req.url ?? '').split('?')[0] ?? '');
         if (!match) return next();
         const [, slug = '', file = ''] = match;
         const isExternal = externalProject(directory);
@@ -207,13 +207,11 @@ function scoreOnDemand(): Plugin {
         }
         if (existsSync(target)) return next();
         if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing audio: ${slug}/${file}`); return; }
-        // voice.wav comes from narration.json through voice.py; every other wav from audio.json through score.py.
-        const generator = file === 'voice.wav' ? ['voice.py', 'narration.json'] : ['score.py', 'audio.json'];
-        const spec = [resolve(films, slug, generator[1])].find(existsSync);
+        const spec = [resolve(films, slug, 'narration.json')].find(existsSync);
         if (!spec) return next();
         if (project && hasSymlinkEscape(project, spec)) { res.statusCode = 403; res.end('Project audio spec must stay within the project and contain no symlinks.'); return; }
-        const result = spawnSync('python3', [resolve(directory, 'scripts/assets', generator[0]), spec], {cwd: directory, env: {...process.env, ...(project ? {FRAMEFORGE_PROJECT: project} : {})}, encoding: 'utf8'});
-        console.log(`[score] ${slug}: ${result.status === 0 ? result.stdout.trim() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
+        const result = spawnSync('python3', [resolve(directory, 'scripts/assets/voice.py'), spec], {cwd: directory, env: {...process.env, ...(project ? {FRAMEFORGE_PROJECT: project} : {})}, encoding: 'utf8'});
+        console.log(`[voice] ${slug}: ${result.status === 0 ? result.stdout.trim() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
         let served: string | null = null;
         if (isExternal) {
           try { served = projectPublicMedia(directory, `/audio/generated/${slug}/${file}`); } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
@@ -314,7 +312,7 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), generatedAssets(), projectMedia(), scoreOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
+  plugins: [tailwindcss(), generatedAssets(), projectMedia(), voiceOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},

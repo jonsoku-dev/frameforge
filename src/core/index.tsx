@@ -1,6 +1,5 @@
 import React, {Children, createContext, forwardRef, isValidElement, useContext, useEffect, useRef} from 'react';
 import {finite, integer, positive} from './math';
-import type {MotionSample, MotionFamily, MotionAxis, SoundRole, SoundMap} from './sound';
 export {Easing, interpolate, interpolateColors, assertValidInterpolateEasingOption, assertValidInterpolatePosterizeOption, spring, springTokens, springTrack, measureSpring, random, rng} from './math';
 export type {EasingFunction, InterpolateColorsOptions, InterpolateOptions, SpringOptions} from './math';
 /** Frameforge's own version, kept equal to package.json by a test. */
@@ -332,40 +331,25 @@ export function collectAudio(): AudioClip[] {
   mountedAudio.clear();
   return clips;
 }
-export {deriveSoundEvents, mapSoundEvents} from './sound';
-export type {MotionSample, MotionFamily, MotionAxis, SoundEvent, SoundRole, SoundMap, DerivedClip} from './sound';
+export type MotionFamily = 'card' | 'shape' | 'text' | 'wipe' | 'camera';
+export type MotionAxis = 'x' | 'y' | 'scale' | 'progress';
+export type MotionSample = {key: string; frame: number; value: number; family: MotionFamily; axis: MotionAxis};
 const motionSamples: MotionSample[] = [];
-const soundMaps = new Map<string, SoundMap>();
-/** Reports one animated value of this frame (a card's y, a wipe's progress, a camera scale) so the engine can derive sound events from the motion itself. */
-export function useMotionSound(key: string, value: number, options: {family?: MotionFamily; axis?: MotionAxis} = {}): void {
+/** Reports one animated value per frame for motion and seam checks. */
+function useMotionProbe(key: string, value: number, options: {family?: MotionFamily; axis?: MotionAxis} = {}): void {
   const {frame, origin, frozen} = useTimeline();
-  if (typeof key !== 'string' || !key) throw new Error('useMotionSound needs a key');
-  finite(value, `useMotionSound ${key} value`);
+  if (typeof key !== 'string' || !key) throw new Error('useMotionProbe needs a key');
+  finite(value, `useMotionProbe ${key} value`);
   if (frozen) return;
   motionSamples.push({key, frame: Math.round(origin + frame), value, family: options.family ?? 'shape', axis: options.axis ?? 'y'});
 }
 /** The same report as an element, for values computed inside loops where a hook cannot be called. */
 export function MotionProbe({id, value, family, axis}: {id: string; value: number; family?: MotionFamily; axis?: MotionAxis}): null {
-  useMotionSound(id, value, {...(family ? {family} : {}), ...(axis ? {axis} : {})});
-  return null;
-}
-export type MotionSoundProps = {src: string; role: SoundRole; volume?: number; families?: MotionFamily[]; quiet?: number[]};
-/** Declares which file plays for a derived sound role; `quiet` lists frames (music hits) around which no derived sound plays. */
-export function MotionSound({src, role, volume = 0.6, families, quiet}: MotionSoundProps): null {
-  useTimeline();
-  if (typeof src !== 'string' || !src.startsWith('/')) throw new Error('MotionSound src must be a public path starting with "/"');
-  if (!['move', 'land', 'appear'].includes(role)) throw new Error('MotionSound role must be move, land or appear');
-  if (!(volume >= 0 && volume <= 1)) throw new Error('MotionSound volume must be between 0 and 1');
-  soundMaps.set(`${src}:${role}:${families?.join(',') ?? ''}`, {src, role, volume, ...(families ? {families} : {}), ...(quiet ? {quiet} : {})});
+  useMotionProbe(id, value, {...(family ? {family} : {}), ...(axis ? {axis} : {})});
   return null;
 }
 /** Returns the motion samples reported since the last call and clears them. */
 export function collectMotion(): MotionSample[] { return motionSamples.splice(0); }
-/** Returns the sound maps declared since the last call and clears them. */
-export function collectSoundMaps(): SoundMap[] { const maps = [...soundMaps.values()]; soundMaps.clear(); return maps; }
-let sampling = false;
-/** While sampling motion without a DOM (the studio's sound pass), delayRender hands out handles that never time out. */
-export function setSampling(on: boolean): void { sampling = on; }
 export const Html5Audio = Audio;
 /** Thrown for media that cannot be played back. */
 export class MediaPlaybackError extends Error {
@@ -397,7 +381,6 @@ const pending = new Map<number, {label: string | null; timer: ReturnType<typeof 
 let cancelled: Error | null = null, nextHandle = 1;
 export function delayRender(label?: string, options: {timeoutInMilliseconds?: number; retries?: number} = {}): number {
   const handle = nextHandle++, ms = options.timeoutInMilliseconds ?? 30000;
-  if (sampling) return handle;
   const timer = setTimeout(() => { cancelled = new Error(`A delayRender()${label ? ` "${label}"` : ''} was called but not cleared after ${ms}ms`); pending.delete(handle); }, ms);
   pending.set(handle, {label: label ?? null, timer});
   return handle;
@@ -442,6 +425,7 @@ export * from '../packages/animation-utils';
 export * from './art';
 export * from '../packages/lottie';
 export * from '../packages/seams';
+export * from '../packages/beats';
 export * from '../packages/narration';
 export * from '../packages/formula';
 export * from '../packages/image-sequence';
@@ -451,7 +435,6 @@ export * from '../packages/shader';
 export * from '../packages/canvas';
 export * from '../packages/post';
 export * from '../packages/annotations';
-export * from '../packages/beats';
 export * from '../packages/seekable';
 export * from '../packages/ambient';
 export * from '../packages/stream';

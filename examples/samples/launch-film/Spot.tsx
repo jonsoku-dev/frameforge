@@ -1,7 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, ImageSequence, MotionProbe, MotionSound, Seam, Sequence, beatsFromSpec, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, ImageSequence, MotionProbe, Seam, Sequence, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {BarChart, Counter, blockRise} from '@/blocks';
-import audio from './audio.json';
 
 // 늘온 (fictional) launch film: tension → product → mechanism → proof → payoff → name, one leftward current, an ember ring as the
 // carrier. Brief and scene table: prompt.md. The tumbler is a Blender script (shots/tumbler.py) rendered by 3d.json.
@@ -13,17 +12,15 @@ const fonts = {display: googleFont('Noto Serif KR', {weights: [900], fallback: '
 const SIZE = {number: 380, name: 230, headline: 128, tagline: 72, label: 44, marginX: 96, marginY: 54};
 const STROKE = 14;
 const RADIUS = 24;
-const grid = beatsFromSpec(audio, 30);
-// Every cut is a bar line of the score (120 bpm: a bar is 60 frames).
-const [, , product, , , section, , proof, , , payoff, , name] = grid.bars(0, 900).map(Math.round) as number[];
-const AT = {tension: 0, product: product!, section: section!, proof: proof!, payoff: payoff!, name: name!, lockup: 780, hold: 840};
+const AT = {tension: 0, product: 120, section: 300, proof: 420, payoff: 600, name: 720, lockup: 780, hold: 840};
+const STEP = 15;
+const pulseAt = (frame: number, decay: number) => Math.max(0, 1 - frame % STEP / decay);
 const SEAM = 24;
 // Incoming type and objects start this many frames before their cut, so every cut lands on a scene already arriving.
 const PRE = 8;
-const HITS = [AT.product, AT.section, AT.proof, AT.payoff, AT.name, AT.lockup];
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const common = (frame: number) => ({frame, fps: 30, palette, fonts});
-const beat = (frame: number) => Math.round(grid.nextBeat(frame));
+const beat = (frame: number) => (Math.floor(frame / STEP) + 1) * STEP;
 const ease = Easing.bezier(0.16, 1, 0.3, 1);
 const span = (frame: number, from: number, dur: number, easing = ease) => interpolate(frame, [from, from + dur], [0, 1], {...clamp, easing});
 
@@ -99,9 +96,9 @@ function Tumbler({frame, from, rise, shot, frames, cx, ringAt}: {frame: number; 
 /** 72° cooling to 38° one step per beat: each new value drops a tenth of an em into place on its beat. */
 function Cooling({frame}: {frame: number}) {
   const steps = 7, first = beat(8);
-  const k = Math.max(0, Math.min(steps, grid.beatIndex(frame) - grid.beatIndex(first) + 1));
+  const k = Math.max(0, Math.min(steps, Math.floor(frame / STEP) - Math.floor(first / STEP) + 1));
   const value = Math.round(72 - (34 * k) / steps);
-  const drop = k > 0 && k <= steps ? 1 - span(frame, Math.round(grid.beatAt(frame)), 8) : 0;
+  const drop = k > 0 && k <= steps ? 1 - span(frame, Math.floor(frame / STEP) * STEP, 8) : 0;
   return <div style={{position: 'absolute', left: 1010, top: 350, fontFamily: fonts.display, fontWeight: 900, fontSize: SIZE.number, lineHeight: 1, letterSpacing: '-0.04em', color: paper, fontVariantNumeric: 'tabular-nums', transform: `translateY(${-drop * 0.08}em)`}}>
     <MotionProbe id="cooling" value={k / steps} family="text" axis="progress" />
     {value}
@@ -236,7 +233,7 @@ function Name({frame}: {frame: number}) {
 function Carrier({frame}: {frame: number}) {
   if (frame < AT.product + 4) {
     const t = interpolate(frame, [AT.product - 28, AT.product + 4], [0, 1], clamp);
-    const pulse = t > 0 ? 1 : 1 + 0.08 * grid.pulse(frame, 8);
+    const pulse = t > 0 ? 1 : 1 + 0.08 * pulseAt(frame, 8);
     const d = DEGREE.d * pulse;
     // Down first, then left: the ring clears the number before it joins the current; it flattens only after the cut.
     const flat = span(frame, AT.product, 4, Easing.out(Easing.quad));
@@ -250,7 +247,7 @@ function Carrier({frame}: {frame: number}) {
   if (frame >= AT.payoff && frame < AT.name + 8) {
     const t = interpolate(frame, [AT.name - 6, AT.name + 8], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
     const draw = span(frame, AT.payoff - 2, 30);
-    const d = PAYOFF_RING.d * (t > 0 ? 1 : 1 + 0.025 * grid.pulse(frame, 10));
+    const d = PAYOFF_RING.d * (t > 0 ? 1 : 1 + 0.025 * pulseAt(frame, 10));
     const cx = interpolate(t, [0, 1], [PAYOFF_RING.x, NAME_X]), cy = interpolate(t, [0, 1], [PAYOFF_RING.y, PLATE.y]);
     const w = interpolate(t, [0, 1], [d, PLATE.w]);
     const h = frame < AT.name ? w : interpolate(t, [0, 1], [d, PLATE.h]);
@@ -273,13 +270,6 @@ function Turn({frame, cut, color}: {frame: number; cut: number; color: string}) 
 export function LaunchFilm() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/launch-film/music.wav" volume={1} />
-    <MotionSound src="/audio/generated/launch-film/whoosh.wav" role="move" families={['camera']} quiet={HITS} />
-    <MotionSound src="/audio/generated/launch-film/thud.wav" role="land" families={['card']} quiet={HITS} />
-    <MotionSound src="/audio/generated/launch-film/tick.wav" role="appear" families={['shape']} quiet={HITS} />
-    {/* The end card's tail: a soft swell under the still hold, placed by hand because nothing moves there. It also keeps the effects
-        stem as long as the music, since the renderer's ducking ends the music bed when the effects stem ends. */}
-    <Sequence from={AT.lockup + 20} durationInFrames={900 - AT.lockup - 20} layout="none"><Audio src="/audio/generated/launch-film/tail.wav" volume={0.35} /></Sequence>
     {/* One seam at a time, switched halfway between cuts: nested seams would stack every earlier seam's background under the
         Z seam's translucent wrapper. */}
     {frame < 210 ? <Seam at={AT.product - SEAM / 2} duration={SEAM} id="s1" fromBackground={ink} toBackground={paper} from={<Tension frame={frame} />} to={<Product frame={frame} />} />

@@ -79,7 +79,7 @@ export function videoArgs({codec, pixFmt, crf, gifFps, transparent}, count, size
     default: throw new Error(`${codec} is written as files, not encoded.`);
   }
 }
-/** Resolve a public media path for render audio/motion inputs via the shared generated-asset policy before falling back to project/engine public/. */
+/** Resolve a public media path for render audio inputs via the shared generated-asset policy before falling back to project/engine public/. */
 function resolveRenderPublicMedia(src, label) {
   const asset = resolveGeneratedAsset(project, src, {allowedTypes: PROJECT_MEDIA_TYPES});
   if (asset) {
@@ -115,9 +115,7 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     const rate = clip.playbackRate ?? 1;
     inputs.push('-ss', seconds(clip.trimBefore + (first - clip.startFrame) * rate), '-t', seconds((last - first + 1) * rate), '-i', file);
     const delay = Math.round((first - offset) / fps * 1000);
-    // Derived motion sounds carry a pan (-1..1); constant-power so a centred sound keeps its level.
-    const pan = segments[index].pan ? `,pan=stereo|c0=${(Math.cos((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c0|c1=${(Math.sin((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c1` : '';
-    chains.push(`[${measure ? index : index + 1}:a]${atempoChain(rate)}volume=${clip.volume}${pan},adelay=${delay}|${delay}[a${index}]`);
+    chains.push(`[${measure ? index : index + 1}:a]${atempoChain(rate)}volume=${clip.volume},adelay=${delay}|${delay}[a${index}]`);
   }
   // Three stems: voice (the narration file), music (other clips mounted at frame 0) and effects. Music ducks under voice
   // (slow release, so speech sits on top of the bed) and under the effects stem so each effect reads as an event, not a splice.
@@ -214,17 +212,6 @@ export function mergeSegments(lists) {
   }
   return merged;
 }
-/** A motion effect must have a real duration; guessing can truncate its tail. */
-export function probeMotionSoundDuration(file) {
-  const probe = process.env.FFPROBE_PATH || 'ffprobe';
-  const result = spawnSync(probe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], {encoding: 'utf8'});
-  const diagnostic = result.stderr ?? '';
-  if (result.error || result.status !== 0 || diagnostic.length) throw new Error(`Could not probe MotionSound duration for ${file}: ${result.error?.message || diagnostic.trim() || (diagnostic.length ? 'ffprobe emitted diagnostic output' : `ffprobe exited ${result.status}`)}`);
-  const seconds = Number(result.stdout.trim());
-  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`Invalid MotionSound duration for ${file}: ${result.stdout.trim() || '(empty)'}`);
-  return seconds;
-}
-
 // Only the CLI can construct a prepared snapshot, after private staging and metadata validation.
 const preparedSnapshots = new WeakSet();
 const fdExec = 'import os,sys; os.lseek(3,0,os.SEEK_SET); os.set_inheritable(3,True); os.execvp(sys.argv[1],sys.argv[1:])';
@@ -553,26 +540,12 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     const lastFrame = selected.durationInFrames - 1;
     const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames, lastFrame, includesLastFrame: wanted.includes(lastFrame)});
     const allowedTextClips = findings.filter(item => item.code === 'allowed_text_clipped');
-    // Sounds the engine derived from motion: each plays its whole file, panned, and yields to any authored effect within half a second.
     if (!frames) {
-      // Motion sounds come from the whole frame sequence on one page, so the first page walks the other chunks' frames without capturing.
+      // Motion probes are collected on one page, so the first page walks the other chunks' frames without capturing.
       for (const frame of wanted.slice(chunks[0].end - from + 1)) await renderFrame(lead, id, frame, inputProps);
-      const derived = audioSnapshot ? [] : await lead.evaluate(`window.__FRAMEFORGE__.soundClips(${selected.fps})`) ?? [];
-      const authored = segments.filter(({clip}) => clip.startFrame > 0).map(({first}) => first);
-      const lengths = new Map();
-      // Silent outputs retain motion evidence but do not need audio files or duration probes.
-      for (const clip of format.audio === 'none' ? [] : derived) {
-        if (authored.some(first => Math.abs(first - clip.startFrame) < selected.fps / 2)) continue;
-        const file = resolveRenderPublicMedia(clip.src, 'MotionSound src must name a file under public/');
-        if (!lengths.has(file)) lengths.set(file, probeMotionSoundDuration(file));
-        const last = Math.min(to, clip.startFrame + Math.ceil(lengths.get(file) * selected.fps) - 1);
-        if (last < clip.startFrame) continue;
-        segments.push({clip: {key: clip.key, src: clip.src, volume: clip.volume, trimBefore: 0, startFrame: clip.startFrame}, first: clip.startFrame, last, pan: clip.pan});
-      }
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, ...(allowedTextClips.length ? {audit: allowedTextClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
-      if (derived.length) console.log(JSON.stringify({motionSounds: derived.map(clip => ({frame: clip.startFrame, role: clip.role, intensity: Math.round(clip.intensity * 100) / 100, pan: clip.pan, file: clip.src.split('/').pop()}))}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], ...(allowedTextClips.length ? {audit: allowedTextClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
     }
     if (findings.length) console.log(JSON.stringify({audit: findings}));
     await mkdir(outDir, {recursive: true});
@@ -649,7 +622,7 @@ async function main() {
     console.log(`npm run render -- [entry.tsx] [composition-id] [output] [input-props-json] [--frames 30,120,240] [--frame-range 0-299] [--concurrency 3] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,120]
                  [--audio-snapshot project-relative.wav --audio-snapshot-manifest project-relative.json]
                  [--codec h264|vp9|prores|gif|png] [--audio-codec aac|opus|pcm|none] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
-Requires local Chrome and FFmpeg. calculateMetadata runs before encoding. <Audio> and <Video> sound from public/ or a downloaded https:// URL is mixed in (volume, trim, playbackRate via atempo, pan for motion sounds); Video frames come from ffmpeg extraction.
+Requires local Chrome and FFmpeg. calculateMetadata runs before encoding. <Audio> and <Video> sound from public/ or a downloaded https:// URL is mixed in (volume, trim, playbackRate via atempo); Video frames come from ffmpeg extraction.
 Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b:v 0 -crf 32) + opus, .mov prores_ks 4444 + pcm_s16le, .gif (palettegen/paletteuse, --gif-fps caps the rate, no sound), .m3u8 HLS (h264 + aac in 4 s .ts segments named <name>_%03d.ts beside the playlist, one chunk, no --transparent), a PNG sequence when the output ends with / or holds %05d (numbered by frame, nothing encoded). --codec overrides the codec, --audio-codec the sound codec (--muted skips the mix), --crf the quality.
 --transparent renders over a clear page and keeps alpha (webm yuva420p, mov yuva444p10le, gif palette, png rgba; an error for h264). --scale S multiplies the output size (device scale factor; width and height must stay integers, even for h264 and vp9).
 --frames writes a PNG contact sheet of those frames instead of a video. --frame-range renders an inclusive range; --concurrency N splits it across N Chromes (chunks of at least 2 s; gif, m3u8 and PNG sequences render in one chunk); --pipe streams frames to ffmpeg instead of writing PNGs; --check-idempotent compares two captures of the first, middle and last output frames. --idempotent-frames selects output frames to check instead and requires --check-idempotent. The result lists the tested frames; untested frames are not checked.
@@ -700,9 +673,6 @@ Render reports allowed text clipping and persistent layout findings as INFO in {
       audioSnapshot = prepareAudioSnapshot(process.env.FRAMEFORGE_PROJECT || process.cwd(), options['--audio-snapshot'], options['--audio-snapshot-manifest'], scratch, id, frameRange, scratchState);
       process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE = '1';
     } else {
-      // Generated audio is not committed; build this composition's score first so the mix never misses a file.
-      const spec = [join(dirname(process.env.VIDEO_ENTRY), 'audio.json')].find(existsSync);
-      if (spec && spawnSync('python3', [join(project, 'scripts', 'assets', 'score.py'), spec], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Audio generation failed for ${spec}`);
       const narration = [join(dirname(process.env.VIDEO_ENTRY), 'narration.json')].find(existsSync);
       if (narration && spawnSync('python3', [join(project, 'scripts', 'assets', 'voice.py'), narration], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Voice generation failed for ${narration}`);
       const art = join(dirname(process.env.VIDEO_ENTRY), 'assets.json');

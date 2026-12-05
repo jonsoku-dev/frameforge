@@ -4,7 +4,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {rejectEngineGeneratedMedia, rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
-import {exec, runChecks, type CheckResult} from './checks.ts';
+import {runChecks, type CheckResult} from './checks.ts';
 
 export type RenderKind = 'mp4' | 'sheet';
 export type Stage = 'queued' | 'audio' | 'frames' | 'encoding' | 'checks' | 'done' | 'failed';
@@ -147,12 +147,6 @@ async function execute(job: Job, root: string) {
   const began = performance.now();
   const wanted = job.frames;
   try {
-    if (job.folder && job.kind === 'mp4' && existsSync(join(root, job.folder, 'audio.json'))) {
-      stage(job, 'audio');
-      const score = await exec('python3', [join(ENGINE, 'scripts/assets/score.py'), join(root, job.folder, 'audio.json')], ENGINE, line => log(job, line));
-      log(job, score.stdout.trim() || `score.py exited ${score.code}`);
-      if (score.code !== 0) throw new Error(`Audio generation failed: ${score.stderr.trim().split('\n').pop()}`);
-    }
     stage(job, 'frames');
     const {createServer} = await import('vite');
     server = await createServer({root: ENGINE, configFile: join(ENGINE, 'vite.config.ts'), logLevel: 'error', server: {host: '127.0.0.1', port: RENDER_PORT, strictPort: true, hmr: false}});

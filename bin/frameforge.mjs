@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {spawnSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {getStyle, listStyles} from "../styles/catalog.mjs";
@@ -20,7 +20,6 @@ const USAGE = `frameforge <command>
                                    [--audio-snapshot <wav> --audio-snapshot-manifest <manifest.json>]
   audio-snapshot-prepare <wav> <Id> <fps> <frames> --output <manifest.json>
                                    기존 전체 음향의 매니페스트를 새로 만든다
-  score <slug>                     audio.json으로 음악과 효과음을 만든다
   art <slug>                       assets.json으로 에셋을 해결한다
   voice <slug>                     narration.json으로 음성과 narration.timing.json을 만든다
   blender <slug> [--frames a-b]    3d.json의 샷을 헤드리스 Blender로 렌더한다
@@ -51,9 +50,9 @@ export function filmId(slug) {
   return /^[A-Za-z]/.test(id) ? id : `Film${id}`;
 }
 
-/** Applies template renames to a copied film: component and composition id, audio folder, audio spec import and slug, slug placeholders. */
+/** Applies template renames to a copied film: component and composition id, and slug placeholders. */
 export function renameTemplate(text, slug, id) {
-  return text.replaceAll('TemplateSpot', id).replaceAll('/audio/generated/template/', `/audio/generated/${slug}/`).replaceAll('./template.audio.json', './audio.json')
+  return text.replaceAll('TemplateSpot', id)
     .replace(/"slug":\s*"template"/, `"slug": "${slug}"`).replaceAll('TODO-slug', slug);
 }
 
@@ -202,7 +201,7 @@ const README = `# Frameforge 프로젝트
 이 폴더는 Frameforge 엔진 밖에서 영상을 만드는 프로젝트다. 엔진 위치는 \`frameforge.json\`의 \`engine\`에 적혀 있다.
 
 - \`films/index.tsx\` 스튜디오와 렌더가 읽는 진입 파일. \`frameforge new <slug>\`가 import 한 줄과 \`<Composition>\` 한 줄을 더한다.
-- \`films/<slug>/\` 영상 하나: \`Spot.tsx\`(프레임 함수), \`entry.tsx\`(이 영상만 등록), \`audio.json\`(음악과 효과음 명세), \`brief.md\`(요청 원문과 빈틈), \`prompt.md\`(기획).
+- \`films/<slug>/\` 영상 하나: \`Spot.tsx\`(프레임 함수), \`entry.tsx\`(이 영상만 등록), \`brief.md\`(요청 원문과 빈틈), \`prompt.md\`(기획).
 - \`films/_template/\` \`frameforge new\`가 복사하는 원본. 고치면 이후 새 영상에 반영된다.
 - \`renders/\` 스튜디오에서 요청한 렌더 결과.
 
@@ -210,7 +209,6 @@ const README = `# Frameforge 프로젝트
 
 \`\`\`sh
 frameforge new my-spot                                  # films/my-spot 만들기, id는 MySpot
-frameforge score my-spot                                # 음악과 효과음 생성
 frameforge studio                                       # 스튜디오 (http://127.0.0.1:4317)
 frameforge render my-spot MySpot out.mp4 --frame-range 0-59
 frameforge check out.mp4                                # 빈 화면, 정지, 깜빡임 검사
@@ -218,7 +216,7 @@ frameforge check out.mp4                                # 빈 화면, 정지, �
 
 \`frameforge\`가 PATH에 없으면 \`node <engine>/bin/frameforge.mjs\`로 부른다. 엔진 저장소에서 \`npm link\`를 한 번 하면 PATH에 올라간다.
 
-생성 오디오(음악·효과음·음성)와 생성 에셋(이미지·3D·모델·지도)은 이 프로젝트의 \`public/audio/generated/<slug>/\`과 \`public/assets/generated/<slug>/\`에 저장되며 엔진의 공용 생성 폴더에 쓰거나 다른 프로젝트의 같은 slug 파일로 대신 풀리지 않는다.
+생성 내레이션와 생성 에셋(이미지·3D·모델·지도)은 이 프로젝트의 \`public/audio/generated/<slug>/\`과 \`public/assets/generated/<slug>/\`에 저장되며 엔진의 공용 생성 폴더에 쓰거나 다른 프로젝트의 같은 slug 파일로 대신 풀리지 않는다.
 `;
 
 const INDEX = `import {Composition, registerRoot} from 'frameforge';
@@ -234,8 +232,6 @@ function init(target) {
   const template = join(root, 'films/_template');
   if (existsSync(template)) throw new Error(`${template} 가 이미 있습니다.`);
   cpSync(join(ENGINE, 'examples/samples/_template'), template, {recursive: true});
-  renameSync(join(template, 'template.audio.json'), join(template, 'audio.json'));
-  writeFileSync(join(template, 'Spot.tsx'), readFileSync(join(template, 'Spot.tsx'), 'utf8').replaceAll('./template.audio.json', './audio.json'));
   writeFileSync(join(root, 'frameforge.json'), `${JSON.stringify({engine: ENGINE, films: 'films'}, null, 2)}\n`);
   if (!existsSync(join(root, 'films/index.tsx'))) writeFileSync(join(root, 'films/index.tsx'), INDEX);
   if (!existsSync(join(root, 'package.json'))) writeFileSync(join(root, 'package.json'), `${JSON.stringify({name: basename(root).toLowerCase().replace(/[^a-z0-9-]/g, '-'), private: true, scripts: {studio: 'frameforge studio', render: 'frameforge render'}}, null, 2)}\n`);
@@ -291,7 +287,7 @@ registerRoot(() => <Composition id="${id}" component={${id}} durationInFrames={$
 `;
     const registered = addFilm(readFileSync(index, 'utf8'), slug, id, entry);
     const starter = Object.hasOwn(styleStarters, style.id) ? styleStarters[style.id] : undefined;
-    const spot = starter ? `import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
+    const spot = starter ? `import {useCurrentFrame, useVideoConfig} from 'frameforge';
 import {StyleCanvas${starter.parts}} from '${kit.importPath}';
 
 export const ${id} = () => {
@@ -300,35 +296,24 @@ export const ${id} = () => {
   const travel = Math.min(1, frame / (durationInFrames - fps));
 ${starter.setup ?? ''}  return <>
     ${starter.scene}
-    <Audio src="/audio/generated/${slug}/music.wav" />
   </>;
 };
-` : `import {Audio} from 'frameforge';
-import {StyleCanvas} from '${kit.importPath}';
+` : `import {StyleCanvas} from '${kit.importPath}';
 
 export const ${id} = () => <>
   <StyleCanvas />
-  <Audio src="/audio/generated/${slug}/music.wav" />
 </>;
 `;
-    const {energy, ...music} = style.music;
-    const audio = {
-      slug, fps, durationSeconds: duration / fps, ...music,
-      sections: [{from: 0, to: duration / fps, energy}],
-      seed: style.number, loudness: {I: -24, TP: -2},
-    };
     const brief = readFileSync(join(ENGINE, 'examples/samples/_template/brief.md'), 'utf8');
     mkdirSync(folder);
     writeFileSync(join(folder, 'Spot.tsx'), spot);
     writeFileSync(join(folder, 'entry.tsx'), entry);
-    writeFileSync(join(folder, 'audio.json'), JSON.stringify(audio, null, 2) + '\n');
     writeFileSync(join(folder, 'brief.md'), renameTemplate(brief, slug, id));
     writeFileSync(index, registered);
   } else {
     const own = join(films, '_template');
     cpSync(existsSync(own) ? own : join(ENGINE, 'examples/samples/_template'), folder, {recursive: true});
     if (!existsSync(join(folder, 'brief.md'))) cpSync(join(ENGINE, 'examples/samples/_template/brief.md'), join(folder, 'brief.md'));  // a project template made before the brief step
-    if (existsSync(join(folder, 'template.audio.json'))) renameSync(join(folder, 'template.audio.json'), join(folder, 'audio.json'));
     for (const name of readdirSync(folder)) if (/\.(tsx|ts|json|md)$/.test(name)) writeFileSync(join(folder, name), renameTemplate(readFileSync(join(folder, name), 'utf8'), slug, id));
     writeFileSync(index, addFilm(readFileSync(index, 'utf8'), slug, id, readFileSync(join(folder, 'entry.tsx'), 'utf8')));
   }
@@ -372,7 +357,6 @@ export function main(argv) {
       if (positional.length !== 4 || flags.length !== 2 || flags[0] !== '--output' || !flags[1] || flags[1].startsWith('--')) throw new Error('audio-snapshot-prepare requires <wav> <Id> <fps> <frames> --output <manifest.json>.');
       return run('python3', [join(ENGINE, 'scripts/audio-snapshot.py'), 'prepare', project?.root ?? ENGINE, ...positional, ...flags], project);
     }
-    case 'score': return run('python3', [join(ENGINE, 'scripts/assets/score.py'), filmFile(project, positional[0], 'audio.json')], project);
     case 'art': return run('python3', [join(ENGINE, 'scripts/assets/art.py'), filmFile(project, positional[0], 'assets.json')], project);
     case 'voice': return run('python3', [join(ENGINE, 'scripts/assets/voice.py'), filmFile(project, positional[0], 'narration.json')], project);
     case 'blender': return run('python3', [join(ENGINE, 'scripts/assets/blender.py'), filmFile(project, positional[0], '3d.json'), ...flags], project);

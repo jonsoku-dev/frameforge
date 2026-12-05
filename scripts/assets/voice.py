@@ -12,14 +12,16 @@ Providers, in `auto` order (a spec's voice.provider pins one):
 """
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, wave
 import numpy as np
-import score, sfx
 from audio_guard import (
     assert_safe_entry, is_engine_project, is_safe_regular_file, open_in_dir,
     remove_in_dir, replace_in_dir, resolve_audio_output, safe_generated_folder,
     safe_subdir, write_text_in_dir,
 )
 
-ROOT, SR, OUT = score.ROOT, score.SR, score.OUT
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SR = 48000
+OUT = os.path.join(ROOT, 'public', 'audio', 'generated')
+FFMPEG = os.environ.get('FFMPEG_PATH') or os.environ.get('FFMPEG', 'ffmpeg')
 FFPROBE = os.environ.get('FFPROBE_PATH') or os.environ.get('FFPROBE', 'ffprobe')
 GENERATION = 'v1'  # part of every line hash; raising it regenerates every voice
 TRIM_DB, PAD_S = -45, 0.06
@@ -99,6 +101,36 @@ def pick(spec):
     return provider, name or default, {p: reasons[p] for p in order[:order.index(provider)]}
 
 
+def decode(path):
+    """Any audio file to float32 stereo at 48 kHz."""
+    raw = subprocess.run([FFMPEG, '-v', 'error', '-i', path, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, '<f4').reshape(-1, 2).T.astype(np.float64)
+
+
+def loudnorm(path, I, TP, lra=7, extra='', out=None):
+    cmd = [FFMPEG, '-hide_banner', '-nostats', '-i', path, '-af', f'loudnorm=I={I}:TP={TP}:LRA={lra}{extra}:print_format=json']
+    cmd += ['-ar', str(SR), '-c:a', 'pcm_s16le', '-fflags', '+bitexact', '-map_metadata', '-1', '-y', out] if out else ['-f', 'null', '-']
+    log = subprocess.run(cmd, capture_output=True, text=True, check=True).stderr
+    return json.loads(re.findall(r'\{[^{}]*\}', log)[-1])
+
+
+def normalize(raw, out, I, TP):
+    m = loudnorm(raw, I, TP)
+    extra = ':measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:measured_thresh={input_thresh}' \
+            ':offset={target_offset}:linear=true'.format(**m)
+    return loudnorm(raw, I, TP, min(50, max(7, float(m['input_lra']))), extra, out)['normalization_type'] == 'linear'
+
+
+def exact_length(path, frames):
+    # loudnorm resamples internally; pin the sample count so the narration keeps its measured sample count.
+    with wave.open(path, 'rb') as f:
+        pcm = np.frombuffer(f.readframes(f.getnframes()), '<i2').reshape(-1, 2)
+    pcm = np.concatenate([pcm[:frames], np.zeros((max(0, frames - len(pcm)), 2), '<i2')])
+    with wave.open(path, 'wb') as f:
+        f.setnchannels(2), f.setsampwidth(2), f.setframerate(SR)
+        f.writeframes(pcm.tobytes())
+
+
 def speak(provider, voice, language, rate, text, tmp):
     """One line as float stereo at 48 kHz, before trimming."""
     raw = os.path.join(tmp, 'line.raw')
@@ -106,13 +138,13 @@ def speak(provider, voice, language, rate, text, tmp):
         return np.zeros((2, estimate_ms(text, language) * SR // 1000))
     if provider == 'say':
         subprocess.run(['say', '-v', voice, '-o', raw + '.wav', '--data-format=LEF32@48000', *(['-r', str(round(180 * rate))] if rate else []), text], check=True)
-        return sfx.decode(raw + '.wav')
+        return decode(raw + '.wav')
     from kokoro_onnx import Kokoro
     samples, sr = Kokoro(KOKORO_MODEL, KOKORO_VOICES).create(text, voice=voice, speed=rate or 1.0, lang=KOKORO[language][0])
     with wave.open(raw + '.wav', 'wb') as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(sr)
         f.writeframes(np.round(np.clip(samples, -1, 1) * 32767).astype('<i2').tobytes())
-    return sfx.decode(raw + '.wav')
+    return decode(raw + '.wav')
 
 
 def trim(x):
@@ -188,7 +220,7 @@ def generate(path, force, out_root=None):
             with open_in_dir(folder, cache_name, 'rb', engine=ROOT, allow_engine=allow_engine) as src_f, open(staged, 'wb') as dst_f:
                 shutil.copyfileobj(src_f, dst_f)
             ms = probe_ms(staged)
-            x = sfx.decode(staged)
+            x = decode(staged)
             pieces.append(np.zeros((2, max(0, cursor * SR // 1000 - sum(p.shape[1] for p in pieces)))))  # silence up to this line's start
             pieces.append(x)
             record = {'id': line['id'], 'text': line['text'], 'startMs': cursor, 'endMs': cursor + ms, 'estimated': provider == 'silent'}
@@ -202,9 +234,9 @@ def generate(path, force, out_root=None):
         loudness = {}
         if np.abs(mix).max() > 0:
             write_wav(src, mix * (10 ** (PEAK_DB / 20) / np.abs(mix).max()))
-            linear = score.normalize(src, out, TARGET_I, TARGET_TP)
-            score.exact_length(out, mix.shape[1])
-            m = score.loudnorm(out, TARGET_I, TARGET_TP)
+            linear = normalize(src, out, TARGET_I, TARGET_TP)
+            exact_length(out, mix.shape[1])
+            m = loudnorm(out, TARGET_I, TARGET_TP)
             loudness = {'I': float(m['input_i']), 'TP': float(m['input_tp']), 'linear': linear}
         else:
             write_wav(out, mix)

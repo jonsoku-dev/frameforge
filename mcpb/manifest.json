@@ -4,7 +4,7 @@
   "display_name": "Frameforge",
   "version": "0.4.0",
   "description": "Make deterministic motion-graphics and explainer videos with a local Frameforge engine.",
-  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, generate music, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python with numpy. Some assets and user code may access external sources.",
+  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python. Some assets and user code may access external sources.",
   "author": {
     "name": "Frameforge"
   },
@@ -56,7 +56,6 @@
     {"name": "film_list", "description": "List the project's films"},
     {"name": "film_files", "description": "List, read, write or delete a single file inside one film folder"},
     {"name": "lint", "description": "Determinism lint"},
-    {"name": "score", "description": "Generate music and sound effects into <project>/public/audio/generated/<slug>/"},
     {"name": "art", "description": "Resolve illustrations from assets.json into <project>/public/assets/generated/<slug>/"},
     {"name": "voice", "description": "Generate narration audio into <project>/public/audio/generated/<slug>/ and narration.timing.json from narration.json"},
     {"name": "blender", "description": "Render 3d.json shots with headless Blender into <project>/public/assets/generated/<slug>/3d/"},

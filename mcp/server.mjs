@@ -139,7 +139,6 @@ export const DOCS_MCP_PREAMBLE =
 
 /** Engine reference docs exposed read-only through `read_skill` without duplicating files. */
 export const SKILL_DOCS = {
-  'docs/audio-score': 'docs/audio-score.md',
   'docs/blocks-data': 'docs/reference/blocks-data.md',
   'docs/blocks-maps': 'docs/reference/blocks-maps.md',
   'docs/blocks-text': 'docs/reference/blocks-text.md',
@@ -201,7 +200,7 @@ export function buildServer(state) {
     if (!deps.ok) throw new Error(`${name} requires engine node_modules in ${ENGINE} (${deps.detail}); call doctor to inspect requirements or setup to run npm ci.`);
   };
 
-  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, numpy, optional Blender, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, python3, and Blender are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
+  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional NumPy for narration, Blender, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, python3, and Blender are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
     return text(runDoctor({engine: ENGINE, project: state.project}));
   });
   tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, Python packages or Blender; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
@@ -238,7 +237,7 @@ export function buildServer(state) {
   });
   tool('film_new', 'Create films/<slug> and register its PascalCase composition in films/index.tsx.', {
     slug: slugArg, project: projectArg,
-    style: z.union([z.string().trim().min(1), z.number().int().positive()]).optional().describe('Style ID or number. Start with its kit, default duration and score.'),
+    style: z.union([z.string().trim().min(1), z.number().int().positive()]).optional().describe('Style ID or number. Start with its kit, default duration.'),
   }, writes, async ({slug, project, style}) => {
     const p = pick(project);
     const run = await cli(p, ['new', slug, ...(style === undefined ? [] : ['--style', String(style)])]);
@@ -281,12 +280,7 @@ export function buildServer(state) {
     const p = pick(project);
     return result(await cli(p, ['lint', join(filmFolder(p, slug), 'entry.tsx')]));
   });
-  tool('score', 'Generate music and sound effects from films/<slug>/audio.json into <project>/public/audio/generated/<slug>/ (or engine public/audio/generated/<slug>/ for engine samples). Library effects can use external sources.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
-    const p = pick(project);
-    const spec = join(filmFolder(p, slug), 'audio.json');
-    if (!existsSync(spec)) throw new Error(`${slug} has no audio.json; write it with film_files first.`);
-    return result(await cli(p, ['score', spec], {timeout: 15 * MINUTE, extra}));
-  });
+
   tool('art', 'Resolve illustrations from films/<slug>/assets.json (host file, image command, Openverse CC0 library or motif kit) into <project>/public/assets/generated/<slug>/ (or engine public/assets/generated/<slug>/ for engine samples). Library lookup may access external sources.', {slug: slugArg, project: projectArg}, {...writes, openWorldHint: true}, async ({slug, project}, extra) => {
     const p = pick(project);
     requireEngineDeps('art');
@@ -341,7 +335,7 @@ export function buildServer(state) {
     }
   };
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
-  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When audio.json, narration.json, or assets.json exists, normal renders generate audio into <project>/public/audio/generated/<slug>/ and assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
+  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When narration.json or assets.json exists, normal renders generate narration into <project>/public/audio/generated/<slug>/ and assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
     slug: slugArg, frame_range: z.array(z.number().int().min(0)).length(2).optional().describe('[from, to] inclusive'),
     name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem. Defaults to <slug> for a full render or <slug>-<from>-<to> with frame_range.'), concurrency: z.number().int().min(1).max(8).optional(),
     idempotent_frames: z.array(z.number().int().min(0)).min(1).optional().describe('Output frame numbers to render twice and compare; the summary reports the frames checked'),
@@ -482,7 +476,7 @@ export function buildServer(state) {
     id: z.union([z.string().min(1), z.number().int().positive()]).describe('Style ID or catalog number'),
   }, ro, ({id}) => text(getStyle(String(id))));
 
-  tool('read_skill', 'Read Frameforge guidance: a skill (e.g. frameforge-motion), a skill reference (e.g. frameforge-best-practices/bespoke, frameforge-check/review), or an engine reference doc (e.g. docs/audio-score). Without name, lists every name.', {
+  tool('read_skill', 'Read Frameforge guidance: a skill (e.g. frameforge-motion), a skill reference (e.g. frameforge-best-practices/bespoke, frameforge-check/review), or an engine reference doc (e.g. docs/samples-rules). Without name, lists every name.', {
     name: z.string().regex(/^[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
   }, ro, async ({name}) => {
     const names = skillNames();

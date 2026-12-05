@@ -3,7 +3,7 @@
   npm run geo -- examples/samples/<slug>/geo.json [--force]
   python3 scripts/assets/geo.py --self-check
 
-geo.json sits next to the film's audio.json:
+geo.json sits next to the film's entry.tsx:
   {"slug", "items": [{"name": "world", "source": "natural-earth", "layer": countries|land|coastline|lakes, "scale": "110m"|"50m",
                       "filter"?: {"iso_a3": ["KOR", "JPN"]}, "simplify"?: tolerance in degrees}]}
 Files come from the Natural Earth vector repository (https://github.com/nvkelso/natural-earth-vector, geojson/ne_<scale>_<layer>.geojson).

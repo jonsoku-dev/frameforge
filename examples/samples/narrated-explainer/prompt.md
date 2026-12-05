@@ -7,7 +7,7 @@
 - 색: ink `#14213D`, paper `#F3EFE6`, accent `#F08A24`, soft `#D9D4C7`.
 - 글꼴: Gothic A1 900(디스플레이), Noto Sans KR 500/600(UI, 자막).
 - 선 굵기 16px, 모서리 반지름 18px 하나.
-- 목소리: macOS `say` Yuna(ko). 음악은 `audio.json`(warm, 96bpm) 에너지 0.45 이하로 깔고 `<Audio volume={0.45}>`.
+- 목소리: macOS `say` Yuna(ko).
 
 ## 장면표 (절대 프레임, 대사 경계에서만 바뀐다)
 
@@ -26,11 +26,6 @@
 
 - 레일: 모든 대사를 그대로, 하단 10% 안쪽(타이틀 세이프 80% 박스) 가운데, 단어별 노출, 강조어는 accent. 오버레이이므로 장면은 프레임 중앙에 그대로 둔다.
 - 임베드: define 대사의 "집중" 하나만. 이웃 대사에는 두지 않는다.
-
-## 소리
-
-- `voice.wav`는 `narration.json`에서, `music.wav`/`whoosh.wav`/`pop.wav`는 `audio.json`에서 생성. 히트는 4.0초(임베드 등장), 16.5초(숫자 시작)에 soft.
-- 효과음은 MotionProbe(clock, field, formula, bar-total, bar-focus, chart, close-wipe)에서 엔진이 받는다. quiet: 121, 496.
 
 ## 검사 프레임
 

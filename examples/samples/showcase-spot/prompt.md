@@ -6,7 +6,6 @@
 - 색: ink `#121A2B`, paper `#F4F1EA`, accent `#2F5BFF`, soft `#CFD6E6`.
 - 글꼴: Gothic A1 900(디스플레이), Noto Sans KR 500/600(UI).
 - 나레이션: `narration.json` 7줄, macOS `say` Yuna. 장면은 `narration.timing.json`의 줄 시작에서만 바뀐다(`useNarration`).
-- 소리: `audio.json` 120bpm(2초 마디), 음악은 음성 아래로 내려간다(렌더러 덕킹). 효과음은 움직임에서(`MotionSound` move/land).
 
 ## 레버
 

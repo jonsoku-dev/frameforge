@@ -7,7 +7,6 @@
 ## Format
 
 - 1920×1080, 30 fps, 900 frames (30 s). Composition id `DataReel`, entry `entry.tsx`, component `Spot.tsx`. Render port 4322.
-- Sound: `audio.json` (mood `tech`, 120 BPM, D minor). Music at root volume 0.9. Effects come from motion (`MotionSound`); nothing is hand placed.
 
 ## Palette (four colours, no others)
 
@@ -48,15 +47,9 @@ All from `@/blocks` with the shared contract (`frame`, `at`, `out`, `palette`, `
 
 One dominant motion direction, up: the paper field and the ink end card wipe upward, bars grow upward, panels and rows rise. The carrier is the paper stage card: it rides through every cut with a 60 px upward hop while the field behind it wipes up in the other colour (soft, ink, soft, ...) and the headline swaps colour with the field. Each block fades out over its last 8 frames and the next block enters with its own upward motion.
 
-## Audio cues
-
-- Music `/audio/generated/data-reel/music.wav` at 0.9, sections on 2 s bar lines (0, 2, 12, 18, 26, 28, 30 s), energy 0.1 in the last 2 s.
-- Hits at 3.6 s (bars landed, frame 108, the last counter settles there), 11.5 s (race settled, frame 345), 28.0 s (name landed, frame 840).
-- Effects derived from motion: the stage and end-card wipes and the code panel rise (`whoosh`, move, families wipe and card), bar growth and markers (`tick`, land, families shape and card). Quiet frames are the three hits.
-
 ## References and why
 
-- `examples/samples/explainer-patterns/Spot.tsx`: the `Glyphs` mask, `span`, `MotionProbe` and `MotionSound` wiring.
+- `examples/samples/explainer-patterns/Spot.tsx`: the `Glyphs` mask, `span`, `MotionProbe`.
 - `examples/samples/kit-launch/Spot.tsx`: the hard-cut scene switch and the hook-to-stage continuity.
 - `docs/reference/blocks-data.md`: the block contract and props used here.
 

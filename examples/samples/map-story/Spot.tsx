@@ -1,4 +1,4 @@
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {GlyphRise, LogoOutro, MapOutline, Markers, RouteMap, type FeatureCollection, type Fit, type LonLat} from '@/blocks';
 import {Scooter} from '@/assets';
 
@@ -60,10 +60,6 @@ export function MapStory() {
   const head = (at: number, out: number, text: string, y = SIZES.marginY + 20) =>
     <GlyphRise frame={frame} at={at} out={out} palette={night} fonts={fonts} size={SIZES.headline} x={SIZES.marginX + 24} y={y} text={text} />;
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/map-story/music.wav" volume={0.9} />
-    {/* Effects come from the motion probes; quiet frames are the music hits (Korea lit at 210, the dot reaching Jeju at 345, the name at 495). */}
-    <MotionSound src="/audio/generated/map-story/whoosh.wav" role="move" families={['wipe']} quiet={[210, 345, 495]} />
-    <MotionSound src="/audio/generated/map-story/tick.wav" role="land" families={['card', 'shape']} quiet={[210, 345, 495]} />
     <MotionProbe id="map-zoom" value={progress} family="wipe" axis="progress" />
     {frame < AT.name + 14 ? <>
       <MapOutline {...map} at={-2} duration={80} src={geo(WORLD)} stroke={2.5} />
