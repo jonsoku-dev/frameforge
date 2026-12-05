@@ -2,7 +2,6 @@
 
 Replace every TODO below and in the code.
 
-Fill `brief.md` first (request verbatim, intent ledger, engine translation, gaps; `frameforge brief-check TODO-slug` or MCP `brief_check` must PASS); this plan follows its Engine translation and never drops a must or forbid row. A motion-graphics film is bespoke: you write its rendering code (skill `frameforge-best-practices/bespoke`) and hold it to the bar (skill `frameforge-best-practices/showreel`). Nothing in starter templates, docs or examples is a scene, palette or line to reuse.
 
 ## Inputs
 

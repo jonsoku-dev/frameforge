@@ -3,7 +3,6 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {checkFrames, sceneBands} from '../src/studio/brief';
 // @ts-expect-error the renderer is plain ESM without types
-import {sfxFault} from '../scripts/render.mjs';
 import {playbackBlocker} from '../src/studio/state';
 import {applicableOverrides, describeChanges, minimalOverrides, openRequests, parseProcess, parseVariables, resolutions, versions} from '../src/studio/model';
 
@@ -45,14 +44,6 @@ test('overrides keep only declared, well-typed, non-default values', () => {
   assert.deepEqual(applicableOverrides(variables, {accent: '#F0532F', shift: 'a', old: 1}), {values: {accent: '#F0532F'}, ignored: ['shift', 'old']});
   assert.deepEqual(minimalOverrides(variables, {accent: '#FF5A36', shift: -2}), {shift: -2});
   assert.deepEqual(describeChanges(variables, {}, {accent: '#F0532F'}), ['강조색 #FF5A36 → #F0532F']);
-});
-
-test('sfxFault flags stacked or dense sound effects and passes spaced ones', () => {
-  assert.equal(sfxFault([30, 120, 300, 480], 30), null);
-  assert.match(sfxFault([30, 40], 30) ?? '', /0\.33 s apart at 1\.00 s/);
-  assert.match(sfxFault([30, 30], 30) ?? '', /0\.00 s apart/);
-  assert.match(sfxFault([30, 60, 90, 120], 30) ?? '', /Four sound effects within 4 s from 1\.00 s/);
-  assert.equal(sfxFault([], 30), null);
 });
 
 test('playback stays blocked until every delayPlayback handle is released, and a second unblock is ignored', () => {

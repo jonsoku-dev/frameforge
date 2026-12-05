@@ -10,7 +10,7 @@ import {ENGINE} from '../bin/frameforge.mjs';
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
 
-test('the MCP server lists tools and prompts, reads skills, writes only inside a film folder and checks a brief', async () => {
+test('the MCP server lists tools and prompts, reads skills, writes only inside a film folder', async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-')));
   const project = join(scratch, 'project');
   const client = new Client({name: 'mcp-test', version: '0'});
@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 23);
+      ['art', 'audio_snapshot_prepare', 'blender', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 22);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -90,7 +90,6 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       assert.match(tools.find(item => item.name === name)?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);
     }
     assert.deepEqual(tools.find(item => item.name === 'voice')?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: false}, 'voice annotations');
-    assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);
     }
@@ -115,10 +114,6 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(!existsSync(join(scratch, 'x.md')), 'nothing written through the symlink');
     assert.equal((await call('film_files', {slug: '../etc', action: 'list'})).isError, true);
 
-    assert.equal((await call('brief_check', {slug: 'demo-spot'})).isError, true, 'the template brief has no request yet');
-    for (const name of ['brief.md', 'entry.tsx']) await call('film_files', {slug: 'demo-spot', action: 'write', path: name, content: readFileSync(join(ENGINE, 'tests/fixtures/brief', name), 'utf8')});
-    const passed = await call('brief_check', {slug: 'demo-spot'});
-    assert.ok(!passed.isError, body(passed));
     assert.equal((await call('check', {video: '/etc/hosts'})).isError, true, 'check refuses a video outside the project');
   } finally { await client.close(); }
 });

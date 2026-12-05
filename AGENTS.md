@@ -116,7 +116,6 @@ VIDEO_ENTRY=examples/samples/cafe-morning/entry.tsx npm run dev
 | 파일 작업에서 `EPERM`, `EBUSY` | 다른 프로세스(스튜디오, 편집기, 동기화 도구)가 파일을 잡고 있음 | 몇 초 기다렸다 같은 명령을 다시 실행. 계속되면 그 파일을 쓰는 프로세스를 사용자에게 알림 |
 | `Output already exists: ...` | 출력 파일이 이미 있음 | 다른 출력 이름을 쓰거나 기존 파일을 지움 |
 | `Clipped text: ...` | 글자가 마스크 밖으로 잘림 | 작품의 마스크 여유를 늘림. `docs/reference/quality-checks.md` 참고 |
-| `Sound effects ... apart` 또는 `Four sound effects within 4 s` | 효과음이 너무 촘촘함 | `audio.json`의 효과음 간격을 0.5초 이상, 4초에 셋 이하로 고침 |
 | `... requires engine node_modules ... call doctor ... or setup` | 새 클론이나 플러그인 설치 직후 `npm ci`를 아직 실행하지 않음 | MCP `doctor`로 빠진 요건을 확인하고, 승인 후 `setup` 도구를 부르거나 엔진 폴더에서 `npm ci`를 실행 |
 | `vtracer unavailable (install optionally with ...)` | `art.py`가 `FRAMEFORGE_IMAGE_COMMAND` PNG를 벡터화할 때 `vtracer`가 없음(자동 설치하지 않고 PNG를 래스터로 유지) | 벡터화가 필요할 때만 안내된 명령(`python3 -m pip install --user vtracer==0.6.15`)을 직접 실행 |
 

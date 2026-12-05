@@ -273,10 +273,6 @@ export function buildServer(state) {
     writeFileSync(file, content);
     return text(`wrote ${relative(folder, file)} (${Buffer.byteLength(content)} bytes)`);
   });
-  tool('brief_check', 'Check films/<slug>/brief.md: the verbatim request, intent ledger, engine translation and gaps. Report the actual result; superseded numeric requirements can still produce findings.', {slug: slugArg, project: projectArg}, ro, async ({slug, project}) => {
-    const p = pick(project);
-    return result(await cli(p, ['brief-check', filmFolder(p, slug)]));
-  });
   tool('lint', 'Determinism lint of a film (Math.random, clocks, unseeded effects). Prints JSON findings.', {slug: slugArg, project: projectArg}, ro, async ({slug, project}) => {
     const p = pick(project);
     return result(await cli(p, ['lint', join(filmFolder(p, slug), 'entry.tsx')]));
@@ -400,8 +396,8 @@ export function buildServer(state) {
     const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
-  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and brief on a rendered video. pass is true only when every row passes; noFailures is true when no check failed. WARN and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
-    video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and brief rows'), project: projectArg,
+  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
+    video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);
     const file = resolve(p.root, video);
@@ -409,11 +405,11 @@ export function buildServer(state) {
     if (slug) filmFolder(p, slug);
     const run = await cli(p, ['check', file, ...(slug ? ['--film', slug] : []), '--json'], {timeout: 20 * MINUTE, extra});
     try {
-      const rows = z.array(z.object({check: z.string(), status: z.enum(['PASS', 'WARN', 'SKIP', 'FAIL']), detail: z.string()})).min(1).parse(JSON.parse(run.stdout));
+      const rows = z.array(z.object({check: z.string(), status: z.enum(['PASS', 'INFO', 'SKIP', 'FAIL']), detail: z.string()})).min(1).parse(JSON.parse(run.stdout));
       const noFailures = run.code === 0 && rows.every(row => row.status !== 'FAIL');
       return text({pass: noFailures && rows.every(row => row.status === 'PASS'), noFailures, rows}, !noFailures);
     } catch {
-      return run.code === 0 ? text('Invalid check result: expected nonempty PASS/WARN/SKIP/FAIL rows.', true) : result(run);
+      return run.code === 0 ? text('Invalid check result: expected nonempty PASS/INFO/SKIP/FAIL rows.', true) : result(run);
     }
   });
 

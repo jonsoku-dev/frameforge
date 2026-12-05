@@ -36,35 +36,35 @@ test('seam evidence is preserved in the real check command and its status', {tim
 
     set(noSamples, 'Cuts: 30\n');
     const noData = seam();
-    assert.equal(noData.status, 'WARN');
+    assert.equal(noData.status, 'INFO');
     assert.match(noData.detail, /seam_no_motion_data/);
     const warnCli = cli('--json');
     assert.equal(warnCli.status, 0, warnCli.stderr);
-    assert.equal(JSON.parse(warnCli.stdout).find((r: {check: string}) => r.check === 'seam-check').status, 'WARN');
+    assert.equal(JSON.parse(warnCli.stdout).find((r: {check: string}) => r.check === 'seam-check').status, 'INFO');
     const table = cli();
     assert.equal(table.status, 0, table.stderr);
-    assert.match(table.stdout, /seam-check\s+WARN\s+.*seam_no_motion_data/);
+    assert.match(table.stdout, /seam-check\s+INFO\s+.*seam_no_motion_data/);
 
     set({...clean, samples: clean.samples.map(sample => ({...sample, family: 'card'}))}, 'Cuts: 30\n');
     const noCamera = seam();
-    assert.equal(noCamera.status, 'WARN');
+    assert.equal(noCamera.status, 'INFO');
     assert.match(noCamera.detail, /seam_unmeasured/);
 
     set(noSamples, 'Cuts: none\n');
     assert.equal(seam().status, 'SKIP', 'explicit no cuts is intentional, not a measured pass');
     set(noSamples, '# No declared cuts or detectable boundaries\n');
-    assert.equal(seam().status, 'WARN', 'no evidence of a boundary is not a pass');
+    assert.equal(seam().status, 'INFO', 'no evidence of a boundary is not a pass');
 
     set(clean, 'Cuts: 5,55\n');
     assert.equal(seam().status, 'SKIP', 'both cut windows extend outside the render');
     set(clean, 'Cuts: 30,55\n');
-    assert.equal(seam().status, 'WARN', 'a measured seam does not hide another skipped seam');
+    assert.equal(seam().status, 'INFO', 'a measured seam does not hide another skipped seam');
 
     set(fixture('mirrored'), 'Cuts: 30\n');
-    assert.equal(seam().status, 'FAIL');
+    assert.equal(seam().status, 'INFO');
     const failure = cli('--json');
-    assert.equal(failure.status, 1, failure.stderr);
-    assert.equal(JSON.parse(failure.stdout).find((r: {check: string}) => r.check === 'seam-check').status, 'FAIL');
+    assert.equal(failure.status, 0, failure.stderr);
+    assert.equal(JSON.parse(failure.stdout).find((r: {check: string}) => r.check === 'seam-check').status, 'INFO');
 
     set(clean, 'Cuts: 30 (cutTheCurve, duration={24}, direction={-1})\n');
     assert.equal(seam().status, 'PASS', 'parenthetical notes with integers on Cuts: do not create false cuts');

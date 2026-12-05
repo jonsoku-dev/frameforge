@@ -46,7 +46,6 @@ function makeMinimalEngine(dest: string, {includeSource = false} = {}) {
     'mcp/server.bundle.THIRD_PARTY_NOTICES.txt',
     'mcp/video-frames.py',
     'scripts/lint.mjs',
-    'scripts/brief-check.mjs',
     'mcpb/server/index.mjs',
     ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs', 'scripts/audio-guard.mjs'] : []),
   ];
@@ -381,7 +380,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 23, item.label);
+        assert.equal((await client.listTools()).tools.length, 22, item.label);
       } finally {
         await client.close();
       }
@@ -406,7 +405,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'broken-entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 23, item.label);
+        assert.equal((await client.listTools()).tools.length, 22, item.label);
         const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
         assert.equal(doc.required.node_modules.ok, false);
         assert.equal(doc.required.node_modules.status, 'incomplete');
@@ -485,7 +484,7 @@ console.log('simulated npm ci ok in ' + cwd);
   try {
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 23);
+    assert.equal(tools.length, 22);
     const setupTool = tools.find(t => t.name === 'setup');
     assert.deepEqual(setupTool?.inputSchema?.properties ?? {}, {}, 'setup keeps empty input schema {}');
     assert.match(setupTool?.description ?? '', /npm ci/);
@@ -843,7 +842,7 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
 
 test('docs align on 23 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
   const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
-  assert.match(readme, /23개 도구/);
+  assert.match(readme, /22개 도구/);
   assert.doesNotMatch(readme, /22개 도구/);
   assert.doesNotMatch(readme, /20개 도구/);
   assert.doesNotMatch(readme, /art\.py가 `pip install/);

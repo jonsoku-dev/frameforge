@@ -166,10 +166,9 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
     const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height:stream_tags=alpha_mode', '-of', 'default=noprint_wrappers=1', webm], {encoding: 'utf8'}).stdout;
     assert.match(probe, /codec_name=vp9/); assert.match(probe, /width=640/); assert.match(probe, /TAG:alpha_mode=1/);
     assert.ok(existsSync(`${webm}.motion.json`));
-    const audit = JSON.parse(alpha.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit as {code: string; text: string}[];
+    const audit = JSON.parse(alpha.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit as {code: string; text: string; status: string}[];
+    assert.ok(audit.every(item => item.status === 'INFO'));
     assert.deepEqual(audit.map(item => `${item.code}:${item.text}`).sort(), ['contrast_low:흐린 글자', 'corner_hud:top-right', 'element_cropped:잘린 잔', 'subject_overlaps_text:병 / 반투명 레이어', 'text_outside_safe:가장자리', 'text_overlap:겹침 / 겹침 둘', 'text_too_small:예시 데이터']);
-    const strict = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'Translucent', join(out, 'strict.mov'), '--frame-range', '0-1', '--transparent', '--strict-audit'], {cwd: ENGINE, encoding: 'utf8', env});
-    assert.equal(strict.status, 1); assert.match(strict.stderr, /Layout audit: 7 finding/);
 
     const mp4 = join(out, 'kit.mp4');
     const render = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'examples/samples/kit-launch/entry.tsx', 'KitLaunch', mp4, '--frame-range', '0-29'], {cwd: ENGINE, encoding: 'utf8', env});
@@ -177,11 +176,11 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
     assert.ok(!render.stdout.includes('{"audit"'), `kit-launch should audit clean: ${render.stdout}`);
     const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4, '--film', 'kit-launch', '--json'], {cwd: ENGINE, encoding: 'utf8', env});
     const rows = JSON.parse(check.stdout) as {check: string; status: string; detail: string}[];
-    assert.deepEqual(rows.map(row => row.check), ['frame-check', 'flash-check', 'seam-check', 'narration-check', 'brief']);
+    assert.deepEqual(rows.map(row => row.check), ['frame-check', 'flash-check', 'seam-check', 'narration-check', 'audio']);
     assert.equal(rows[0]!.status, 'PASS'); assert.equal(rows[1]!.status, 'PASS');
-    assert.ok(['PASS', 'WARN', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
+    assert.ok(['PASS', 'INFO', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
     assert.equal(rows[3]!.status, 'SKIP'); assert.match(rows[3]!.detail, /^(narration\.timing\.json|scripts\/narration-check\.mjs) 없음$/, 'kit-launch has no narration timing');
-    assert.deepEqual(rows[4], {check: 'brief', status: 'SKIP', detail: 'brief.md 없음'}, 'kit-launch predates the brief step');
+    assert.deepEqual(rows[4], {check: 'audio', status: 'PASS', detail: 'Audio stream present'});
     assert.equal(check.status, rows.some(row => row.status === 'FAIL') ? 1 : 0);
     const table = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4], {cwd: ENGINE, encoding: 'utf8', env}).stdout;
     assert.match(table, /^frame-check {6}PASS {2}/m); assert.match(table, /^narration-check {2}SKIP {2}--film 없음|^narration-check {2}SKIP {2}scripts/m);

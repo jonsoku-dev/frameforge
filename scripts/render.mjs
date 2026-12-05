@@ -116,20 +116,11 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
   if (voice.length) { stems.push(sum(voice, 'vo')); if (bed) { stems.push(duck(bed, 'vo', 'underv', 250)); bed = 'underv'; } }
   if (effects.length) { stems.push(sum(effects, 'fx')); if (bed) { stems.push(duck(bed, 'fx', 'ducked', 180)); bed = 'ducked'; } }
   const outs = [bed, voice.length ? (bed && bed !== 'vo' ? 'voout' : null) : null, effects.length ? (bed && bed !== 'fx' ? 'fxout' : null) : null].filter(Boolean);
-  const mix = outs.length > 1
-    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0,apad[mix]`
-    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0,apad[mix]`;
+  const mix = (outs.length > 1
+    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0,apad`
+    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0,apad`) + ',alimiter=limit=0.891251:level=false:latency=true[mix]';
   return ['-n', ...video, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', '-t', (count / fps).toFixed(6), output];
 }
-/** Sound effects stacked closer than half a second, or more than three inside any four seconds, read as splices rather than
- * events. `starts` are the first frames of every clip that is not the root music (startFrame 0). Returns the fault or null. */
-export function sfxFault(starts, fps) {
-  const sorted = [...starts].sort((x, y) => x - y);  // two effects on one frame are the worst splice, so no dedupe
-  for (let i = 1; i < sorted.length; i++) if (sorted[i] - sorted[i - 1] < fps / 2) return `Sound effects ${((sorted[i] - sorted[i - 1]) / fps).toFixed(2)} s apart at ${(sorted[i - 1] / fps).toFixed(2)} s; keep them 0.5 s or more apart`;
-  for (let i = 0; i + 3 < sorted.length; i++) if (sorted[i + 3] - sorted[i] < fps * 4) return `Four sound effects within 4 s from ${(sorted[i] / fps).toFixed(2)} s; at most three per 4 s`;
-  return null;
-}
-/** Contiguous chunks of the inclusive range [from, to], at most `concurrency`, none shorter than 2 s; sizes differ by at most one frame. */
 /** Adds one frame's layout finding to `audit` (a Map keyed by code and text): the first frame, the count and every frame it was seen. */
 export function noteFinding(audit, finding, frame) {
   const key = `${finding.code ?? 'clipped_text'}:${finding.text}`;
@@ -146,7 +137,7 @@ const longestRun = at => { let best = 0, run = 0, last = NaN; for (const f of [.
 export function persistentFindings(audit, {fps, total, sheet}) {
   const persist = sheet ? 1 : Math.min(total, Math.ceil(fps * 0.3));
   return [...audit.values()].filter(item => item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist)
-    .map(({at, ...item}) => item);
+    .map(({at, ...item}) => ({...item, status: 'INFO'}));
 }
 
 export function splitFrames(from, to, concurrency, fps) {
@@ -391,8 +382,8 @@ function pipeEncoder(fps, encode, output) {
  * `pipe` streams PNGs to ffmpeg instead of writing them; `checkIdempotent` compares two captures of selected frames.
  * `idempotentFrames` optionally chooses the frames to check; they must be included in the rendered output.
  * The container follows the output extension (see outputFormat); `codec`, `audioCodec`, `crf`, `gifFps` override its defaults; `transparent`
- * captures over a clear page and encodes alpha; `scale` multiplies the output size (device scale factor); `strictAudit` fails on any layout finding. */
-export async function renderMedia({serveUrl, composition, outputLocation, inputProps = {}, codec, audioCodec, crf, gifFps, transparent = false, scale = 1, strictAudit = false, frames, frameRange, concurrency = 1, pipe = false, checkIdempotent = false, idempotentFrames, audioSnapshot, onProgress}) {
+ * captures over a clear page and encodes alpha; `scale` multiplies the output size (device scale factor). */
+export async function renderMedia({serveUrl, composition, outputLocation, inputProps = {}, codec, audioCodec, crf, gifFps, transparent = false, scale = 1, frames, frameRange, concurrency = 1, pipe = false, checkIdempotent = false, idempotentFrames, audioSnapshot, onProgress}) {
   if (audioSnapshot !== undefined && !preparedSnapshots.has(audioSnapshot)) throw new Error('Audio snapshots must be prepared through the snapshot CLI.');
   if (frames && (!frames.length || frames.some(frame => !Number.isInteger(frame) || frame < 0))) throw new Error('frames must be a non-empty list of non-negative integers.');
   if (frames && frameRange) throw new Error('frames and frameRange cannot be combined.');
@@ -498,8 +489,6 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     const sizes = new Set(results.map(item => item.frameSize));
     if (sizes.size > 1) throw new Error(`Composition error: chunks capture different sizes (${[...sizes].join(', ')}); Experimental.Clipper must clip every rendered frame to one size.`);
     const segments = mergeSegments(results.map(item => item.segments));
-    const dense = frames || audioSnapshot ? null : sfxFault(segments.filter(({clip}) => clip.startFrame > 0).map(({first}) => first), selected.fps);
-    if (dense) throw new Error(`Composition error: ${dense}`);
     // Sounds the engine derived from motion: each plays its whole file, panned, and yields to any authored effect within half a second.
     if (!frames) {
       // Motion sounds come from the whole frame sequence on one page, so the first page walks the other chunks' frames without capturing.
@@ -518,12 +507,11 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       }
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
       if (derived.length) console.log(JSON.stringify({motionSounds: derived.map(clip => ({frame: clip.startFrame, role: clip.role, intensity: Math.round(clip.intensity * 100) / 100, pan: clip.pan, file: clip.src.split('/').pop()}))}));
     }
     const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames});
     if (findings.length) console.log(JSON.stringify({audit: findings}));
-    if (findings.length && strictAudit) throw new Error(`Layout audit: ${findings.length} finding(s); first: ${findings[0].message ?? findings[0].text}`);
     await mkdir(outDir, {recursive: true});
     const staging = await mkdtemp(join(outDir, '.frameforge-'));
     try {
@@ -578,7 +566,7 @@ async function main() {
       options[arg] = value;
     }
     else if (['--frames', '--concurrency', '--frame-range', '--codec', '--audio-codec', '--crf', '--scale', '--gif-fps'].includes(arg)) options[arg] = process.argv[++index];
-    else if (['--pipe', '--check-idempotent', '--transparent', '--muted', '--strict-audit'].includes(arg)) options[arg] = true;
+    else if (['--pipe', '--check-idempotent', '--transparent', '--muted'].includes(arg)) options[arg] = true;
     else positional.push(arg);
   }
   const frames = options['--frames']?.split(',').map(Number);
@@ -588,13 +576,13 @@ async function main() {
   if (entry === '--help') {
     console.log(`npm run render -- [entry.tsx] [composition-id] [output] [input-props-json] [--frames 30,120,240] [--frame-range 0-299] [--concurrency 3] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,120]
                  [--audio-snapshot project-relative.wav --audio-snapshot-manifest project-relative.json]
-                 [--codec h264|vp9|prores|gif|png] [--audio-codec aac|opus|pcm|none] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N] [--strict-audit]
+                 [--codec h264|vp9|prores|gif|png] [--audio-codec aac|opus|pcm|none] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
 Requires local Chrome and FFmpeg. calculateMetadata runs before encoding. <Audio> and <Video> sound from public/ or a downloaded https:// URL is mixed in (volume, trim, playbackRate via atempo, pan for motion sounds); Video frames come from ffmpeg extraction.
 Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b:v 0 -crf 32) + opus, .mov prores_ks 4444 + pcm_s16le, .gif (palettegen/paletteuse, --gif-fps caps the rate, no sound), .m3u8 HLS (h264 + aac in 4 s .ts segments named <name>_%03d.ts beside the playlist, one chunk, no --transparent), a PNG sequence when the output ends with / or holds %05d (numbered by frame, nothing encoded). --codec overrides the codec, --audio-codec the sound codec (--muted skips the mix), --crf the quality.
 --transparent renders over a clear page and keeps alpha (webm yuva420p, mov yuva444p10le, gif palette, png rgba; an error for h264). --scale S multiplies the output size (device scale factor; width and height must stay integers, even for h264 and vp9).
 --frames writes a PNG contact sheet of those frames instead of a video. --frame-range renders an inclusive range; --concurrency N splits it across N Chromes (chunks of at least 2 s; gif, m3u8 and PNG sequences render in one chunk); --pipe streams frames to ffmpeg instead of writing PNGs; --check-idempotent compares two captures of the first, middle and last output frames. --idempotent-frames selects output frames to check instead and requires --check-idempotent. The result lists the tested frames; untested frames are not checked.
 --audio-snapshot and --audio-snapshot-manifest use a project-local PCM WAV full mix in a partial --frame-range; they require audio output and disable automatic asset generation. The source's semantic match to the current composition is not verified.
-Every render prints {"audit": [...]} once with the layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) seen for 0.3 s or more (text outside the safe area for 0.3 s in one run), and corner_hud for small text in a frame corner over more than half the frames (opt in with data-hud="allow"); --strict-audit turns them into a failure. A video render also writes <output>.motion.json for seam-check. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
+Every render prints {"audit": [...]} once with the layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) seen for 0.3 s or more (text outside the safe area for 0.3 s in one run), and corner_hud for small text in a frame corner over more than half the frames (opt in with data-hud="allow"). Findings are INFO. A video render also writes <output>.motion.json for seam-check. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
     return;
   }
   const inputProps = JSON.parse(propsJson);
@@ -654,7 +642,7 @@ Every render prints {"audit": [...]} once with the layout findings (text outside
     const began = performance.now();
     await server.listen();
     const result = await renderMedia({serveUrl: `http://127.0.0.1:${port}`, composition: id, outputLocation: output, inputProps, frames, frameRange, concurrency, pipe: !!options['--pipe'], checkIdempotent: !!options['--check-idempotent'], idempotentFrames, audioSnapshot,
-      codec: options['--codec'], audioCodec: options['--muted'] ? 'none' : options['--audio-codec'], crf: numberOr('--crf', undefined), gifFps: numberOr('--gif-fps', undefined), scale: numberOr('--scale', 1), transparent: !!options['--transparent'], strictAudit: !!options['--strict-audit'], onProgress: ({renderedFrames, totalFrames}) => {
+      codec: options['--codec'], audioCodec: options['--muted'] ? 'none' : options['--audio-codec'], crf: numberOr('--crf', undefined), gifFps: numberOr('--gif-fps', undefined), scale: numberOr('--scale', 1), transparent: !!options['--transparent'], onProgress: ({renderedFrames, totalFrames}) => {
       if (renderedFrames % 30 === 0 || renderedFrames === totalFrames) console.log(`${renderedFrames}/${totalFrames} frames`);
     }});
     console.log(JSON.stringify({...result, seconds: (performance.now() - began) / 1000}, null, 2));

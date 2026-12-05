@@ -62,7 +62,7 @@ test('init + new scaffolds clean project files without self-replacements, templa
     assert.deepEqual(files, ['Spot.tsx', 'audio.json', 'brief.md', 'entry.tsx', 'prompt.md']);
     const selfReplace = /\b(?:change|rename|replace)\s+`?([^\s`]+)`?\s+to\s+`?\1`?/i;
     const leftovers = ['_template', 'template.audio.json', '/audio/generated/template/', 'TemplateSpot', '"slug": "template"', 'TODO-slug'];
-    const repoInternal = ['Copy this folder', 'examples/samples', 'renders/samples', 'node bin/frameforge.mjs', 'npm run brief-check', 'docs/samples/rules.md', 'skills/frameforge-'];
+    const repoInternal = ['Copy this folder', 'examples/samples', 'renders/samples', 'node bin/frameforge.mjs', 'docs/samples/rules.md', 'skills/frameforge-'];
     for (const file of files) {
       const content = readFileSync(join(filmDir, file), 'utf8');
       assert.doesNotMatch(content, selfReplace, `${file} must not contain a self-referential "A to A" rename instruction`);

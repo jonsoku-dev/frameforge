@@ -1003,6 +1003,10 @@ def validate(s, path):
     need(all(x.get('preset') is None or x['preset'] in SFX for x in sfx), 'sfx preset must be one of ' + ', '.join(SFX))
     need(all(x.get('source', 'auto') in ('auto', 'library', 'synth') for x in sfx), 'sfx source must be auto, library or synth')
     need(all(x.get('variant', 1) in (1, 2, 3) and num(x.get('length', 1)) and 0.05 <= x.get('length', 1) <= 10 for x in sfx), 'sfx variant must be 1..3 and length 0.05..10 seconds')
+    need(all(num(x.get('peakDb', sfx_sources.PEAK_DB)) and -60 <= x.get('peakDb', sfx_sources.PEAK_DB) <= 0 for x in sfx),
+         'sfx peakDb must be -60..0 dBFS')
+    need(all(num(x.get('pitchSemitones', 0)) and -24 <= x.get('pitchSemitones', 0) <= 24 for x in sfx),
+         'sfx pitchSemitones must be -24..24')
     names = [x['name'] for x in sfx]
     need(len(set(names)) == len(names) and 'music' not in names, 'sfx names must be unique and not "music"')
     need(isinstance(s.get('seed'), int), 'seed must be an integer')

@@ -5,7 +5,7 @@ Providers, in order (an entry's `source` pins one; `auto` tries them in this ord
             CC0 only unless FRAMEFORGE_SFX_LICENSES=cc0,by; results are Freesound hq mp3 previews (128 kbps ceiling)
   synth     the procedural presets in score.py
 Every source goes through the same conditioning: decode to 48 kHz stereo, trim to the onset so the transient lands on
-the frame, cap the length, tail fade, high-pass, one peak level. The choice is pinned in <folder>/sfx.json so a later
+the frame, cap the length, tail fade, high-pass, and set the peak level. The choice is pinned in <folder>/sfx.json so a later
 run reuses the file without the network; a network failure falls back to synth and says so in the manifest.
 """
 import hashlib, json, os, re, subprocess, urllib.error, urllib.parse, urllib.request
@@ -129,10 +129,19 @@ def resolve(spec, entry, folder, tmp, synth, generation, manifest, allow_engine=
         x = synth(preset, entry.get('variant', 1), entry.get('length') or score.SFX[preset][1])
         x = x if x.ndim == 2 else np.stack([x, x])
         record.update(provider='synth', preset=preset)
-    x, trimmed = condition(x, length if intent else (entry.get('length') or score.SFX[preset_for(entry)][1]))
+    pitch = entry.get('pitchSemitones', 0)
+    if pitch:
+        rate = round(score.SR * 2 ** (pitch / 12))
+        raw_samples = subprocess.run(
+            [score.FFMPEG, '-v', 'error', '-f', 'f32le', '-ac', '2', '-ar', str(rate), '-i', '-',
+             '-ar', str(score.SR), '-f', 'f32le', '-'],
+            input=x.T.astype('<f4').tobytes(), capture_output=True, check=True,
+        ).stdout
+        x = np.frombuffer(raw_samples, '<f4').reshape(-1, 2).T.astype(np.float64)
+    x, trimmed = condition(x, length)
     record.update(onset_trim_ms=trimmed, seconds=round(x.shape[1] / score.SR, 3))
     dst = os.path.join(tmp, name + '.wav')
-    score.write(dst, x, PEAK_DB)
+    score.write(dst, x, entry.get('peakDb', PEAK_DB))
     replace_in_dir(dst, folder, wav_name, engine=score.ROOT, allow_engine=allow_engine)
     return record
 
@@ -173,4 +182,11 @@ if __name__ == '__main__':  # self-check: python3 scripts/assets/sfx.py
         assert record['provider'] == 'synth' and record['preset'] == 'click' and record['fallback'].startswith('library unavailable'), record
         with _wave.open(os.path.join(folder, 'tap.wav')) as w:
             assert w.getnchannels() == 2 and w.getframerate() == 48000 and abs(w.getnframes() / 48000 - 0.6) < 0.01, w.getnframes()
+        resolve({}, {'name': 'up', 'preset': 'click', 'source': 'synth', 'length': 0.2,
+                     'pitchSemitones': 12, 'peakDb': -6}, folder, tmp, tone, 'v2', {})
+        with _wave.open(os.path.join(folder, 'up.wav')) as w:
+            signal = np.frombuffer(w.readframes(w.getnframes()), '<i2')[::2].astype(float)
+            frequency = np.abs(np.fft.rfft(signal)).argmax() * score.SR / len(signal)
+            assert abs(frequency - 880) < 10, frequency
+            assert abs(20 * np.log10(np.abs(signal).max() / 32767) + 6) < 0.01
     print('sfx self-check ok (synth rules, conditioning, offline library fallback to synth)')

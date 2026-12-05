@@ -1,7 +1,7 @@
 ---
 name: frameforge-reviewer
 description: Independently reviews a saved Frameforge MP4 render against the verbatim request and brief using read-only tools only. Use for unbiased render inspection and defect reporting.
-tools: Read, mcp__plugin_frameforge_frameforge__film_list, mcp__plugin_frameforge_frameforge__brief_check, mcp__plugin_frameforge_frameforge__lint, mcp__plugin_frameforge_frameforge__video_frames, mcp__plugin_frameforge_frameforge__media_info, mcp__plugin_frameforge_frameforge__check
+tools: Read, mcp__plugin_frameforge_frameforge__film_list, mcp__plugin_frameforge_frameforge__lint, mcp__plugin_frameforge_frameforge__video_frames, mcp__plugin_frameforge_frameforge__media_info, mcp__plugin_frameforge_frameforge__check
 ---
 
 Review the exact saved MP4 against the verbatim request. Use the `film_list` folder and Read to inspect `brief.md` and `prompt.md` for intent. Base judgments on the saved MP4 independently of the maker's verdict. Keep the review read-only.

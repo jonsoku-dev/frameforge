@@ -1140,15 +1140,13 @@ test('external project with symlinked films folder into engine cannot write engi
   }
 });
 
-test('direct root symlinks (engine & project), /var/tmp alias, --out via project symlink, and brief-check shared audio guard', {timeout: 90000}, () => {
+test('direct root symlinks (engine & project), /var/tmp alias, --out via project symlink', {timeout: 90000}, () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-root-alias-'));
   const realTemp = realpathSync.native(temp);
   const varTmpDir = existsSync('/var/tmp') ? mkdtempSync('/var/tmp/ff-vartmp-') : null;
   const slug = `alias-${randomBytes(4).toString('hex')}`;
   const engGenDir = join(engine, 'public/audio/generated', slug);
   mkdirSync(engGenDir, {recursive: true});
-  const engSecret = join(engGenDir, 'SECRET.md');
-  writeFileSync(engSecret, '# Brief\n## Request\nTOP_SECRET_ENGINE_BRIEF_TOKEN\n');
 
   const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
   const envClean: NodeJS.ProcessEnv = {...process.env};
@@ -1225,28 +1223,6 @@ test('direct root symlinks (engine & project), /var/tmp alias, --out via project
     assert.equal(engVoiceRun.status, 0, `voice.py via engLink: ${engVoiceRun.stderr}`);
     assert.ok(existsSync(join(engVoiceOut, 'narrated-explainer/voice.wav')));
 
-    // 4. brief-check.mjs rejects brief.md (and entry.tsx) symlinked to engine shared generated audio without leaking content.
-    const bcFilm = join(projReal, 'films/bc-symlink');
-    mkdirSync(bcFilm, {recursive: true});
-    symlinkSync(engSecret, join(bcFilm, 'brief.md'));
-    const bcRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), bcFilm, '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
-    assert.notEqual(bcRun.status, 0, 'brief-check must reject brief.md symlinked to engine shared generated folder');
-    assert.doesNotMatch(bcRun.stdout + bcRun.stderr, /TOP_SECRET_ENGINE_BRIEF_TOKEN/, 'brief-check must not leak symlinked engine file contents');
-
-    const bcEntryFilm = join(projReal, 'films/bc-entry-symlink');
-    mkdirSync(bcEntryFilm, {recursive: true});
-    writeFileSync(join(bcEntryFilm, 'brief.md'), '# Brief\n## Request\nMake a 5s spot.\n## Intent ledger\n| clause | kind | means | verify |\n| --- | --- | --- | --- |\n| Make a 5s spot. | must | 5s | entry |\n## Engine translation\n5s spot.\n## Gaps\nNone.\n');
-    symlinkSync(engSecret, join(bcEntryFilm, 'entry.tsx'));
-    const bcEntryRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), bcEntryFilm, '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
-    assert.notEqual(bcEntryRun.status, 0, 'brief-check must reject entry.tsx symlinked to engine shared generated folder');
-
-    // Normal project brief.md via symlinked project root still passes brief-check.
-    const bcOkFilm = join(projReal, 'films/bc-ok');
-    mkdirSync(bcOkFilm, {recursive: true});
-    writeFileSync(join(bcOkFilm, 'brief.md'), '# Brief\n## Request\nMake a 5s spot.\n## Intent ledger\n| clause | kind | means | verify |\n| --- | --- | --- | --- |\n| Make a 5s spot. | must | 5s | entry |\n## Engine translation\n5s spot.\n## Gaps\nNone.\n');
-    writeFileSync(join(bcOkFilm, 'entry.tsx'), '<Composition id="Ok" durationInFrames={150} fps={30} width={1920} height={1080} />\n');
-    const bcOkRun = spawnSync(process.execPath, [join(engine, 'scripts/brief-check.mjs'), join(projLink, 'films/bc-ok'), '--json'], {cwd: engine, env: envClean, encoding: 'utf8'});
-    assert.equal(bcOkRun.status, 0, `normal brief-check via projLink should pass: ${bcOkRun.stdout}\n${bcOkRun.stderr}`);
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;

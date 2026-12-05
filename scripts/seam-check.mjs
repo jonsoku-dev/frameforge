@@ -203,7 +203,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const window = flag('--window') ? Number(flag('--window')) : undefined;
     const report = checkSeams(samples, boundaries, {...(window ? {window} : {}), fps: dump.fps ?? 30, width: Number(flag('--width') ?? 1920), height: Number(flag('--height') ?? 1080), from: dump.from ?? 0, to: dump.to ?? Infinity});
     const errors = report.findings.filter(f => f.severity === 'error').length;
-    if (args.includes('--json')) console.log(JSON.stringify({...report, source: file, errors}));
+    if (args.includes('--json')) console.log(JSON.stringify({...report, source: file, errors, audioExpected: dump.audioExpected}));
     else {
       console.log(`${file}: ${report.boundaries.length} seam(s) checked${report.skipped.length ? `, ${report.skipped.length} outside frames ${dump.from}-${dump.to} (${report.skipped.join(', ')})` : ''}${report.current ? `, current ${report.current}` : ''}`);
       for (const v of report.vectors) console.log(`  frame ${v.boundary}: out ${fmt(v.out)}  in ${fmt(v.in)}`);

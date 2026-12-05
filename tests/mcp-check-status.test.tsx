@@ -11,7 +11,7 @@ import {ENGINE} from '../bin/frameforge.mjs';
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
 
-test('MCP check separates all-pass, warnings, intentional skips and failures', {timeout: 90000}, async () => {
+test('MCP check separates all-pass, advisories, intentional skips and failures', {timeout: 90000}, async () => {
   const project = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-check-status-')));
   const folder = join(project, 'films', 'check');
   const video = join(project, 'video.mp4');
@@ -22,7 +22,7 @@ test('MCP check separates all-pass, warnings, intentional skips and failures', {
   try {
     mkdirSync(folder, {recursive: true});
     writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'films'}));
-    for (const name of ['brief.md', 'entry.tsx']) writeFileSync(join(folder, name), readFileSync(join(ENGINE, 'tests/fixtures/brief', name)));
+    writeFileSync(join(folder, 'entry.tsx'), readFileSync(join(ENGINE, 'tests/fixtures/brief/entry.tsx')));
     writeFileSync(join(folder, 'narration.timing.json'), JSON.stringify({slug: 'check', lines: [], totalMs: 0}));
     const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30', '-t', '2', '-pix_fmt', 'yuv420p', '-y', video], {encoding: 'utf8'});
     assert.equal(encoded.status, 0, encoded.stderr);
@@ -44,7 +44,7 @@ test('MCP check separates all-pass, warnings, intentional skips and failures', {
     assert.equal(warn.result.isError, false);
     assert.equal(warn.value.pass, false);
     assert.equal(warn.value.noFailures, true);
-    assert.equal(warn.value.rows.find(row => row.check === 'seam-check')?.status, 'WARN');
+    assert.equal(warn.value.rows.find(row => row.check === 'seam-check')?.status, 'INFO');
 
     const noCuts = await check({...clean, samples: []}, 'Cuts: none\n');
     assert.equal(noCuts.result.isError, false);
@@ -52,11 +52,15 @@ test('MCP check separates all-pass, warnings, intentional skips and failures', {
     assert.equal(noCuts.value.noFailures, true);
     assert.deepEqual(noCuts.value.rows.find(row => row.check === 'seam-check'), {check: 'seam-check', status: 'SKIP', detail: 'Cuts: none'});
 
-    const failed = await check(fixture('mirrored'), 'Cuts: 30\n');
+    const mirrored = await check(fixture('mirrored'), 'Cuts: 30\n');
+    assert.equal(mirrored.value.rows.find(row => row.check === 'seam-check')?.status, 'INFO');
+    assert.equal(mirrored.value.noFailures, true);
+
+    const failed = await check({...clean, audioExpected: true}, 'Cuts: 30\n');
     assert.equal(failed.result.isError, true);
     assert.equal(failed.value.pass, false);
     assert.equal(failed.value.noFailures, false);
-    assert.equal(failed.value.rows.find(row => row.check === 'seam-check')?.status, 'FAIL');
+    assert.equal(failed.value.rows.find(row => row.check === 'audio')?.status, 'FAIL');
   } finally {
     await client.close();
     rmSync(project, {recursive: true, force: true});

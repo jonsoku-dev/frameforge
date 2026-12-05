@@ -1,6 +1,6 @@
 # TODO-slug
 
-Engine brief: written first, before `prompt.md`. It turns the user's request into the engine's vocabulary without losing any of it. `frameforge brief-check TODO-slug` (or MCP `brief_check`) must PASS before the Concept and the Structure table.
+Engine brief: written first, before `prompt.md`. It turns the user's request into the engine's vocabulary without losing any of it.
 
 ## Request
 
@@ -8,7 +8,7 @@ Engine brief: written first, before `prompt.md`. It turns the user's request int
 
 ## Intent ledger
 
-<!-- One row per clause of the request; together the quoted clauses cover every word of it (brief-check fails on a sentence left over).
+<!-- One row per clause of the request; together the quoted clauses cover every word of it.
 kind: must (stated requirement), forbid (stated ban), taste (stated preference; honoured unless it conflicts with a must), implied (what the genre expects but nobody said, e.g. "showreel" -> variety and a name card, "launch video" -> a product reveal; never overrides a stated clause).
 means: the concrete engine means (the rendering technique you will write, a seam, an audio.json field, a size/fps/duration value).
 verify: where it shows (scene row and frame range) or the check that proves it (frame-check, audit corner_hud, brief duration, ...).
