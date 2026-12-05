@@ -17,6 +17,8 @@ Determinism (one Blender process per shot, factory startup):
   look None, exposure 0, gamma 1; PNG 8-bit, every use_stamp_* flag off (stamp metadata differed between identical renders).
 """
 import json, math, os, sys, tempfile
+from struct import unpack
+from urllib.parse import unquote
 
 try:
     import bpy, mathutils
@@ -296,8 +298,36 @@ def uses_scan(subject, _generated=None):
     return subject['kind'] == 'builtin' and subject['builtin'] == 'head' and subject.get('scan', True) is not False and audio_guard.has_safe_shared_scan(_engine_root())
 
 
-def import_gltf(path, scale, rotation):
+def check_gltf_inputs(path, allow_engine):
+    if allow_engine:
+        return
+    import audio_guard
+    engine = _engine_root()
+    audio_guard.reject_engine_generated_asset_read(engine, path, allow_engine)
+    with open(path, 'rb') as file:
+        header = file.read(20)
+        if header.startswith(b'glTF'):
+            if len(header) != 20:
+                raise ValueError(f'Truncated GLB header: {path}')
+            _, _, _, length, kind = unpack('<4sIII4s', header)
+            if kind != b'JSON' or length > os.fstat(file.fileno()).st_size - file.tell():
+                raise ValueError(f'Invalid GLB JSON chunk: {path}')
+            model = json.loads(file.read(length))
+        else:
+            file.seek(0)
+            model = json.load(file)
+    for group in ('buffers', 'images'):
+        for item in model.get(group, []):
+            uri = item.get('uri')
+            if uri and not (uri.startswith('data:') and ';base64,' in uri):
+                # Match Blender's path decoding for external buffers and images.
+                filename = os.path.normpath(unquote(uri.replace('\\', '/')))
+                audio_guard.reject_engine_generated_asset_read(engine, os.path.join(os.path.dirname(path), filename), allow_engine)
+
+
+def import_gltf(path, scale, rotation, allow_engine=True):
     """Imports a glTF, normalised so its largest side is 2 × scale and its box is centred on the origin, under one root."""
+    check_gltf_inputs(path, allow_engine)
     bpy.ops.import_scene.gltf(filepath=path)
     objects = [obj for obj in bpy.context.selected_objects if obj.type == 'MESH']
     root = bpy.data.objects.new('subject', None)
@@ -321,7 +351,7 @@ def make_subject(shot, spec_dir, generated, project_root=None, allow_engine=True
     scale = float(subject['scale'])
     if uses_scan(subject, generated):
         # The scanned bust is 2 units at scale 1 like a glTF; 1.2 makes it as tall as the sculpted head (2.4).
-        objects = import_gltf(scan_path(generated), 1.2 * scale, subject['rotation'])
+        objects = import_gltf(scan_path(generated), 1.2 * scale, subject['rotation'], allow_engine=allow_engine)
         for obj in objects:
             obj['role'] = 'body'
         return objects
@@ -339,6 +369,7 @@ def make_subject(shot, spec_dir, generated, project_root=None, allow_engine=True
     if subject['kind'] == 'script':
         import importlib.util
         path = os.path.join(spec_dir, subject['script'])
+        audio_guard.reject_engine_generated_asset_read(_engine_root(), path, allow_engine)
         module_spec = importlib.util.spec_from_file_location('frameforge_shot', path)
         module = importlib.util.module_from_spec(module_spec)
         module_spec.loader.exec_module(module)
@@ -351,7 +382,7 @@ def make_subject(shot, spec_dir, generated, project_root=None, allow_engine=True
         _, _, src_path = audio_guard.safe_nested_file(generated, subject['src'], engine=_engine_root(), project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
         if not src_path or not os.path.isfile(src_path):
             raise FileNotFoundError(f"Missing model file under generated assets: {subject['src']}")
-        objects = import_gltf(src_path, scale, subject['rotation'])
+        objects = import_gltf(src_path, scale, subject['rotation'], allow_engine=allow_engine)
         if shot.get('material') and not shot.get('look'):
             material = make_material(shot['material'])
             for obj in objects:
@@ -392,6 +423,7 @@ def hdri_path(name, generated, project_root=None, allow_engine=True):
     _, _, target = audio_guard.safe_nested_file(generated, name, engine=_engine_root(), project_root=project_root, allow_engine=allow_engine, create_dirs=False, category='assets')
     if not target or not os.path.isfile(target):
         raise FileNotFoundError(f'Missing HDRI file under generated assets: {name}')
+    audio_guard.reject_engine_generated_asset_read(_engine_root(), target, allow_engine)
     return target
 
 
@@ -586,6 +618,7 @@ def setup(spec_path, shot_name):
     owner_kind, project_root = audio_guard._owner_of_spec(root, spec_path)
     allow_engine = audio_guard.is_engine_project(root, project_root)
     spec_dir, spec_name = os.path.split(os.path.realpath(spec_path))
+    audio_guard.reject_engine_generated_asset_read(root, os.path.join(spec_dir, spec_name), allow_engine)
     with audio_guard.open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
         spec = json.load(f)
     shot = merged(next(s for s in spec['shots'] if s['name'] == shot_name))

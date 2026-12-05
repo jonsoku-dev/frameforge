@@ -275,6 +275,30 @@ def shared_cache_dir(engine, name):
     return target
 
 
+def reject_engine_generated_asset_read(engine, path, allow_engine):
+    """Reject engine-generated asset inputs for external specs, using the file's real location."""
+    if allow_engine:
+        return
+    target = os.path.realpath(path)
+    if not _is_within_entity(_engine_generated_root(engine, 'assets'), target):
+        return
+    for name in SHARED_ASSET_CACHE_SLUGS:
+        try:
+            cache = shared_cache_dir(engine, name)
+        except SystemExit:
+            continue
+        if _is_within_entity(cache, target):
+            return
+    raise SystemExit(f'External project access to engine public/assets/generated/ is disabled: {path}')
+
+
+def reject_engine_generated_asset_request(engine, request, allow_engine):
+    """Check the filesystem path that urllib would open for a file request."""
+    if not allow_engine and request.type == 'file':
+        from urllib.request import url2pathname
+        reject_engine_generated_asset_read(engine, url2pathname(request.selector), allow_engine)
+
+
 def ensure_safe_cache_dir(engine, name):
     """Create `<engine>/.cache/<name>` step-by-step without following symlinks and return its real path."""
     target = shared_cache_dir(engine, name)

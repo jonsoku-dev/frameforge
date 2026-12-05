@@ -5,11 +5,12 @@ import {copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync
 import {createServer as createHttpServer, request as httpRequest} from 'node:http';
 import {createServer as createNetServer} from 'node:net';
 import {tmpdir} from 'node:os';
-import {basename, join, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 import test from 'node:test';
+import {pathToFileURL} from 'node:url';
 import {
   externalProject, GENERATED_ASSET_TYPES, isSharedGeneratedAssetSlug, parseGeneratedAssetPath,
-  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, resolveGeneratedAsset, sameEntity, sharedGeneratedAsset,
+  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity, sharedGeneratedAsset,
 } from '../scripts/audio-guard.mjs';
 // @ts-expect-error render.mjs has no declaration file (tests/tooling.test.tsx imports it the same way)
 import {encodeArgs} from '../scripts/render.mjs';
@@ -262,6 +263,9 @@ test('Node audio-guard.mjs and Python audio_guard.py agree on asset owner classi
   const realTemp = realpathSync.native(temp);
   const nestedInEngine = mkdtempSync(join(engine, 'guard-asset-parity-nested-'));
   const engLinkDir = mkdtempSync(join(engine, 'guard-asset-parity-link-'));
+  const slug = `read-parity-${randomBytes(4).toString('hex')}`;
+  const engineAssets = join(engine, 'public/assets/generated', slug);
+  const cacheAsset = join(engine, '.cache/frameforge-scans', `${slug}.svg`);
   const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
   delete process.env.FRAMEFORGE_PROJECT;
   delete process.env.VIDEO_ENTRY;
@@ -366,12 +370,98 @@ print(json.dumps(out))
         assert.equal(py.dest, null, `Python rejected/orphan must have no default assets dest: ${label}`);
       }
     }
+
+    mkdirSync(engineAssets, {recursive: true});
+    mkdirSync(join(engine, '.cache/frameforge-scans'), {recursive: true});
+    const engineAsset = join(engineAssets, 'fixture.svg');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>read parity fixture</title><rect width="10" height="10" fill="#ff0000"/></svg>';
+    writeFileSync(engineAsset, svg);
+    writeFileSync(cacheAsset, svg);
+    symlinkSync(engineAsset, join(projReal, 'asset-link.svg'));
+    const reading = [
+      ['absolute', engineAsset],
+      ['relative', relative(projReal, engineAsset)],
+      ['project symlink', 'asset-link.svg'],
+      ['long s', join(engine, 'public/a\u017f\u017fets/generated', slug, 'fixture.svg')],
+      ['uppercase', join(engine, 'public/ASSETS/generated', slug, 'fixture.svg')],
+      ['shared cache', cacheAsset],
+    ] as const;
+    delete process.env.FRAMEFORGE_PROJECT;
+    for (const [label, authored] of reading) {
+      const candidate = resolve(projReal, authored);
+      const blocked = sameEntity(candidate, engineAsset);
+      if (blocked) assert.throws(() => rejectEngineGeneratedMedia(engine, candidate, projSpecReal), /engine public\/assets\/generated/, label);
+      else assert.doesNotThrow(() => rejectEngineGeneratedMedia(engine, candidate, projSpecReal), label);
+      assert.equal(pyEval(`
+try:
+    audio_guard.reject_engine_generated_asset_read(${JSON.stringify(engine)}, ${JSON.stringify(candidate)}, False)
+except SystemExit as e:
+    print(json.dumps("engine public/assets/generated" in str(e)))
+else:
+    print("false")
+`), blocked, `Python read guard: ${label}`);
+      const spec = JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+        assets: [{name: 'hero', intent: 'fixture', source: 'host', file: authored, recolor: false}]});
+      writeFileSync(projSpecReal, spec);
+      const output = join(projReal, 'public/assets/generated', slug, 'hero.svg');
+      const result = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), projSpecReal], {cwd: engine, env: cleanEnv(), encoding: 'utf8'});
+      assert.equal(result.status, blocked || !existsSync(candidate) ? 1 : 0, `${label}: ${result.stderr}`);
+      if (blocked) assert.match(result.stderr, /engine public\/assets\/generated/, label);
+      assert.equal(existsSync(output), !blocked && existsSync(candidate), label);
+    }
+    writeFileSync(projSpecReal, JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+      assets: [{name: 'command', intent: 'fixture', source: 'image-command'}]}));
+    const commandResult = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), projSpecReal], {
+      cwd: engine, encoding: 'utf8', env: cleanEnv({
+        FRAMEFORGE_IMAGE_COMMAND: "node -e 'console.log(process.env.FF_TEST_HOST_RESULT)'",
+        FF_TEST_HOST_RESULT: JSON.stringify({paths: [engineAsset]}),
+      }),
+    });
+    assert.equal(commandResult.status, 1);
+    assert.match(commandResult.stderr, /engine public\/assets\/generated/);
+    const engineSpec = join(engLinkDir, 'assets.json');
+    writeFileSync(engineSpec, JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+      assets: [{name: 'hero', intent: 'fixture', source: 'host', file: engineAsset, recolor: false}]}));
+    assert.doesNotThrow(() => rejectEngineGeneratedMedia(engine, engineAsset, engineSpec));
+    const engineRun = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), engineSpec], {cwd: engine, env: cleanEnv(), encoding: 'utf8'});
+    assert.equal(engineRun.status, 0, engineRun.stderr);
+    assert.match(readFileSync(join(engineAssets, 'hero.svg'), 'utf8'), /read parity fixture/);
+
+    const gltf = join(projReal, 'linked.gltf');
+    writeFileSync(gltf, JSON.stringify({images: [{uri: 'asset-link.svg'}]}));
+    const detected = pyEval(`
+import blender_scene, struct, geo, models
+path = ${JSON.stringify(gltf)}
+glb = path + ".glb"
+with open(path, "rb") as f:
+    model = f.read()
+with open(glb, "wb") as f:
+    f.write(struct.pack("<4sIII4s", b"glTF", 2, 20 + len(model), len(model), b"JSON") + model)
+checks = [
+    lambda: blender_scene.check_gltf_inputs(path, False),
+    lambda: blender_scene.check_gltf_inputs(glb, False),
+    lambda: models.get_json(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False),
+    lambda: geo.fetch(${JSON.stringify(pathToFileURL(engineAsset).href)}, allow_engine=False),
+]
+blocked = []
+for check in checks:
+    try:
+        check()
+    except SystemExit as e:
+        blocked.append("engine public/assets/generated" in str(e))
+    else:
+        blocked.append(False)
+print(json.dumps(blocked))
+`);
+    assert.deepEqual(detected, [true, true, true, true], 'Blender sidecars and local download inputs use the same rule');
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
     rmSync(temp, {recursive: true, force: true});
     rmSync(nestedInEngine, {recursive: true, force: true});
     rmSync(engLinkDir, {recursive: true, force: true});
+    rmSync(engineAssets, {recursive: true, force: true});
+    rmSync(cacheAsset, {force: true});
   }
 });
 

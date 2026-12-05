@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audio_guard import (  # noqa: E402
     _is_within_entity, assert_safe_entry, ensure_safe_dir, ensure_safe_subdir,
     is_engine_project, is_safe_regular_file, open_in_dir, remove_in_dir,
+    reject_engine_generated_asset_read, reject_engine_generated_asset_request,
     resolve_assets_output, safe_generated_folder, safe_subdir,
     write_bytes_in_dir, write_text_in_dir,
 )
@@ -130,8 +131,9 @@ def queries(intent):
     return [q for i, q in enumerate(out) if q and q not in out[:i]]
 
 
-def fetch(url, data=None, headers=None, timeout=TIMEOUT):
+def fetch(url, data=None, headers=None, timeout=TIMEOUT, allow_engine=True):
     request = urllib.request.Request(url, data=data, headers={'User-Agent': 'frameforge-art/1', **(headers or {})})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read(MAX_SVG_BYTES + 1)
     if len(body) > MAX_SVG_BYTES:
@@ -139,18 +141,18 @@ def fetch(url, data=None, headers=None, timeout=TIMEOUT):
     return body
 
 
-def openverse(query):
+def openverse(query, allow_engine=True):
     """Ranked CC0 SVG results for `query`, Wikimedia Commons first. Raises urllib errors when the service is unavailable."""
     params = urllib.parse.urlencode({'q': query, 'license': 'cc0', 'extension': 'svg', 'page_size': '20'})
-    results = json.loads(fetch(f'{OPENVERSE_URL}?{params}', headers={'Accept': 'application/json'})).get('results', [])
+    results = json.loads(fetch(f'{OPENVERSE_URL}?{params}', headers={'Accept': 'application/json'}, allow_engine=allow_engine)).get('results', [])
     ok = [r for r in results if r.get('license') == 'cc0' and str(r.get('url', '')).startswith('https://')]
     return sorted(ok, key=lambda r: (r.get('source') != 'wikimedia', ok.index(r)))
 
 
-def library(intent):
+def library(intent, allow_engine=True):
     """The first CC0 SVG that downloads and sanitizes, as (svg text, source record), or None."""
     for query in queries(intent):
-        for r in openverse(query)[:5]:
+        for r in openverse(query, allow_engine=allow_engine)[:5]:
             try:
                 svg = sanitize(fetch(r['url'], timeout=60).decode('utf-8'))
             except (ValueError, ET.ParseError, UnicodeDecodeError, urllib.error.URLError) as error:
@@ -209,6 +211,7 @@ def host_file(entry, folder, prior, base=ROOT, engine=None, project_root=None, a
                 assert_safe_entry(parent, fname, engine=engine, allow_engine=allow_engine, category='assets')
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in HOST_TYPES:
             raise ValueError(f"{entry['name']}: file {entry['file']} is missing or not one of {', '.join(HOST_TYPES)}")
+        reject_engine_generated_asset_read(ROOT, path, allow_engine)
         return path
     folder_real = os.path.realpath(folder)
     for ext in HOST_TYPES:
@@ -234,7 +237,7 @@ def redact(command):
     return re.sub(r'((?:key|token|secret|password)\S*?[=: ]+)[^\s"\']+', r'\1<redacted>', command, flags=re.I)
 
 
-def image_command(intent, tmp):
+def image_command(intent, tmp, allow_engine=True):
     """Run FRAMEFORGE_IMAGE_COMMAND for one PNG and return (png path, source record). Raises RuntimeError when it yields no file."""
     template = os.environ['FRAMEFORGE_IMAGE_COMMAND']
     prompt = re.sub(r'[^\w\s,.-]', ' ', f'{intent}, {IMAGE_PROMPT}')  # the template quotes {prompt}; keep shell metacharacters out of it
@@ -257,15 +260,17 @@ def image_command(intent, tmp):
                 pass
     if not path or not os.path.isfile(path):
         raise RuntimeError(f'no image file: {path or result.stdout.strip()[-200:]}')
+    reject_engine_generated_asset_read(ROOT, path, allow_engine)
     return path, {'command': redact(template), 'prompt': prompt, 'raster_sha256': sha(path)}
 
 
-def vectorize(png):
+def vectorize(png, allow_engine=True):
     """SVG text traced from `png` with a flat preset, or None when vtracer is unavailable or fails.
     Never auto-installs packages. vtracer 0.6.15 on Python 3.14 segfaults on keyword arguments, so it runs positionally in a child process."""
     code = ('import sys, vtracer; vtracer.convert_image_to_svg_py(sys.argv[1], sys.argv[2], "color", "stacked", "spline", '
             '8, 6, 32, 60, 4.0, 10, 45, 3)')
     out = png + '.svg'
+    reject_engine_generated_asset_read(ROOT, out, allow_engine)
     result = subprocess.run([sys.executable, '-c', code, png, out], capture_output=True, text=True)
     if result.returncode == 0 and os.path.isfile(out):
         return open(out).read()
@@ -311,8 +316,8 @@ def resolve(entry, palette, folder, manifest, catalog, base=ROOT, engine=None, p
     with tempfile.TemporaryDirectory() as tmp:
         if picked is None and source in ('auto', 'image-command') and os.environ.get('FRAMEFORGE_IMAGE_COMMAND'):
             try:
-                png, src = image_command(intent, tmp)
-                svg = vectorize(png)
+                png, src = image_command(intent, tmp, allow_engine=allow_engine)
+                svg = vectorize(png, allow_engine=allow_engine)
                 if svg is None:
                     msg = f'image-command: vtracer unavailable (install optionally with `{VTRACER_INSTALL}`), kept the PNG as a raster'
                     print(f'[art] {msg}', file=sys.stderr)
@@ -327,7 +332,7 @@ def resolve(entry, palette, folder, manifest, catalog, base=ROOT, engine=None, p
             note('image-command: FRAMEFORGE_IMAGE_COMMAND is not set')
         if picked is None and source in ('auto', 'library'):
             try:
-                found = library(intent)
+                found = library(intent, allow_engine=allow_engine)
                 picked = (found[0], None, found[1], 'library') if found else None
                 if not found:
                     note('library: no CC0 SVG matched')
@@ -401,6 +406,7 @@ def generate(path):
     project_root, out_root = resolve_assets_output(ROOT, path)
     allow_engine = is_engine_project(ROOT, project_root)
     spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
         with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
             spec = json.load(f)

@@ -34,6 +34,7 @@ from audio_guard import (  # noqa: E402
     assert_safe_entry, ensure_safe_dir, ensure_safe_subdir,
     has_safe_shared_scan, is_engine_project, is_safe_regular_file,
     open_in_dir, remove_in_dir, replace_in_dir, resolve_assets_output,
+    reject_engine_generated_asset_read,
     safe_generated_folder, safe_nested_file, safe_subdir,
     shared_scan_gltf, write_text_in_dir,
 )
@@ -136,7 +137,7 @@ def wants_scan(shot):
     return subject.get('kind') == 'builtin' and subject.get('builtin', 'head') == 'head' and subject.get('scan', True) is not False
 
 
-def fetch_scan():
+def fetch_scan(allow_engine=True):
     """Fetches the CC0 scanned bust once (scans/models.json, pinned by scans/models.lock.json) into the shared
     engine cache (<engine>/.cache/frameforge-scans/) without modifying tracked files; offline it says so and the
     sculpted head renders instead."""
@@ -146,7 +147,7 @@ def fetch_scan():
     err = io.StringIO()
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            models.ensure_scan_cache(ROOT)
+            models.ensure_scan_cache(ROOT, allow_engine=allow_engine)
     except (SystemExit, urllib.error.URLError, OSError, ValueError, LookupError) as exc:
         detail = err.getvalue().strip() or str(exc)
         print(f'scanned head unavailable ({detail}); rendering the sculpted head', file=sys.stderr)
@@ -219,7 +220,7 @@ def report_shot(spec, shot, spec_path, blender, mode, project_root, slug_folder,
     if blender is None:
         fail(spec_path, 'Blender not found: install Blender 4.2+ or set BLENDER_PATH to its executable')
     if wants_scan(shot):
-        fetch_scan()
+        fetch_scan(allow_engine)
     slug_real = ensure_safe_dir(ROOT, project_root, slug_folder, category='assets')
     threed_dir = ensure_safe_subdir(slug_real, '3d', engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
     out = ensure_safe_subdir(threed_dir, shot['name'], engine=ROOT, project_root=project_root, allow_engine=allow_engine, category='assets')
@@ -249,9 +250,10 @@ def report_shot(spec, shot, spec_path, blender, mode, project_root, slug_folder,
 def render_shot(spec, shot, spec_path, frames, force, blender, project_root, slug_folder, allow_engine):
     spec_dir = os.path.dirname(os.path.realpath(spec_path))
     base = project_root or ROOT
-    scanned = wants_scan(shot) and (has_safe_shared_scan(ROOT) or (blender is not None and fetch_scan()))
+    scanned = wants_scan(shot) and (has_safe_shared_scan(ROOT) or (blender is not None and fetch_scan(allow_engine)))
     files = shot_files(spec, shot, spec_dir, slug_folder, project_root, allow_engine)
     for path in files:
+        reject_engine_generated_asset_read(ROOT, path, allow_engine)
         if not os.path.isfile(path):
             fail(spec_path, f"shot {shot['name']}: missing {os.path.relpath(path, base)} (run npm run models for models and HDRIs)")
     key = spec_hash(shot, files)
@@ -297,6 +299,7 @@ def generate(path, only=None, frames=None, force=False, mode='render'):
     project_root, out_root = resolve_assets_output(ROOT, path)
     allow_engine = is_engine_project(ROOT, project_root)
     spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
         with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
             spec = json.load(f)

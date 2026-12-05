@@ -22,6 +22,7 @@ from audio_guard import (  # noqa: E402
     _owner_of_spec, _same_entity, assert_safe_entry, ensure_safe_cache_dir,
     ensure_safe_dir, ensure_safe_subdir, is_engine_project,
     is_safe_regular_file, open_in_dir, remove_in_dir, replace_in_dir,
+    reject_engine_generated_asset_read, reject_engine_generated_asset_request,
     resolve_assets_output, safe_generated_folder, safe_nested_file, safe_subdir,
     write_text_in_dir,
 )
@@ -43,8 +44,9 @@ def fail(where, message):
     sys.exit(1)
 
 
-def get_json(url):
+def get_json(url, allow_engine=True):
     request = urllib.request.Request(url, headers={'User-Agent': 'frameforge-models'})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return json.load(response)
 
@@ -55,6 +57,7 @@ def download(url, models_dir, rel, md5, engine=None, project_root=None, allow_en
         allow_engine=allow_engine, create_dirs=True, category='assets',
     )
     request = urllib.request.Request(url, headers={'User-Agent': 'frameforge-models'})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     digest = hashlib.md5()
     fd, tmp_path = tempfile.mkstemp(dir=dest_dir, prefix=f'.{filename}.part-')
     try:
@@ -126,11 +129,11 @@ def resolve(item, folder, prior, catalogs, force, engine=None, project_root=None
     if same and not force and _locked_files_present(models_dir, prior, engine=engine, project_root=project_root, allow_engine=allow_engine):
         return prior
     if kind not in catalogs:
-        catalogs[kind] = get_json(f'{API}/assets?t={KINDS[kind]}')
+        catalogs[kind] = get_json(f'{API}/assets?t={KINDS[kind]}', allow_engine=allow_engine)
     asset_id = pick(catalogs[kind], item)
     if asset_id is None:
         raise LookupError(f"{name}: no Poly Haven {kind} matches {item.get('id') or item.get('query')!r}")
-    files = plan(kind, name, get_json(f'{API}/files/{asset_id}'), resolution)
+    files = plan(kind, name, get_json(f'{API}/files/{asset_id}', allow_engine=allow_engine), resolution)
     models_dir = ensure_safe_subdir(folder_real, 'models', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
     for rel, url, md5 in files:
         download(url, models_dir, rel, md5, engine=engine, project_root=project_root, allow_engine=allow_engine)
@@ -167,7 +170,7 @@ def validate(spec, path):
     need(len(names) == len(set(names)), 'item names must be unique')
 
 
-def ensure_scan_cache(engine=ROOT):
+def ensure_scan_cache(engine=ROOT, allow_engine=True):
     """Populate the shared CC0 scan cache under `<engine>/.cache/frameforge-scans/` without modifying tracked files."""
     spec_dir, spec_name = os.path.split(os.path.realpath(SCANS_SPEC))
     with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
@@ -191,11 +194,11 @@ def ensure_scan_cache(engine=ROOT):
                 for entry in prior['files']:
                     parent, filename, _ = safe_nested_file(models_dir, entry['path'], create_dirs=False, category='assets')
                     if parent is None or not is_safe_regular_file(parent, filename, category='assets'):
-                        download(entry['url'], models_dir, entry['path'], entry.get('md5'))
+                        download(entry['url'], models_dir, entry['path'], entry.get('md5'), allow_engine=allow_engine)
                         changed = True
             lock[item['name']] = prior
         else:
-            lock[item['name']] = resolve(item, cache_dir, prior, catalogs, force=False)
+            lock[item['name']] = resolve(item, cache_dir, prior, catalogs, force=False, allow_engine=allow_engine)
             changed = True
     if changed or not is_safe_regular_file(cache_dir, 'models.lock.json', category='assets'):
         write_text_in_dir(cache_dir, 'models.lock.json', json.dumps(lock, indent=1, ensure_ascii=False), category='assets')
@@ -212,6 +215,7 @@ def generate(path, force=False, explicit_out=None):
         project_root, out_root = resolve_assets_output(ROOT, path, explicit_out=explicit_out)
         allow_engine = is_engine_project(ROOT, project_root)
     spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
         with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
             spec = json.load(f)
@@ -227,6 +231,7 @@ def generate(path, force=False, explicit_out=None):
         guard_engine, guard_project = ROOT, project_root
     prior = {}
     if is_safe_regular_file(spec_dir, 'models.lock.json', reject_hardlinks=False):
+        reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, 'models.lock.json'), allow_engine)
         with open_in_dir(spec_dir, 'models.lock.json', 'r', encoding='utf-8', reject_hardlinks=False) as f:
             prior = json.load(f)
     lock, catalogs = {}, {}

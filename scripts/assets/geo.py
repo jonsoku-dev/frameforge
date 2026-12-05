@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audio_guard import (  # noqa: E402
     ensure_safe_dir, ensure_safe_subdir, is_engine_project,
     is_safe_regular_file, open_in_dir, resolve_assets_output,
+    reject_engine_generated_asset_read, reject_engine_generated_asset_request,
     safe_generated_folder, safe_subdir, write_text_in_dir,
 )
 
@@ -44,8 +45,9 @@ def url_for(item):
     return f"{BASE}/ne_{item.get('scale', '110m')}_{LAYERS[item['layer']]}.geojson"
 
 
-def fetch(url):
+def fetch(url, allow_engine=True):
     request = urllib.request.Request(url, headers={'User-Agent': 'frameforge-geo'})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return response.read()
 
@@ -113,7 +115,7 @@ def resolve(item, folder, prior, force, engine=None, project_root=None, allow_en
     if prior and not force and all(prior.get(k) == v for k, v in spec.items()) and os.path.isdir(geo_dir) and is_safe_regular_file(geo_dir, filename, engine=engine, allow_engine=allow_engine, category='assets'):
         return prior
     try:
-        raw = fetch(url)
+        raw = fetch(url, allow_engine=allow_engine)
     except urllib.error.HTTPError as error:
         raise LookupError(f'{url}: HTTP {error.code}; Natural Earth offers {", ".join(SCALES)} for {", ".join(LAYERS)}')
     except (urllib.error.URLError, OSError, TimeoutError) as error:
@@ -155,6 +157,7 @@ def generate(path, force=False, explicit_out=None):
     project_root, out_root = resolve_assets_output(ROOT, path, explicit_out=explicit_out)
     allow_engine = is_engine_project(ROOT, project_root)
     spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
         with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
             spec = json.load(f)
@@ -165,6 +168,7 @@ def generate(path, force=False, explicit_out=None):
     folder = ensure_safe_dir(ROOT, project_root, folder, category='assets')
     prior = {}
     if is_safe_regular_file(spec_dir, 'geo.lock.json', reject_hardlinks=False):
+        reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, 'geo.lock.json'), allow_engine)
         with open_in_dir(spec_dir, 'geo.lock.json', 'r', encoding='utf-8', reject_hardlinks=False) as f:
             prior = json.load(f)
     lock = {}
