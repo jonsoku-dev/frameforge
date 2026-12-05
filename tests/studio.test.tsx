@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {checkFrames, sceneBands} from '../src/studio/brief';
-// @ts-expect-error the renderer is plain ESM without types
 import {playbackBlocker} from '../src/studio/state';
 import {applicableOverrides, describeChanges, minimalOverrides, openRequests, parseProcess, parseVariables, resolutions, versions} from '../src/studio/model';
 

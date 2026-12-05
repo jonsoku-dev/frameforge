@@ -1,4 +1,4 @@
-import {AbsoluteFill, Audio, Canvas2D, MotionSound, Shader, beatsFromSpec, googleFont, rng, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {AbsoluteFill, Audio, Canvas2D, MotionSound, Shader, beatsFromSpec, rng, useCurrentFrame, useVideoConfig} from 'frameforge';
 import spec from './template.audio.json';
 
 // A bespoke starter: three layers you replace with the film's own rendering code (skill `frameforge-best-practices/bespoke`).
@@ -8,9 +8,8 @@ const H = 1080;
 const S = Math.min(W, H);
 // Placeholder sizes: set a hierarchy for the brief and inspect readability at delivery size.
 const SIZES = {headline: S * 0.1, label: Math.ceil(S * 0.035), marginX: W * 0.05, marginY: H * 0.05};
-// TODO choose authorized type for the concept. This optional network font is a placeholder;
-// prefer a licensed local face for reproducible offline rendering and record substitutions.
-const display = googleFont('Inter', {weights: [800], fallback: 'sans-serif'});
+// Bundled Korean face. Choose a different licensed font if the film calls for it.
+const display = '"LINE Seed Sans KR", sans-serif';
 // TODO derive palette colours and any extra roles from the concept, not these grey placeholder values.
 // <Shader palette={...}> requires the four hex keys {ink, paper, accent, soft} (u_ink, u_paper, u_accent, u_soft);
 // for other colour roles, omit palette and pass hex strings directly in uniforms={{u_name: '#rrggbb'}}.
@@ -48,7 +47,7 @@ export function TemplateSpot() {
     }} />
     {/* Layer 3, DOM type: TODO the copy, each line with a behaviour that does what it says. DOM text is checked by the render audit. */}
     <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', padding: `${SIZES.marginY}px ${SIZES.marginX}px`}}>
-      <div style={{fontFamily: display, fontWeight: 800, fontSize: SIZES.headline * 1.4, color: palette.paper, transform: `scale(${1 + pulse * 0.04})`}}>TODO</div>
+      <div style={{fontFamily: display, fontWeight: 700, fontSize: SIZES.headline * 1.4, color: palette.paper, transform: `scale(${1 + pulse * 0.04})`}}>TODO</div>
     </AbsoluteFill>
   </AbsoluteFill>;
 }

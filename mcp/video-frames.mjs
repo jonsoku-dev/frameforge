@@ -37,7 +37,7 @@ async function runMediaInspector(argsForScratch, prefix, label, signal) {
 /** Inspect only explicitly selected frames of a saved project MP4. */
 export async function inspectVideoFrames(projectRoot, video, frames, maxDimension, signal) {
   if (!Array.isArray(frames) || !frames.length || frames.length > 8 || frames.some(frame => !Number.isSafeInteger(frame) || frame < 0 || frame > 1_000_000)) throw new Error('frames must contain 1–8 integers from 0 to 1000000.');
-  if (!Number.isInteger(maxDimension) || maxDimension < 64 || maxDimension > 1280) throw new Error('max_dimension must be an integer from 64 to 1280.');
+  if (!Number.isSafeInteger(maxDimension) || maxDimension < 64) throw new Error('max_dimension must be an integer of at least 64.');
   const report = await runMediaInspector(
     scratch => [projectRoot, video, JSON.stringify(frames), String(maxDimension), scratch],
     'frameforge-video-frames-',

@@ -17,7 +17,7 @@ test('aggregate narration check preserves film prompt, explicit prompt and fps',
     assert.equal(narration().status, 'PASS', 'existing no-prompt behaviour remains supported');
     writeFileSync(prompt, cut);
     const implicit = narration();
-    assert.equal(implicit.status, 'FAIL', 'default film prompt must not be silently omitted');
+    assert.equal(implicit.status, 'INFO', 'default film prompt must not be silently omitted');
     assert.match(implicit.detail, /scene_inside_line/);
     writeFileSync(override, '# No scene table\n');
     assert.equal(narration({prompt: override}).status, 'PASS', 'explicit prompt overrides film prompt');

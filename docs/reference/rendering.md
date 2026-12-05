@@ -11,7 +11,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 npm run render -- examples/samples/kit-launch/entry.tsx KitLaunch renders/kit-launch.mp4
 ```
 
-정지 화면 검사용 컨택트 시트는 같은 명령에 `--frames`를 붙입니다. 영상 대신 PNG 한 장이 나옵니다.
+전달 해상도에서 30번 프레임을 확인하려면 `frameforge render <slug> <Id> renders/still/ --frame-range 30-30`을 실행하고 `renders/still/00030.png`를 엽니다. MCP에서는 `still`에 `frame: 30`, `scale: 1`을 지정합니다. 여러 프레임을 한 장에 비교하는 `--frames`는 480px 폭 셀의 접촉 시트를 만듭니다.
 
 ```sh
 npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/cafe-morning-sheet.png --frames 30,120,240,360,480,570

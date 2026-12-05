@@ -840,10 +840,10 @@ test('art.py never invokes pip when vtracer cannot be imported and returns the i
   }
 });
 
-test('docs align on 23 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
+test('docs align on 22 MCP tools, Chrome executionChecked note, and no automatic pip install of vtracer (N3, N5)', () => {
   const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
   assert.match(readme, /22개 도구/);
-  assert.doesNotMatch(readme, /22개 도구/);
+  assert.doesNotMatch(readme, /23개 도구/);
   assert.doesNotMatch(readme, /20개 도구/);
   assert.doesNotMatch(readme, /art\.py가 `pip install/);
   const notices = readFileSync(join(ENGINE, 'THIRD_PARTY_NOTICES.md'), 'utf8');

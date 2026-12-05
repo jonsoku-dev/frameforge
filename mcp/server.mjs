@@ -380,7 +380,7 @@ export function buildServer(state) {
   tool('video_frames', 'Inspect selected decoded frames of an existing project-local MP4. Frame indices start at zero in the saved MP4, even for a partial render. Returns source SHA-256 and presentation timestamps with PNG images; it does not establish normal-speed playback or listening.', {
     video: z.string().describe('Existing MP4 path inside the project; symlink paths are refused'),
     frames: z.array(z.number().int().min(0).max(1_000_000)).min(1).max(8).describe('Zero-based decoded frame indices, at most 8'),
-    max_dimension: z.number().int().min(64).max(1280).default(720).describe('Maximum PNG width or height'),
+    max_dimension: z.number().int().min(64).default(720).describe('Maximum PNG width or height, capped at source resolution'),
     project: projectArg,
   }, ro, async ({video, frames, max_dimension, project}, extra) => {
     const {source, images} = await inspectVideoFrames(pick(project).root, video, frames, max_dimension, extra?.signal);

@@ -143,7 +143,7 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
       }
     }
     const detail = result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '');
-    if (check === 'frame-check' && result.status === 1 && /^FAIL: /m.test(result.stdout) && !result.stderr) {
+    if (check === 'frame-check' && result.status === 1 && /^  FAIL: /m.test(result.stdout) && !result.stderr) {
       return {check, status: 'INFO', detail: detail.replace(/^FAIL: /, '')};
     }
     if (check === 'narration-check' && result.status === 1 && !result.stderr) {

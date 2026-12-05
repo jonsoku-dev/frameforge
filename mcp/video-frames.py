@@ -149,8 +149,8 @@ def open_project_mp4(root, video):
 def inspect(root, video, frames, max_dimension, scratch):
     if not isinstance(frames, list) or not 1 <= len(frames) <= 8 or any(type(n) is not int or n < 0 or n > 1_000_000 for n in frames):
         raise ValueError('frames must contain 1–8 integers from 0 to 1000000.')
-    if type(max_dimension) is not int or not 64 <= max_dimension <= 1280:
-        raise ValueError('max_dimension must be an integer from 64 to 1280.')
+    if type(max_dimension) is not int or max_dimension < 64:
+        raise ValueError('max_dimension must be an integer of at least 64.')
     frames = sorted(set(frames))
     ffmpeg, ffprobe = media_binaries()
     input_options = ['-protocol_whitelist', 'file,pipe', '-f', 'mov', '-enable_drefs', '0']
@@ -162,12 +162,13 @@ def inspect(root, video, frames, max_dimension, scratch):
         if not streams or not streams[0].get('width') or not streams[0].get('height'):
             raise ValueError('No video stream found.')
         stream = streams[0]
+        scale = f',scale={max_dimension}:{max_dimension}:force_original_aspect_ratio=decrease' if max_dimension < max(stream['width'], stream['height']) else ''
         os.lseek(fd, 0, os.SEEK_SET)
         with tempfile.TemporaryDirectory(prefix='decoded-', dir=scratch) as directory:
             select = '+'.join(f'eq(n\\,{frame})' for frame in frames)
             _, stderr = media_command([ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', *input_options, '-copyts', '-i', descriptor_path,
                                        '-map', '0:v:0', '-an', '-sn', '-dn', '-vf',
-                                       f'select={select},showinfo,scale={max_dimension}:{max_dimension}:force_original_aspect_ratio=decrease',
+                                       f'select={select},showinfo{scale}',
                                        '-vsync', '0', '-frames:v', str(len(frames)), os.path.join(directory, 'frame-%03d.png')], fd, scratch)
             times = re.findall(r'\bn:\s*\d+\s+pts:\s*(?:-?\d+|NOPTS)\s+pts_time:\s*([-+\d.eE]+|N/A)', stderr)
             if len(times) != len(frames):
