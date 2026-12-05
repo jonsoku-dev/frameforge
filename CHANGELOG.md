@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 추가
+
+- 스타일 카탈로그를 추가했습니다. CLI `frameforge style list|get|search`과 MCP `style_list`, `style_get`으로 조회하고 외부 프로젝트에서도 키트를 가져올 수 있습니다.
+- `springTokens`에 gentle, quick, bouncy, slow 스프링을 제공합니다.
+
 ### 변경
 
 - 필수 제작 지침을 `frameforge-create`에 모으고, 다른 스킬과 문서는 선택 참조 목록에 둡니다.
@@ -14,7 +19,7 @@
 
 ### 제거
 
-- `brief-check` 명령과 MCP `brief_check` 도구를 제거했습니다. MCP 도구는 22개입니다.
+- `brief-check` 명령과 MCP `brief_check` 도구를 제거했습니다. MCP 도구는 24개입니다.
 - `--strict-audit` 옵션을 제거했습니다. 렌더 감사의 연출 관련 결과는 INFO로 남습니다.
 
 ## [0.3.0] - 2026-12-05

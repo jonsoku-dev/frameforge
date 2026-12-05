@@ -1,0 +1,126 @@
+import {useId, type ReactNode} from 'react';
+import {rng, spring, springTokens} from 'frameforge';
+
+export const neon = {black: '#040611', ink: '#091527', cyan: '#57eaff', ice: '#e1faff', violet: '#b594ff', amber: '#ffb476'};
+
+export function StyleCanvas({children}: {children?: ReactNode}) {
+  const field = useId();
+  return <svg viewBox="0 0 1440 810" width="100%" height="100%" style={{display: 'block'}}>
+    <defs>
+      <radialGradient id={field} cx=".54" cy=".63" r=".66">
+        <stop stopColor="#1f284c" />
+        <stop offset=".56" stopColor="#10182e" />
+        <stop offset="1" stopColor={neon.black} />
+      </radialGradient>
+    </defs>
+    <rect width="1440" height="810" fill={'url(#' + field + ')'} />
+    {children}
+  </svg>;
+}
+
+const skyRandom = rng('glow-sky');
+const stars = Array.from({length: 144}, () => ({
+  x: skyRandom() * 1480, y: 16 + skyRandom() * 775, r: .45 + skyRandom() * 1.65, energy: .18 + skyRandom() * .52,
+}));
+
+export function StarField({shift = 0, opacity = 1, frame = 0}: {shift?: number; opacity?: number; frame?: number}) {
+  return <g transform={'translate(' + shift + ' 0)'} opacity={opacity}>
+    {stars.map(({x, y, r, energy}, i) => <circle key={i} cx={x} cy={y + Math.sin(frame * .017 + i) * (i % 4 + 1)}
+      r={r} fill={i % 7 === 0 ? neon.amber : neon.ice} opacity={energy * (.72 + .28 * Math.sin(frame * .047 + i))} />)}
+  </g>;
+}
+
+export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity = 1, glow = 1}: {
+  d: string; color?: string; width?: number; draw?: number; opacity?: number; glow?: number;
+}) {
+  if (draw <= 0) return null;
+  const line = {d, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - Math.min(draw, 1)};
+  return <g fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={opacity}>
+    {glow > 0 && <g stroke={color} opacity={glow}>
+      {[7, 5.5, 4.25, 3.2, 2.5].map((spread, i) => <path key={spread} {...line}
+        strokeWidth={width * spread} opacity={.025 + i * .025} />)}
+    </g>}
+    <path {...line} stroke={color} strokeWidth={width * 1.85} opacity={.82} />
+    <path {...line} stroke={neon.ice} strokeWidth={width * .66} opacity={.84} />
+  </g>;
+}
+
+export function NeonPulse({d, phase, color = neon.ice, width = 3.5, length = .16, opacity = 1}: {
+  d: string; phase: number; color?: string; width?: number; length?: number; opacity?: number;
+}) {
+  return <path d={d} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round"
+    pathLength={1} strokeDasharray={[length, 1 - length].join(' ')} strokeDashoffset={-phase} opacity={opacity} />;
+}
+
+export function NeonDot({x, y, radius = 2, color = neon.ice, opacity = 1}: {
+  x: number; y: number; radius?: number; color?: string; opacity?: number;
+}) {
+  const id = useId();
+  return <g opacity={opacity}>
+    <defs><radialGradient id={id}><stop stopColor={color} stopOpacity=".86" />
+      <stop offset="1" stopColor={color} stopOpacity="0" /></radialGradient></defs>
+    <circle cx={x} cy={y} r={radius * 5} fill={'url(#' + id + ')'} />
+    <circle cx={x} cy={y} r={radius} fill={color} />
+    <circle cx={x} cy={y} r={radius * .48} fill={neon.ice} />
+  </g>;
+}
+
+export function neonDraw({frame, fps, delay = 0, intensity = 1}: {frame: number; fps: number; delay?: number; intensity?: number}) {
+  const drawn = spring({frame, fps, delay, config: springTokens.gentle});
+  return Math.max(0, Math.min(1, 1 - (1 - drawn) * intensity));
+}
+
+export function NeonTrace({frame, fps, from, intensity, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw'> & {
+  frame: number; fps: number; from: number; intensity?: number;
+}) {
+  return <NeonStroke {...line} draw={neonDraw({frame, fps, delay: from, intensity})} />;
+}
+
+export function NeonHaze({y = 565, color = neon.violet}: {y?: number; color?: string}) {
+  const id = useId();
+  return <g>
+    <defs><radialGradient id={id} cx=".5" cy=".5" r=".5">
+      <stop stopColor={color} stopOpacity=".24" />
+      <stop offset="1" stopColor={color} stopOpacity="0" />
+    </radialGradient></defs>
+    <ellipse cx="720" cy={y} rx="970" ry="250" fill={'url(#' + id + ')'} />
+  </g>;
+}
+
+export function NeonContours({paths, frame, depth = 1, color = neon.violet}: {
+  paths: readonly string[]; frame: number; depth?: number; color?: string;
+}) {
+  return <g transform={`translate(${-frame * depth * .23} ${Math.sin(frame * .024) * depth * 4})`} fill="none" stroke={color}>
+    {paths.map(d => <g key={d}>
+      <path d={d} strokeWidth={8 * depth} opacity=".14" />
+      <path d={d} strokeWidth={1.9 * depth} opacity=".72" />
+      <path d={d} transform={`translate(10 ${16 * depth})`} strokeWidth={depth} opacity=".32" strokeDasharray="85 17 22 30" />
+    </g>)}
+  </g>;
+}
+
+export function NeonGrid({frame, horizon = 533, focus = 720, color = neon.violet}: {
+  frame: number; horizon?: number; focus?: number; color?: string;
+}) {
+  const rays = Array.from({length: 15}, (_, i) => `M${focus} ${horizon}L${i * 200 - 680} 810`).join('');
+  const rows = Array.from({length: 12}, (_, i) => {
+    const distance = ((i + frame * .018) % 12) / 12;
+    const y = horizon + (810 - horizon) * distance ** 2;
+    return <path key={i} d={`M0 ${y}H1440`} strokeOpacity={.12 + distance * .48} />;
+  });
+  return <g fill="none" stroke={color} strokeWidth="1.3" opacity=".42">
+    <path d={rays} opacity=".56" />
+    <path d={`M0 ${horizon}H1440`} strokeWidth="3" />
+    {rows}
+  </g>;
+}
+
+export function NeonOrbit({x, y, rx, ry, tilt = 0, frame, fps, from = 0, color = neon.violet}: {
+  x: number; y: number; rx: number; ry: number; tilt?: number; frame: number; fps: number; from?: number; color?: string;
+}) {
+  const arc = `M${-rx} 0a${rx} ${ry} 0 1 1 ${rx * 2} 0a${rx} ${ry} 0 1 1 ${-rx * 2} 0`;
+  return <g transform={`translate(${x} ${y}) rotate(${tilt})`}>
+    <ellipse rx={rx} ry={ry} fill="none" stroke={color} strokeWidth="1.4" opacity=".28" />
+    <NeonTrace d={arc} frame={frame} fps={fps} from={from} color={color} width={1.85} opacity={.64} glow={0} />
+  </g>;
+}

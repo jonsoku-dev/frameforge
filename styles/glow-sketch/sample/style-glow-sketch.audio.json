@@ -1,0 +1,17 @@
+{
+  "slug": "style-glow-sketch",
+  "fps": 30,
+  "durationSeconds": 8,
+  "bpm": 90,
+  "key": "D minor",
+  "mood": "lofi",
+  "sections": [
+    {"from": 0, "to": 2.67, "energy": 0.38, "label": "First stroke", "role": "intro"},
+    {"from": 2.67, "to": 5.33, "energy": 0.62, "label": "Neon runs", "role": "verse"},
+    {"from": 5.33, "to": 8, "energy": 0.32, "label": "Afterglow", "role": "outro"}
+  ],
+  "hits": [],
+  "sfx": [],
+  "seed": 63,
+  "loudness": {"I": -24, "TP": -2}
+}

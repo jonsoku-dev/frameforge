@@ -317,7 +317,7 @@ export default defineConfig({
   plugins: [tailwindcss(), generatedAssets(), projectMedia(), scoreOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
-  resolve: {alias: {frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},
+  resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},
   server: {host: '127.0.0.1', port: 4317, strictPort: true, ...(project ? {fs: {allow: [directory, project]}} : {})},
   build: {outDir: 'dist'},
 });

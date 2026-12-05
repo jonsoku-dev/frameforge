@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {getStyle, listStyles} from "../styles/catalog.mjs";
 import {loadMcpServer} from '../mcp/entry.mjs';
 
 export const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
@@ -10,6 +11,8 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const USAGE = `frameforge <command>
   init <dir>                       새 프로젝트를 만든다 (films/_template, frameforge.json, package.json, README.md)
   new <slug>                       films/<slug>를 템플릿에서 만들고 films/index.tsx에 등록한다
+  style list | get <id|number> | search <word>
+                                   스타일 목록, 사용법과 샘플을 찾는다
   studio [--port 4317]             스튜디오를 연다
   render <slug|entry.tsx> <Id> <out.mp4|.webm|.mov|.gif|folder/> [props-json] [--frame-range 0-59] [--frames ..] [--concurrency N] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,59]
                                    [--codec ..] [--audio-codec ..] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
@@ -243,6 +246,14 @@ export function main(argv) {
   switch (command) {
     case 'init': return init(positional[0]), 0;
     case 'new': return newFilm(project, positional[0]), 0;
+    case 'style': {
+      const [action, value] = positional;
+      const usage = 'frameforge style list | get <id|number> | search <word>';
+      if (flags.length || (action === 'list' ? positional.length !== 1 : positional.length !== 2 || !value.trim())) throw new Error(usage);
+      if (action !== 'list' && action !== 'get' && action !== 'search') throw new Error(usage);
+      console.log(JSON.stringify(action === 'get' ? getStyle(value) : listStyles(value), null, 2));
+      return 0;
+    }
     case 'studio': {
       const port = flag(flags, '--port');
       return run(node, [join(ENGINE, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', ...(port ? ['--port', port] : [])], project, project ? {VIDEO_ENTRY: join(project.films, 'index.tsx')} : {});

@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'blender', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 22);
+      ['art', 'audio_snapshot_prepare', 'blender', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'style_get', 'style_list', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 24);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -29,6 +29,15 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       assert.ok(prompt.includes(request));
       assert.match(prompt, /read_skill frameforge-create/);
     }
+
+    const styles = JSON.parse(body(await call('style_list')));
+    assert.ok(Array.isArray(styles));
+    for (const {id, number} of styles) {
+      const byId = await call('style_get', {id});
+      assert.ok(!byId.isError, body(byId));
+      assert.equal(body(byId), body(await call('style_get', {id: number})));
+    }
+    assert.equal((await call('style_get', {id: '../package'})).isError, true);
 
     const names = JSON.parse(body(await call('read_skill')));
     assert.ok(names.includes('frameforge-motion') && names.includes('frameforge-best-practices/bespoke'));

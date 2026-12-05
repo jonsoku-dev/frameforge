@@ -70,6 +70,8 @@
     {"name": "check", "description": "Frame, flash, seam, narration and expected audio checks on a render"},
     {"name": "studio_start", "description": "Start the studio on 127.0.0.1"},
     {"name": "studio_stop", "description": "Stop the studio"},
+    {"name": "style_list", "description": "List Frameforge styles by catalog number"},
+    {"name": "style_get", "description": "Read a style definition, guide, kit example and sample paths"},
     {"name": "read_skill", "description": "Read Frameforge guidance by name"}
   ],
   "prompts": [
