@@ -52,7 +52,7 @@
     {"name": "doctor", "description": "Check required and optional prerequisites and the active default project (read-only; Chrome is checked as an executable file without launching it)"},
     {"name": "setup", "description": "Run npm ci in the engine folder to install Node dependencies (network)"},
     {"name": "project_init", "description": "Create a Frameforge project folder"},
-    {"name": "film_new", "description": "Create a film from the template"},
+    {"name": "film_new", "description": "Create a film from the generic template or a catalog style"},
     {"name": "film_list", "description": "List the project's films"},
     {"name": "film_files", "description": "List, read, write or delete a single file inside one film folder"},
     {"name": "lint", "description": "Determinism lint"},

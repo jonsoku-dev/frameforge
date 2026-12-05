@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {readFileSync, readdirSync} from 'node:fs';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {z} from 'zod';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
 import {neonJourney} from '../styles/glow-sketch/kit';
+import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
 const label = z.string().trim().min(1);
 const range = z.object({min: z.number(), default: z.number(), max: z.number()})
@@ -57,9 +59,36 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
     assert.equal(found.kit.importPath, `frameforge/styles/${name}/kit`);
     assert.ok(found.kit.example.includes(found.kit.importPath));
     const kit = await import(join(dir, 'kit.tsx'));
-    const exports = z.record(label, label).parse(found.kit.exports);
+    const args = z.object({name: label, type: label, optional: z.boolean(), default: label.optional()});
+    const exports = z.record(label, z.object({description: label, args: z.array(args), properties: z.array(label).optional()})).parse(found.kit.exports);
     assert.deepEqual(Object.keys(exports).sort(), Object.keys(kit).sort());
     assert.ok(JSON.parse(cli('search', style.name)).some((result: {id: string}) => result.id === name));
   }
   assert.deepEqual(listed.map((style: {number: number}) => style.number), [...numbers].sort((a, b) => a - b));
+  for (const key of ['motion', 'min', 'default']) assert.deepEqual(JSON.parse(cli('search', key)), []);
+  assert.equal(readFileSync(join(root, 'kit-api.json'), 'utf8'), buildStyleKitApi(ENGINE), 'Regenerate style signatures with npm run build:mcp');
+  const glow = JSON.parse(cli('get', 'glow-sketch')).kit.exports;
+  assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'width'), {name: 'width', type: 'number', optional: true, default: '2'});
+});
+
+test('style catalog refuses symlinked entries and guides', {skip: process.platform === 'win32'}, t => {
+  const temp = mkdtempSync(join(tmpdir(), 'frameforge-style-'));
+  t.after(() => rmSync(temp, {recursive: true, force: true}));
+  const root = join(temp, 'styles');
+  const fixture = join(root, 'glow-sketch');
+  mkdirSync(fixture, {recursive: true});
+  copyFileSync(join(ENGINE, 'styles/catalog.mjs'), join(root, 'catalog.mjs'));
+  const outside = join(temp, 'outside.md');
+  writeFileSync(outside, 'outside content');
+  symlinkSync(outside, join(fixture, 'STYLE.md'));
+  symlinkSync(join(ENGINE, 'styles/glow-sketch'), join(root, 'linked'));
+  symlinkSync(join(ENGINE, 'styles/glow-sketch/style.json'), join(fixture, 'style.json'));
+  const evalCatalog = (code: string) => spawnSync(process.execPath, ['--input-type=module', '-e', `import {listStyles, getStyle} from './styles/catalog.mjs'; ${code}`], {cwd: temp, encoding: 'utf8'});
+  assert.equal(evalCatalog('console.log(JSON.stringify(listStyles()))').stdout.trim(), '[]');
+  rmSync(join(fixture, 'style.json'));
+  copyFileSync(join(ENGINE, 'styles/glow-sketch/style.json'), join(fixture, 'style.json'));
+  const get = evalCatalog('getStyle("glow-sketch")');
+  assert.equal(get.status, 1);
+  assert.match(get.stderr, /STYLE\.md/);
+  assert.doesNotMatch(get.stdout + get.stderr, /outside content/);
 });

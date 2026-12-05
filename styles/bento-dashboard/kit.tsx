@@ -2,6 +2,7 @@ import {Fragment, type CSSProperties, type ReactNode} from 'react';
 import {cancelRender, spring, springTokens, staticFile} from 'frameforge';
 import {loadFont} from '@/packages/fonts';
 
+/** 대시보드 팔레트와 글꼴 설정. */
 export const bento = {
   background: '#f2f3eb', card: '#fcfdf8', tinted: '#e8eddf', line: '#d8dfd2',
   ink: '#19372d', muted: '#52675c', deep: '#11382f', onDark: '#eaf4de',
@@ -16,6 +17,7 @@ if (typeof document !== 'undefined') {
   }
 }
 
+/** 벤토 보고서의 배경과 기본 글꼴. */
 export function StyleCanvas({children}: {children?: ReactNode}) {
   return <div style={{
     position: 'absolute', inset: 0, padding: '76px 106px 44px', background: bento.background, color: bento.ink,
@@ -23,6 +25,7 @@ export function StyleCanvas({children}: {children?: ReactNode}) {
   }}>{children}</div>;
 }
 
+/** 제목, 부제, 기간을 배치하는 헤더. */
 export function ReportHeader({title, subtitle, period}: {title: string; subtitle: string; period: string}) {
   return <header style={{display: 'flex', justifyContent: 'space-between', alignItems: 'end', marginBottom: 27}}>
     <div>
@@ -48,6 +51,7 @@ const tones = {
   sage: {background: bento.tinted, color: bento.ink, border: '#d5dfd3'},
 };
 
+/** 등장 진행도와 테두리 강조를 받는 카드. */
 export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focus = 0, children, style}: {
   title: string; tone?: keyof typeof tones; progress?: number; offset?: number; focus?: number; children: ReactNode; style?: CSSProperties;
 }) {
@@ -63,12 +67,14 @@ export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focu
   </section>;
 }
 
+/** 프레임과 지연값으로 카드 등장, 이동, 채움의 진행도를 계산. */
 export function bentoCue({frame, fps, delay = 0, intensity = 1}: {frame: number; fps: number; delay?: number; intensity?: number}) {
   const enter = spring({frame, fps, delay, config: springTokens.quick});
   const fill = spring({frame, fps, delay, config: springTokens.gentle});
   return {enter, fill, offset: 29 * (1 - enter) * intensity};
 }
 
+/** 실제 수치와 단위를 표시하는 막대 차트. */
 export function BentoBars({bars, progress, max, unit, dark = true}: {
   bars: readonly {label: string; value: number; highlight?: boolean}[];
   progress: readonly number[];
@@ -107,6 +113,7 @@ export function BentoBars({bars, progress, max, unit, dark = true}: {
   </svg>;
 }
 
+/** 항목별 비중을 가로 막대로 표시. */
 export function BentoShares({items, progress}: {
   items: readonly {name: string; share: number}[];
   progress: readonly number[];
@@ -129,6 +136,7 @@ export function BentoShares({items, progress}: {
   </div>;
 }
 
+/** 지정한 프레임 구간의 카드 강조 정도를 계산. */
 export function bentoFocus({frame, from, to}: {frame: number; from: number; to: number}) {
   return Math.max(0, Math.min(1, (frame - from) / 10, (to - frame) / 12));
 }
@@ -141,6 +149,7 @@ type LineProps = {
   label: string;
 };
 
+/** 숫자 옆에 두는 작은 추이선. */
 export function BentoSparkline({values, max, progress, color = bento.green, label}: LineProps) {
   const points = values.map((value, i) => `${7 + 306 * i / Math.max(1, values.length - 1)},${62 - 52 * value / max}`).join(' ');
   return <svg width="100%" viewBox="0 0 320 71" role="img" aria-label={label} style={{display: 'block'}}>
@@ -150,6 +159,7 @@ export function BentoSparkline({values, max, progress, color = bento.green, labe
   </svg>;
 }
 
+/** 축과 눈금이 있는 꺾은선 차트. */
 export function BentoLine({values, max, progress, color = bento.green, label, labels, dark = false}: LineProps & {
   labels: readonly string[]; dark?: boolean;
 }) {
@@ -167,6 +177,7 @@ export function BentoLine({values, max, progress, color = bento.green, label, la
   </svg>;
 }
 
+/** 단일 달성률을 표시하는 고리. */
 export function BentoRing({value, progress = 1, label, color = bento.green}: {
   value: number; progress?: number; label: string; color?: string;
 }) {
@@ -179,6 +190,7 @@ export function BentoRing({value, progress = 1, label, color = bento.green}: {
 
 const segmentColors = [bento.green, '#bb7d36', '#789b87', '#695b45', '#526970'];
 
+/** 부채꼴과 범례로 구성비를 표시. */
 export function BentoDonut({items, progress}: {items: readonly {name: string; share: number}[]; progress: number}) {
   let offset = 0;
   const segments = items.map(({name, share}, i) => {
@@ -205,6 +217,7 @@ export function BentoDonut({items, progress}: {items: readonly {name: string; sh
   </div>;
 }
 
+/** 항목과 수치를 순위 목록으로 표시. */
 export function BentoRank({items, progress = 1}: {
   items: readonly {name: string; value: string}[]; progress?: number;
 }) {

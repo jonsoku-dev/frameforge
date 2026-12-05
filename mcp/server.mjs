@@ -236,9 +236,12 @@ export function buildServer(state) {
     if (run.code === 0) state.project = projectAt(dir);
     return run.code === 0 ? text({project: state.project.root, films: state.project.films, next: 'film_new <slug>'}) : result(run);
   });
-  tool('film_new', 'Create films/<slug> from the template and register it in films/index.tsx. The composition id is the slug in PascalCase.', {slug: slugArg, project: projectArg}, writes, async ({slug, project}) => {
+  tool('film_new', 'Create films/<slug> and register its PascalCase composition in films/index.tsx.', {
+    slug: slugArg, project: projectArg,
+    style: z.union([z.string().trim().min(1), z.number().int().positive()]).optional().describe('Style ID or number. Start with its kit and default duration.'),
+  }, writes, async ({slug, project, style}) => {
     const p = pick(project);
-    const run = await cli(p, ['new', slug]);
+    const run = await cli(p, ['new', slug, ...(style === undefined ? [] : ['--style', String(style)])]);
     return run.code === 0 ? text({slug, folder: join(p.films, slug), id: filmId(slug), files: readdirSync(join(p.films, slug)).sort()}) : result(run);
   });
   tool('film_list', 'List the films in the project with their composition ids and files.', {project: projectArg}, ro, async ({project}) => {
@@ -467,7 +470,7 @@ export function buildServer(state) {
 
   tool('style_list', 'List Frameforge styles by catalog number, with their ID, name, pack and summary.', {}, ro,
     () => text(listStyles()));
-  tool('style_get', 'Read a Frameforge style definition, guide, kit import example and sample paths.', {
+  tool('style_get', 'Read a Frameforge style guide, kit export descriptions and argument signatures, and sample paths.', {
     id: z.union([z.string().min(1), z.number().int().positive()]).describe('Style ID or catalog number'),
   }, ro, ({id}) => text(getStyle(String(id))));
 

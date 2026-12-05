@@ -1,6 +1,7 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
 
+/** 종이 풍경과 피사체의 기본 팔레트. */
 export const paper = {
   sky: '#a95377', horizon: '#ffbd88', sun: '#ffe2a5',
   cloud: '#ffd3a3', rose: '#dc8f91', lilac: '#a67498',
@@ -15,6 +16,7 @@ const fibers = Array.from({length: 480}, () => {
   return {x, y, reach: 0.8 + randomFiber() * 2.4, slant: randomFiber() - 0.45, dark: randomFiber() > 0.45};
 });
 
+/** 노을과 종이 섬유를 합성하는 1440×810 SVG 캔버스. */
 export function StyleCanvas({children, sun = [343, 351], sunRadius = 112}: {children?: ReactNode; sun?: readonly [number, number]; sunRadius?: number}) {
   const id = useId();
   const sky = id + '-sky';
@@ -38,6 +40,7 @@ export function StyleCanvas({children, sun = [343, 351], sunRadius = 112}: {chil
   </svg>;
 }
 
+/** 지정한 위치와 크기로 태양을 그림. */
 export function PaperSun({x, y, radius = 112}: {x: number; y: number; radius?: number}) {
   return <g>
     <circle cx={x} cy={y} r={radius * 1.41} fill={paper.sun} opacity=".13" />
@@ -47,6 +50,7 @@ export function PaperSun({x, y, radius = 112}: {x: number; y: number; radius?: n
   </g>;
 }
 
+/** SVG 경로에 색지 단면과 두께를 더함. */
 export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string; fill: string; edge?: string; depth?: number}) {
   return <>
     <path d={d} fill={paper.ink} opacity={Math.min(.31, .12 + depth * .017)} transform={'translate(' + depth * .72 + ' ' + depth * 1.65 + ')'} />
@@ -55,6 +59,7 @@ export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string;
   </>;
 }
 
+/** 크기와 방향을 바꿀 수 있는 겹친 종이 구름. */
 export function CloudBank({x, y, scale = 1, flip = false}: {x: number; y: number; scale?: number; flip?: boolean}) {
   return <g transform={`translate(${x + (flip ? 315 * scale : 0)} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
     <PaperPiece d="M-22 126Q-5 74 61 80Q87 26 133 35Q173 37 186 68Q224 45 253 77Q286 74 309 114Q328 152 298 158Q263 169 221 160Q177 184 132 172Q95 178 73 165Q0 181 -22 151Z" fill={paper.rose} edge="#985d85" />
@@ -63,6 +68,7 @@ export function CloudBank({x, y, scale = 1, flip = false}: {x: number; y: number
   </g>;
 }
 
+/** 바람이나 물의 흐름을 나타내는 종이 곡선. */
 export function PaperWake({x, y, fill, scale = 1}: {x: number; y: number; fill: string; scale?: number}) {
   return <g transform={['translate(', x, ' ', y, ') scale(', scale, ')'].join(' ')} fill={fill}>
     <path d="M0 4Q63 -11 141 8Q67 1 0 10Z" opacity=".82" />
@@ -70,6 +76,7 @@ export function PaperWake({x, y, fill, scale = 1}: {x: number; y: number; fill: 
   </g>;
 }
 
+/** 프레임을 안착, 이동, 흔들림 값으로 변환. */
 export function paperDrift({frame, fps, duration, intensity}: {frame: number; fps: number; duration: number; intensity: number}) {
   const time = frame / fps;
   return {
@@ -79,6 +86,7 @@ export function paperDrift({frame, fps, duration, intensity}: {frame: number; fp
   };
 }
 
+/** 깊이에 비례하는 시차 이동을 자식 SVG 요소에 적용. */
 export function PaperLayer({children, depth, travel, rise = 1, sweep = 180, lift = 0}: {
   children: ReactNode; depth: number; travel: number; rise?: number; sweep?: number; lift?: number;
 }) {
@@ -93,6 +101,7 @@ const terrain = {
   wave: 'M-360 156Q-164 89 33 154T425 148T826 118T1242 148T1800 120',
 };
 
+/** 단면이 보이는 언덕, 물결, 모래 언덕 레이어. */
 export function PaperTerrain({y, fill, edge, form = 'hill', depth = 6, height = 1, flip = false}: {
   y: number; fill: string; edge: string; form?: keyof typeof terrain; depth?: number; height?: number; flip?: boolean;
 }) {

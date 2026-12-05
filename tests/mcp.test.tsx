@@ -79,6 +79,12 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(!made.isError, body(made));
     assert.deepEqual(JSON.parse(body(await call('film_list'))).films.map((film: {slug: string; id: string}) => [film.slug, film.id]), [['demo-spot', 'DemoSpot']],
       'project_init made the new project the default');
+    const styled = await call('film_new', {slug: 'style-canvas', style: 2});
+    assert.ok(!styled.isError, body(styled));
+    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'brief.md', 'entry.tsx']);
+    const styledFolder = join(project, 'films/style-canvas');
+    assert.match(readFileSync(join(styledFolder, 'entry.tsx'), 'utf8'), /durationInFrames=\{240\}/);
+    assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /from 'frameforge\/styles\/glow-sketch\/kit'/);
 
     const tools = (await client.listTools()).tools;
     const filmFilesTool = tools.find(item => item.name === 'film_files');

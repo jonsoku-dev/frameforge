@@ -6,10 +6,12 @@ import {existsSync, readdirSync, readFileSync, realpathSync, writeFileSync} from
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'vite';
+import {buildStyleKitApi} from './style-kit-api.mjs';
 
 const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 export const BUNDLE_PATH = join(ENGINE, 'mcp/server.bundle.mjs');
 export const NOTICES_PATH = join(ENGINE, 'mcp/server.bundle.THIRD_PARTY_NOTICES.txt');
+const KIT_API_PATH = join(ENGINE, 'styles/kit-api.json');
 
 const asciiCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const normalizeNewlines = text => text.replace(/\r\n/g, '\n').trimEnd();
@@ -140,19 +142,23 @@ export async function buildMcpBundle() {
 if (process.argv[1] && sameFile(process.argv[1], fileURLToPath(import.meta.url))) {
   const check = process.argv.includes('--check');
   const {code, notices, packages} = await buildMcpArtifacts();
+  const kitApi = buildStyleKitApi(ENGINE);
   if (check) {
     const stale = [];
     if (!existsSync(BUNDLE_PATH) || readFileSync(BUNDLE_PATH, 'utf8') !== code) stale.push('mcp/server.bundle.mjs');
     if (!existsSync(NOTICES_PATH) || readFileSync(NOTICES_PATH, 'utf8') !== notices) stale.push('mcp/server.bundle.THIRD_PARTY_NOTICES.txt');
+    if (!existsSync(KIT_API_PATH) || readFileSync(KIT_API_PATH, 'utf8') !== kitApi) stale.push('styles/kit-api.json');
     if (stale.length) {
       console.error(`${stale.join(' and ')} out of date with mcp/server.mjs. Run \`npm run build:mcp\`.`);
       process.exit(1);
     }
-    console.log(`mcp/server.bundle.mjs (${Buffer.byteLength(code)} bytes) and mcp/server.bundle.THIRD_PARTY_NOTICES.txt (${packages.length} packages) are up to date`);
+    console.log(`mcp/server.bundle.mjs (${Buffer.byteLength(code)} bytes), mcp/server.bundle.THIRD_PARTY_NOTICES.txt (${packages.length} packages) and styles/kit-api.json are up to date`);
   } else {
     writeFileSync(BUNDLE_PATH, code);
     writeFileSync(NOTICES_PATH, notices);
+    writeFileSync(KIT_API_PATH, kitApi);
     console.log(`wrote ${BUNDLE_PATH} (${Buffer.byteLength(code)} bytes)`);
     console.log(`wrote ${NOTICES_PATH} (${Buffer.byteLength(notices)} bytes, ${packages.length} packages)`);
+    console.log(`wrote ${KIT_API_PATH}`);
   }
 }

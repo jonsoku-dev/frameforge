@@ -10,7 +10,7 @@ export const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const USAGE = `frameforge <command>
   init <dir>                       새 프로젝트를 만든다 (films/_template, frameforge.json, package.json, README.md)
-  new <slug>                       films/<slug>를 템플릿에서 만들고 films/index.tsx에 등록한다
+  new <slug> [--style <id|number>]  기본 또는 스타일 시작 코드를 films/index.tsx에 등록한다
   style list | get <id|number> | search <word>
                                    스타일 목록, 사용법과 샘플을 찾는다
   studio [--port 4317]             스튜디오를 연다
@@ -222,19 +222,41 @@ function init(target) {
   console.log(`${root} 를 만들었습니다. cd ${target} && frameforge new <slug>`);
 }
 
-function newFilm(project, slug) {
+function newFilm(project, slug, styleKey) {
   if (!slug || !SLUG.test(slug)) throw new Error(`slug는 소문자, 숫자, 하이픈만 씁니다: ${slug ?? ''}`);
   const films = filmsOf(project);
   const folder = join(films, slug);
   if (existsSync(folder)) throw new Error(`${folder} 가 이미 있습니다.`);
-  const own = join(films, '_template');
-  cpSync(existsSync(own) ? own : join(ENGINE, 'examples/samples/_template'), folder, {recursive: true});
-  if (!existsSync(join(folder, 'brief.md'))) cpSync(join(ENGINE, 'examples/samples/_template/brief.md'), join(folder, 'brief.md'));  // a project template made before the brief step
-  if (existsSync(join(folder, 'template.audio.json'))) renameSync(join(folder, 'template.audio.json'), join(folder, 'audio.json'));
   const id = filmId(slug);
-  for (const name of readdirSync(folder)) if (/\.(tsx|ts|json|md)$/.test(name)) writeFileSync(join(folder, name), renameTemplate(readFileSync(join(folder, name), 'utf8'), slug, id));
   const index = join(films, 'index.tsx');
-  writeFileSync(index, addFilm(readFileSync(index, 'utf8'), slug, id, readFileSync(join(folder, 'entry.tsx'), 'utf8')));
+  if (styleKey !== undefined) {
+    const {style, kit} = getStyle(styleKey);
+    const fps = 30;
+    const duration = Math.round(style.params.duration.default * fps);
+    const entry = `import {Composition, registerRoot} from 'frameforge';
+import {${id}} from './Spot';
+
+registerRoot(() => <Composition id="${id}" component={${id}} durationInFrames={${duration}} fps={${fps}} width={1920} height={1080} />);
+`;
+    const registered = addFilm(readFileSync(index, 'utf8'), slug, id, entry);
+    const spot = `import {StyleCanvas as _StyleCanvas} from '${kit.importPath}';
+
+export const ${id} = () => <_StyleCanvas />;
+`;
+    const brief = readFileSync(join(ENGINE, 'examples/samples/_template/brief.md'), 'utf8');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'Spot.tsx'), spot);
+    writeFileSync(join(folder, 'entry.tsx'), entry);
+    writeFileSync(join(folder, 'brief.md'), renameTemplate(brief, slug, id));
+    writeFileSync(index, registered);
+  } else {
+    const own = join(films, '_template');
+    cpSync(existsSync(own) ? own : join(ENGINE, 'examples/samples/_template'), folder, {recursive: true});
+    if (!existsSync(join(folder, 'brief.md'))) cpSync(join(ENGINE, 'examples/samples/_template/brief.md'), join(folder, 'brief.md'));  // a project template made before the brief step
+    if (existsSync(join(folder, 'template.audio.json'))) renameSync(join(folder, 'template.audio.json'), join(folder, 'audio.json'));
+    for (const name of readdirSync(folder)) if (/\.(tsx|ts|json|md)$/.test(name)) writeFileSync(join(folder, name), renameTemplate(readFileSync(join(folder, name), 'utf8'), slug, id));
+    writeFileSync(index, addFilm(readFileSync(index, 'utf8'), slug, id, readFileSync(join(folder, 'entry.tsx'), 'utf8')));
+  }
   console.log(`${folder} 를 만들고 ${index} 에 ${id} 를 등록했습니다.`);
 }
 
@@ -245,7 +267,13 @@ export function main(argv) {
   const node = process.execPath;
   switch (command) {
     case 'init': return init(positional[0]), 0;
-    case 'new': return newFilm(project, positional[0]), 0;
+    case 'new': {
+      if (positional.length !== 1 || (flags.length && (flags.length !== 2 || flags[0] !== '--style' || !flags[1].trim() || flags[1].startsWith('--')))) {
+        throw new Error('frameforge new <slug> [--style <id|number>]');
+      }
+      newFilm(project, positional[0], flags[1]);
+      return 0;
+    }
     case 'style': {
       const [action, value] = positional;
       const usage = 'frameforge style list | get <id|number> | search <word>';
