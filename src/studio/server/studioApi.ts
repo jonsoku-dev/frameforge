@@ -3,8 +3,12 @@ import type {IncomingMessage, ServerResponse} from 'node:http';
 import {createReadStream, existsSync} from 'node:fs';
 import {readdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
 import {COMPOSITION_ID, Fault, fromLoopback, ownOrigin, safePath, sameOriginOk} from './paths.ts';
 import {appendRun, enqueue, listJobs, subscribe} from './jobs.ts';
+
+const ENGINE = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
 
 type Json = Record<string, unknown>;
 type Loaded = {value: unknown} | {error: string};
@@ -70,15 +74,22 @@ function jsonError(text: string, error: unknown): string {
   return `${line}번째 줄 ${before.length - before.lastIndexOf('\n')}열: ${message}`;
 }
 
-async function loadJson(file: string, missing: unknown): Promise<Loaded> {
+function guardRead(engineRoot: string, file: string) {
+  try { rejectSharedAudio(engineRoot, file); }
+  catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
+}
+
+async function loadJson(file: string, missing: unknown, engineRoot: string): Promise<Loaded> {
+  guardRead(engineRoot, file);
   let text: string;
   try { text = await readFile(file, 'utf8'); } catch { return {value: missing}; }
   try { return {value: JSON.parse(text) as unknown}; } catch (error) { return {error: jsonError(text, error)}; }
 }
 
 /** Composition ids, fps, and duration read from the entry's <Composition> tags; folders from sibling `<dir>/entry.tsx` files (7.3). */
-async function catalog(root: string, entry: string): Promise<Known[]> {
+async function catalog(root: string, entry: string, engineRoot: string): Promise<Known[]> {
   const entryFile = resolve(root, entry);
+  guardRead(engineRoot, entryFile);
   const tags = (text: string) => [...text.matchAll(/<(?:Composition|Still)\b([^>]*?)\/?>/g)].flatMap(match => {
     const attrs = match[1] ?? '';
     const id = /\bid=["']([^"']+)["']/.exec(attrs)?.[1];
@@ -94,17 +105,20 @@ async function catalog(root: string, entry: string): Promise<Known[]> {
     if (!item.isDirectory()) continue;
     const sub = join(entryDir, item.name, 'entry.tsx');
     if (!existsSync(sub)) continue;
+    guardRead(engineRoot, sub);
     for (const tag of tags(await readFile(sub, 'utf8'))) folderOf.set(tag.id, relative(root, join(entryDir, item.name)));
   }
   return tags(text).map(tag => ({...tag, folder: folderOf.get(tag.id)?.split(sep).join('/') ?? null}));
 }
 
-async function describe(root: string, known: Known, results: Json | null) {
+async function describe(root: string, known: Known, results: Json | null, engineRoot: string) {
   const {id, folder} = known;
   if (!folder) return {id, folder: null, title: null, files: {spot: null, brief: null, audio: null, process: null, overrides: null}, brief: null, audio: {value: null}, process: {value: null}, overrides: {value: {}}, importedResults: null};
   const path = (name: string) => existsSync(join(root, folder, name)) ? `${folder}/${name}` : null;
-  const brief = await readFile(join(root, folder, 'prompt.md'), 'utf8').catch(() => null);
-  const process = await loadJson(join(root, folder, 'process.json'), null);
+  const briefPath = join(root, folder, 'prompt.md');
+  guardRead(engineRoot, briefPath);
+  const brief = await readFile(briefPath, 'utf8').catch(() => null);
+  const process = await loadJson(join(root, folder, 'process.json'), null, engineRoot);
   const hasCheck = 'value' in process && isObj(process.value) && Array.isArray(process.value.runs) && process.value.runs.some(run => isObj(run) && run.kind === 'check');
   const slug = folder.split('/').pop()!;
   const imported = !hasCheck && results && isObj(results[slug]) ? results[slug] as Json : null;
@@ -114,9 +128,9 @@ async function describe(root: string, known: Known, results: Json | null) {
     title: brief ? (/^#\s+(.+)$/m.exec(brief)?.[1]?.trim() ?? null) : null,
     files: {spot: path('Spot.tsx'), brief: path('prompt.md'), audio: path('audio.json'), process: path('process.json'), overrides: path('overrides.json')},
     brief,
-    audio: await loadJson(join(root, folder, 'audio.json'), null),
+    audio: await loadJson(join(root, folder, 'audio.json'), null, engineRoot),
     process,
-    overrides: await loadJson(join(root, folder, 'overrides.json'), {}),
+    overrides: await loadJson(join(root, folder, 'overrides.json'), {}, engineRoot),
     importedResults: imported && (imported.flash || imported.loudness || colorSpace) ? {flash: imported.flash, loudness: imported.loudness, ...(colorSpace ? {colorSpace} : {})} : null,
   };
 }
@@ -132,11 +146,11 @@ const sameValues = (a: Json, b: Json) => {
   return keys.length === Object.keys(b).length && keys.every(key => Object.is(a[key], b[key]));
 };
 
-export function studioApi(root: string, entryInput: string): Plugin {
+export function studioApi(root: string, entryInput: string, engineRoot: string = ENGINE): Plugin {
   const entry = relative(root, resolve(root, entryInput)).split(sep).join('/');
   const known = async (id: unknown): Promise<Known> => {
     if (typeof id !== 'string' || !COMPOSITION_ID.test(id)) throw new Fault(400, '컴포지션 ID 형식이 맞지 않습니다.');
-    const item = (await catalog(root, entry)).find(candidate => candidate.id === id);
+    const item = (await catalog(root, entry, engineRoot)).find(candidate => candidate.id === id);
     if (!item) throw new Fault(400, '모르는 컴포지션입니다.');
     return item;
   };
@@ -155,17 +169,20 @@ export function studioApi(root: string, entryInput: string): Plugin {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /project') {
-      const results = await loadJson(join(root, 'renders/samples/results.json'), null);
+      const results = await loadJson(join(root, 'renders/samples/results.json'), null, engineRoot);
       let items: Known[];
-      try { items = await catalog(root, entry); } catch (error) { throw new Fault(500, '진입 파일을 읽지 못했습니다.', String(error)); }
-      return reply(res, 200, {root, entry, compositions: await Promise.all(items.map(item => describe(root, item, 'value' in results && isObj(results.value) ? results.value : null))), jobs: listJobs()});
+      try { items = await catalog(root, entry, engineRoot); } catch (error) {
+        if (error instanceof Fault) throw error;
+        throw new Fault(500, '진입 파일을 읽지 못했습니다.', String(error));
+      }
+      return reply(res, 200, {root, entry, compositions: await Promise.all(items.map(item => describe(root, item, 'value' in results && isObj(results.value) ? results.value : null, engineRoot))), jobs: listJobs()});
     }
     if (route === 'GET /file') {
-      const found = await safePath(root, url.searchParams.get('path'), FILE_EXTENSIONS, 1024 * 1024);
+      const found = await safePath(root, url.searchParams.get('path'), FILE_EXTENSIONS, 1024 * 1024, engineRoot);
       return reply(res, 200, {path: found.relative, text: await readFile(found.file, 'utf8'), mtime: found.mtime});
     }
     if (route === 'GET /media') {
-      const found = await safePath(root, url.searchParams.get('path'), Object.keys(MEDIA_TYPES), Number.MAX_SAFE_INTEGER);
+      const found = await safePath(root, url.searchParams.get('path'), Object.keys(MEDIA_TYPES), Number.MAX_SAFE_INTEGER, engineRoot);
       const type = MEDIA_TYPES[found.file.slice(found.file.lastIndexOf('.')).toLowerCase()]!;
       const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
       res.setHeader('content-type', type);
@@ -189,7 +206,8 @@ export function studioApi(root: string, entryInput: string): Plugin {
       if (!isObj(values) || Object.keys(values).length > 64 || Object.entries(values).some(([key, value]) => !KEY.test(key) || !['string', 'number', 'boolean'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value)))) throw new Fault(400, '덮어쓰기 값은 원시 값만 담은 평평한 객체여야 합니다.');
       const changes = Array.isArray(input.changes) ? input.changes.filter((item): item is string => typeof item === 'string').slice(0, 64).map(item => item.slice(0, 300)) : [];
       const file = join(root, folder, 'overrides.json');
-      const saved = await loadJson(file, {});
+      guardRead(engineRoot, file);
+      const saved = await loadJson(file, {}, engineRoot);
       if ('value' in saved && isObj(saved.value) && sameValues(saved.value, values)) return reply(res, 200, {overrides: saved.value, run: null});
       // shortcut: overrides.json and the fix run are written under separate locks; a crash between them loses the run. Upgrade when process.mjs exports its lock.
       await writeAtomic(file, `${JSON.stringify(values, null, 2)}\n`);

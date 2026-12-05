@@ -9,7 +9,7 @@ import {basename, join, resolve} from 'node:path';
 import test from 'node:test';
 // @ts-expect-error the renderer is plain ESM without types
 import {encodeArgs} from '../scripts/render.mjs';
-import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, rejectSharedAudio, sameEntity, viteFsPath} from '../scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, isWithinEntity, projectPublicMedia, projectRoot, rejectSharedAudio, sameEntity, viteFsPath} from '../scripts/audio-guard.mjs';
 
 const engine = resolve(import.meta.dirname, '..');
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -563,6 +563,334 @@ test('audio-guard detects broken symlinks consistently in hasSymlinkEscape, proj
     symlinkSync(join(temp, 'missing-nested.json'), join(nestedInEngine, 'frameforge.json'));
     assert.equal(externalProject(engine, nestedFilm), true);
     assert.equal(projectRoot(engine, nestedFilm), null);
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(temp, {recursive: true, force: true});
+    rmSync(nestedInEngine, {recursive: true, force: true});
+  }
+});
+
+test('studio /api/media, /api/file, and /api/project reject engine shared audio for orphan and broken-project runs while serving engine studio', {timeout: 90000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-studio-api-guard-'));
+  const generated = join(engine, 'public/audio/generated');
+  mkdirSync(generated, {recursive: true});
+  const slug = `api-guard-${randomBytes(4).toString('hex')}`;
+  const engDir = join(generated, slug);
+  mkdirSync(engDir, {recursive: true});
+  const engVoice = join(engDir, 'voice.wav');
+  const engSfx = join(engDir, 'sfx.json');
+  writeFileSync(engVoice, 'API_GUARD_ENGINE_VOICE');
+  writeFileSync(engSfx, '{"sentinel":"api-guard-engine-sfx"}');
+
+  const nestedInEngine = mkdtempSync(join(engine, 'guard-api-nested-'));
+  const brokenNested = mkdtempSync(join(engine, 'guard-api-broken-'));
+  const traits = detectFsTraits(temp);
+
+  const startStudio = async (envExtra: Record<string, string | undefined>) => {
+    const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
+    const address = socket.address(); assert.ok(address && typeof address !== 'string');
+    const port = address.port; await new Promise<void>(done => socket.close(() => done()));
+    const env: NodeJS.ProcessEnv = {...process.env};
+    delete env.FRAMEFORGE_PROJECT;
+    delete env.VIDEO_ENTRY;
+    for (const [k, v] of Object.entries(envExtra)) {
+      if (v === undefined) delete env[k]; else env[k] = v;
+    }
+    const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {cwd: engine, env, stdio: 'pipe'});
+    let logs = ''; child.stderr.on('data', chunk => { logs += String(chunk); });
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (child.exitCode !== null) throw new Error(logs);
+      try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
+    }
+    assert.ok(ready, logs);
+    return {port, stop: async () => { child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done())); }};
+  };
+
+  try {
+    // Prepare nested-in-engine project with its own generated audio.
+    mkdirSync(join(nestedInEngine, 'public/audio/generated', slug), {recursive: true});
+    writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(nestedInEngine, 'public/audio/generated', slug, 'voice.wav'), 'NESTED_PROJECT_VOICE');
+
+    // 1. Orphan external VIDEO_ENTRY (externalProject=true, projectRoot=null).
+    const orphanDir = join(temp, 'orphan-studio');
+    mkdirSync(orphanDir, {recursive: true});
+    const orphanEntry = join(orphanDir, 'entry.tsx');
+    writeFileSync(orphanEntry, 'import React from "react";\nexport const Root = () => null;\n');
+    const orphanVite = await startStudio({VIDEO_ENTRY: orphanEntry});
+    try {
+      const host = {Host: `127.0.0.1:${orphanVite.port}`};
+      const media = await rawReq(orphanVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
+      assert.equal(media.status, 403, 'orphan /api/media must reject engine generated audio');
+      assert.doesNotMatch(media.body, /API_GUARD_ENGINE_VOICE/);
+      const file = await rawReq(orphanVite.port, `/api/file?path=public/audio/generated/${slug}/sfx.json`, {headers: host});
+      assert.equal(file.status, 403, 'orphan /api/file must reject engine generated sfx.json');
+      assert.doesNotMatch(file.body, /api-guard-engine-sfx/);
+      if (traits.caseInsensitive) {
+        const upper = await rawReq(orphanVite.port, `/api/media?path=PUBLIC/AUDIO/GENERATED/${slug}/voice.wav`, {headers: host});
+        assert.equal(upper.status, 403, 'orphan /api/media uppercase must reject engine generated audio');
+      }
+      const nestedRel = `${basename(nestedInEngine)}/public/audio/generated/${slug}/voice.wav`;
+      const nestedRes = await rawReq(orphanVite.port, `/api/media?path=${encodeURIComponent(nestedRel)}`, {headers: host});
+      assert.equal(nestedRes.status, 403, 'orphan /api/media must not leak nested project generated audio');
+      assert.doesNotMatch(nestedRes.body, /NESTED_PROJECT_VOICE/);
+    } finally { await orphanVite.stop(); }
+
+    // 2. Broken symlink frameforge.json nested inside engine (externalProject=true, projectRoot=null).
+    mkdirSync(join(brokenNested, 'films'), {recursive: true});
+    symlinkSync(join(temp, 'missing-frameforge.json'), join(brokenNested, 'frameforge.json'));
+    const brokenEntry = join(brokenNested, 'films/entry.tsx');
+    writeFileSync(brokenEntry, 'import React from "react";\nexport const Root = () => null;\n');
+    const brokenVite = await startStudio({VIDEO_ENTRY: brokenEntry});
+    try {
+      const host = {Host: `127.0.0.1:${brokenVite.port}`};
+      const media = await rawReq(brokenVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
+      assert.equal(media.status, 403, 'broken nested project /api/media must reject engine generated audio');
+      assert.doesNotMatch(media.body, /API_GUARD_ENGINE_VOICE/);
+      const file = await rawReq(brokenVite.port, `/api/file?path=public/audio/generated/${slug}/sfx.json`, {headers: host});
+      assert.equal(file.status, 403, 'broken nested project /api/file must reject engine generated sfx.json');
+      assert.doesNotMatch(file.body, /api-guard-engine-sfx/);
+    } finally { await brokenVite.stop(); }
+
+    // 3. Valid external project: own generated audio allowed, child project generated audio and symlinked /api/project audio.json rejected.
+    const extProj = join(temp, 'ext-proj');
+    const childProj = join(extProj, 'child-proj');
+    mkdirSync(join(extProj, 'films', slug), {recursive: true});
+    mkdirSync(join(extProj, 'public/audio/generated', slug), {recursive: true});
+    mkdirSync(join(childProj, 'public/audio/generated', slug), {recursive: true});
+    writeFileSync(join(extProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(childProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(extProj, 'public/audio/generated', slug, 'voice.wav'), 'EXT_OWN_VOICE');
+    writeFileSync(join(childProj, 'public/audio/generated', slug, 'voice.wav'), 'CHILD_PROJ_VOICE');
+    writeFileSync(join(extProj, 'films', slug, 'entry.tsx'), '<Composition id="Demo" fps={30} durationInFrames={30} />\n');
+    symlinkSync(engSfx, join(extProj, 'films', slug, 'audio.json'));
+    const extVite = await startStudio({FRAMEFORGE_PROJECT: extProj, VIDEO_ENTRY: join(extProj, 'films', slug, 'entry.tsx')});
+    try {
+      const host = {Host: `127.0.0.1:${extVite.port}`};
+      const ownMedia = await rawReq(extVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
+      assert.equal(ownMedia.status, 200);
+      assert.equal(ownMedia.body, 'EXT_OWN_VOICE');
+      const childMedia = await rawReq(extVite.port, `/api/media?path=child-proj/public/audio/generated/${slug}/voice.wav`, {headers: host});
+      assert.equal(childMedia.status, 403, 'external project /api/media must reject nested child project generated audio');
+      assert.doesNotMatch(childMedia.body, /CHILD_PROJ_VOICE/);
+      const projRes = await rawReq(extVite.port, '/api/project', {headers: host});
+      assert.equal(projRes.status, 403, '/api/project must reject film metadata symlinked to engine shared audio');
+      assert.doesNotMatch(projRes.body, /api-guard-engine-sfx/);
+    } finally { await extVite.stop(); }
+
+    // 4. Engine project studio: /api/media and /api/file serve engine's own generated audio (normal path preserved).
+    const engineVite = await startStudio({});
+    try {
+      const host = {Host: `127.0.0.1:${engineVite.port}`};
+      const media = await rawReq(engineVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
+      assert.equal(media.status, 200, 'engine studio /api/media must serve engine generated audio');
+      assert.equal(media.body, 'API_GUARD_ENGINE_VOICE');
+      const file = await rawReq(engineVite.port, `/api/file?path=public/audio/generated/${slug}/sfx.json`, {headers: host});
+      assert.equal(file.status, 200, 'engine studio /api/file must serve engine generated sfx.json');
+      assert.match(file.body, /api-guard-engine-sfx/);
+    } finally { await engineVite.stop(); }
+  } finally {
+    rmSync(engDir, {recursive: true, force: true});
+    rmSync(nestedInEngine, {recursive: true, force: true});
+    rmSync(brokenNested, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('voice.py safe_subdir enforces authorize_destination when project_root is None (orphan --out subdir project)', {timeout: 30000}, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-subdir-guard-'));
+  const slug = `sub-${randomBytes(4).toString('hex')}`;
+  const envNoProject = {...process.env};
+  delete envNoProject.FRAMEFORGE_PROJECT;
+  delete envNoProject.VIDEO_ENTRY;
+  try {
+    const orphanFilm = join(temp, 'orphan/films', slug);
+    mkdirSync(orphanFilm, {recursive: true});
+    const orphanSpec = join(orphanFilm, 'narration.json');
+    writeFileSync(orphanSpec, JSON.stringify({slug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'a', text: 'orphan line'}]}));
+
+    const attackOut = join(temp, 'attack-out');
+    const victimVoiceProj = join(attackOut, slug, 'voice');
+    mkdirSync(victimVoiceProj, {recursive: true});
+    writeFileSync(join(victimVoiceProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+
+    const run = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), orphanSpec, '--out', attackOut], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+    assert.notEqual(run.status, 0, 'orphan --out must reject <out>/<slug>/voice that is a Frameforge project');
+    assert.ok(!existsSync(join(victimVoiceProj, 'manifest.json')), 'manifest.json must not be written into victim project');
+  } finally {
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity table including missing paths, symlinked FRAMEFORGE_PROJECT, loops, and deep chains', {timeout: 60000}, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-parity-'));
+  const realTemp = realpathSync.native(temp);
+  const nestedInEngine = mkdtempSync(join(engine, 'guard-parity-nested-'));
+  const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
+  delete process.env.FRAMEFORGE_PROJECT;
+  delete process.env.VIDEO_ENTRY;
+
+  const pyEval = (code: string, envExtra: Record<string, string> = {}) => {
+    const env = {...process.env, ...envExtra};
+    if (!('FRAMEFORGE_PROJECT' in envExtra)) delete env.FRAMEFORGE_PROJECT;
+    delete env.VIDEO_ENTRY;
+    const r = spawnSync('python3', ['-c', `import sys, json, os\nsys.path.insert(0, ${JSON.stringify(join(engine, 'scripts/assets'))})\nimport audio_guard\n${code}`], {
+      cwd: engine, env, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `python failed: ${r.stderr}`);
+    return JSON.parse(r.stdout.trim());
+  };
+
+  try {
+    const proj = join(temp, 'proj');
+    const projReal = join(realTemp, 'proj');
+    const projLink = join(temp, 'proj-link');
+    const childProj = join(proj, 'child-proj');
+    const orphanDir = join(temp, 'orphan');
+    const mockEng = join(realTemp, 'mock-engine');
+    mkdirSync(join(proj, 'films/spot'), {recursive: true});
+    mkdirSync(join(childProj, 'films/spot'), {recursive: true});
+    mkdirSync(join(nestedInEngine, 'films/spot'), {recursive: true});
+    mkdirSync(join(orphanDir, 'films/spot'), {recursive: true});
+    mkdirSync(join(mockEng, 'public/audio'), {recursive: true}); // generated does NOT exist yet
+    writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(childProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(projReal, projLink, 'dir');
+
+    const projSpec = join(proj, 'films/spot/audio.json');
+    const childSpec = join(childProj, 'films/spot/audio.json');
+    const nestedSpec = join(nestedInEngine, 'films/spot/audio.json');
+    const orphanSpec = join(orphanDir, 'films/spot/audio.json');
+    const engSpec = join(engine, 'examples/samples/cafe-morning/audio.json');
+    for (const p of [projSpec, childSpec, nestedSpec, orphanSpec]) writeFileSync(p, '{}');
+
+    const brokenSpec = join(proj, 'broken-spec.json');
+    symlinkSync(join(proj, 'does-not-exist.json'), brokenSpec);
+    const loopToRoot = join(proj, 'loop-to-root');
+    symlinkSync(projReal, loopToRoot, 'dir');
+
+    // Symlink loop and deep chains (17 hops within limit, 45 hops exceeding limit).
+    const loopA = join(realTemp, 'loopA'), loopB = join(realTemp, 'loopB');
+    symlinkSync(loopB, loopA);
+    symlinkSync(loopA, loopB);
+    const projLoopA = join(projReal, 'ploopA'), projLoopB = join(projReal, 'ploopB');
+    symlinkSync(projLoopB, projLoopA);
+    symlinkSync(projLoopA, projLoopB);
+
+    const missingGen = join(mockEng, 'public/audio/generated');
+    let prev17 = join(missingGen, 'slug17');
+    for (let i = 1; i <= 17; i++) { const h = join(realTemp, `hop17-${i}`); symlinkSync(prev17, h); prev17 = h; }
+    const hop17 = prev17;
+    let prev45 = join(missingGen, 'slug45');
+    for (let i = 1; i <= 45; i++) { const h = join(realTemp, `hop45-${i}`); symlinkSync(prev45, h); prev45 = h; }
+    const hop45 = prev45;
+
+    // 1. sameEntity parity
+    const sameCases: [string, string, string, boolean][] = [
+      ['temp vs realTemp', proj, projReal, true],
+      ['symlink vs real', projLink, projReal, true],
+      ['broken symlink vs target', brokenSpec, join(projReal, 'does-not-exist.json'), true],
+      ['symlink loop vs temp (no crash)', loopA, realTemp, false],
+      ['symlink loop vs self (rejected)', loopA, loopA, false],
+    ];
+    for (const [label, a, b, expected] of sameCases) {
+      const n = sameEntity(a, b);
+      const p = pyEval(`print(json.dumps(audio_guard._same_entity(${JSON.stringify(a)}, ${JSON.stringify(b)})))`);
+      assert.equal(n, expected, `Node sameEntity ${label}`);
+      assert.equal(p, expected, `Python _same_entity ${label}`);
+    }
+
+    // 2. isWithinEntity parity (including missing root, 17-hop chain, loop, 45-hop chain)
+    const withinCases: [string, string, string, boolean][] = [
+      ['missing root + 17-hop broken symlink', missingGen, join(hop17, 'voice.wav'), true],
+      ['missing root + symlink loop (no crash)', missingGen, loopA, false],
+      ['missing root + path under symlink loop (no crash)', missingGen, join(loopA, 'sub/voice.wav'), false],
+      ['missing root + 45-hop deep chain (no crash)', missingGen, join(hop45, 'voice.wav'), false],
+      ['existing root + symlink loop outside (no crash)', projReal, loopA, false],
+    ];
+    for (const [label, rootP, candP, expected] of withinCases) {
+      const n = isWithinEntity(rootP, candP);
+      const p = pyEval(`print(json.dumps(audio_guard._is_within_entity(${JSON.stringify(rootP)}, ${JSON.stringify(candP)})))`);
+      assert.equal(n, expected, `Node isWithinEntity ${label}`);
+      assert.equal(p, expected, `Python _is_within_entity ${label}`);
+    }
+
+    // 3. hasSymlinkEscape parity
+    const symCases: [string, string, string, boolean][] = [
+      ['symlink root + spec under symlink root', projLink, join(projLink, 'films/spot/audio.json'), false],
+      ['symlink root + spec under real root', projLink, join(projReal, 'films/spot/audio.json'), false],
+      ['real root + spec under symlink root', projReal, join(projLink, 'films/spot/audio.json'), true],
+      ['symlink root + interior loop-to-root symlink', projLink, join(projLink, 'loop-to-root/films/spot/audio.json'), true],
+      ['broken symlink inside root', projReal, brokenSpec, true],
+      ['symlink loop inside root', projReal, projLoopA, true],
+      ['path under symlink loop inside root', projReal, join(projLoopA, 'audio.json'), true],
+    ];
+    for (const [label, r, t, expected] of symCases) {
+      const n = hasSymlinkEscape(r, t);
+      const p = pyEval(`print(json.dumps(audio_guard._has_symlink_between(${JSON.stringify(r)}, ${JSON.stringify(t)})))`);
+      assert.equal(n, expected, `Node hasSymlinkEscape ${label}`);
+      assert.equal(p, expected, `Python _has_symlink_between ${label}`);
+    }
+
+    // 4. Owner classification parity: Node (externalProject + projectRoot) vs Python (_owner_of_spec)
+    const ownerCases: [string, string, string | null, 'engine' | 'project' | 'reject_or_orphan', string | null][] = [
+      ['existing spec in proj', projSpec, null, 'project', projReal],
+      ['existing spec in child proj', childSpec, null, 'project', realpathSync.native(childProj)],
+      ['existing spec in nested-in-engine', nestedSpec, null, 'project', realpathSync.native(nestedInEngine)],
+      ['missing direct file in proj', join(proj, 'missing.json'), null, 'project', projReal],
+      ['missing subdir file in proj', join(proj, 'missing-dir/audio.json'), null, 'project', projReal],
+      ['missing direct file in nested-in-engine', join(nestedInEngine, 'missing.json'), null, 'project', realpathSync.native(nestedInEngine)],
+      ['missing subdir file in nested-in-engine', join(nestedInEngine, 'no-such-dir/audio.json'), null, 'project', realpathSync.native(nestedInEngine)],
+      ['broken symlink spec in proj', brokenSpec, null, 'reject_or_orphan', null],
+      ['symlink loop spec in proj', projLoopA, null, 'reject_or_orphan', null],
+      ['45-hop deep symlink spec', hop45, null, 'reject_or_orphan', null],
+      ['symlinked FRAMEFORGE_PROJECT + spec under link', join(projLink, 'films/spot/audio.json'), projLink, 'project', projReal],
+      ['real FRAMEFORGE_PROJECT + spec via /tmp alias', projSpec, projReal, 'project', projReal],
+      ['FRAMEFORGE_PROJECT=proj + nested child spec', childSpec, projReal, 'reject_or_orphan', null],
+      ['FRAMEFORGE_PROJECT=proj + engine sample', engSpec, projReal, 'reject_or_orphan', null],
+      ['FRAMEFORGE_PROJECT=ENGINE + engine sample', engSpec, engine, 'engine', null],
+      ['orphan spec', orphanSpec, null, 'reject_or_orphan', null],
+    ];
+    for (const [label, specP, envP, expectKind, expectRoot] of ownerCases) {
+      if (envP) process.env.FRAMEFORGE_PROJECT = envP; else delete process.env.FRAMEFORGE_PROJECT;
+      const nExt = externalProject(engine, specP);
+      const nPr = projectRoot(engine, specP);
+      const nodeKind = !nExt ? 'engine' : (nPr ? 'project' : 'reject_or_orphan');
+      const pOwner = pyEval(`
+try:
+  kind, root = audio_guard._owner_of_spec(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
+  print(json.dumps({"ok": True, "kind": kind, "root": root}))
+except SystemExit as e:
+  print(json.dumps({"ok": False, "err": str(e)}))
+`, envP ? {FRAMEFORGE_PROJECT: envP} : {});
+      const pyKind = !pOwner.ok || pOwner.kind === 'orphan' ? 'reject_or_orphan' : pOwner.kind;
+      assert.equal(nodeKind, expectKind, `Node owner ${label}`);
+      assert.equal(pyKind, expectKind, `Python owner ${label}`);
+      if (expectKind === 'project' && expectRoot) {
+        assert.ok(nPr && sameEntity(nPr, expectRoot), `Node root ${label}`);
+        assert.ok(pOwner.root && sameEntity(pOwner.root, expectRoot), `Python root ${label}`);
+      }
+    }
+
+    // 5. Symlink loops and deep chains end in clean rejection (not uncaught crash) in both Node and Python guards.
+    process.env.FRAMEFORGE_PROJECT = projReal;
+    assert.throws(() => rejectSharedAudio(mockEng, join(hop17, 'voice.wav')), /External project access to engine-generated audio is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, hop45), /External project access to engine-generated audio is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, loopA), /External project access to engine-generated audio is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, join(loopA, 'sub/voice.wav')), /External project access to engine-generated audio is disabled/);
+    for (const badDest of [hop17, hop45, loopA, join(loopA, 'sub')]) {
+      const pyAuth = pyEval(`
+try:
+  audio_guard.authorize_destination(${JSON.stringify(mockEng)}, None, ${JSON.stringify(badDest)})
+  print(json.dumps({"allowed": True}))
+except SystemExit as e:
+  print(json.dumps({"allowed": False, "err": str(e)}))
+`);
+      assert.equal(pyAuth.allowed, false, `Python authorize_destination must reject ${badDest}`);
+    }
   } finally {
     if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
     if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;

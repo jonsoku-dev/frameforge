@@ -12,8 +12,18 @@ import tempfile
 import unicodedata
 
 SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+MAX_SYMLINK_HOPS = 40
 _NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 _CI_CACHE = {}
+
+
+def _lstat_key(path):
+    """Return (st_dev, st_ino) without following symlinks, or None if missing or unsupported."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino) if st.st_ino else None
 
 
 def _entity_key(path):
@@ -43,32 +53,46 @@ def _is_case_insensitive_fs(directory):
     return ci
 
 
-def _deepest_existing(path):
-    """Return (real_existing_path, non_existent_tail_segments), following valid and broken symlinks."""
+def _deepest_existing_info(path):
+    """Return (real_existing_path, non_existent_tail_segments, symlink_error), following valid and broken symlinks."""
     cur = os.path.abspath(path)
     tail = []
+    seen = set()
     hops = 0
+    symlink_error = False
     while True:
         if _entity_key(cur) is not None:
-            return os.path.realpath(cur), tail
-        if os.path.islink(cur) and hops < 16:
-            target = os.readlink(cur)
-            cur = os.path.abspath(os.path.join(os.path.dirname(cur), target))
-            hops += 1
-            continue
+            return os.path.realpath(cur), tail, symlink_error
+        if os.path.islink(cur):
+            if cur in seen or hops >= MAX_SYMLINK_HOPS:
+                symlink_error = True
+            else:
+                seen.add(cur)
+                target = os.readlink(cur)
+                cur = os.path.abspath(os.path.join(os.path.dirname(cur), target))
+                hops += 1
+                continue
         parent = os.path.dirname(cur)
         if parent == cur:
-            return cur, tail
+            return cur, tail, symlink_error
         tail.insert(0, os.path.basename(cur))
         cur = parent
+
+
+def _deepest_existing(path):
+    """Return (real_existing_path, non_existent_tail_segments), following valid and broken symlinks."""
+    existing, tail, _ = _deepest_existing_info(path)
+    return existing, tail
 
 
 def _same_entity(a, b):
     ka, kb = _entity_key(a), _entity_key(b)
     if ka is not None and kb is not None:
         return ka == kb
-    base_a, tail_a = _deepest_existing(a)
-    base_b, tail_b = _deepest_existing(b)
+    base_a, tail_a, err_a = _deepest_existing_info(a)
+    base_b, tail_b, err_b = _deepest_existing_info(b)
+    if err_a or err_b:
+        return False
     if _entity_key(base_a) != _entity_key(base_b) or len(tail_a) != len(tail_b):
         return False
     ci = _is_case_insensitive_fs(base_a)
@@ -90,8 +114,10 @@ def _is_within_entity(root_dir, candidate):
             if parent == cur:
                 return False
             cur = parent
-    root_base, root_tail = _deepest_existing(root_dir)
-    cand_base, cand_tail = _deepest_existing(candidate)
+    root_base, root_tail, root_err = _deepest_existing_info(root_dir)
+    cand_base, cand_tail, cand_err = _deepest_existing_info(candidate)
+    if root_err or cand_err:
+        return False
     if not _same_entity(root_base, cand_base) or len(cand_tail) < len(root_tail):
         return False
     ci = _is_case_insensitive_fs(root_base)
@@ -102,13 +128,14 @@ def _is_within_entity(root_dir, candidate):
 def _has_symlink_between(root_dir, path_abs):
     """True if `path_abs` or any ancestor below `root_dir` is a symlink (valid or broken), or escapes `root_dir`."""
     root_key = _entity_key(root_dir)
-    if root_key is None or not _is_within_entity(root_dir, path_abs):
+    if root_key is None or _deepest_existing_info(path_abs)[2] or not _is_within_entity(root_dir, path_abs):
         return True
-    root_abs = os.path.abspath(root_dir)
+    root_link_key = _lstat_key(root_dir)
     cur = os.path.abspath(path_abs)
     while True:
         if os.path.islink(cur):
-            return cur != root_abs or not _same_entity(cur, root_abs)
+            cur_link_key = _lstat_key(cur)
+            return root_link_key is None or cur_link_key != root_link_key
         k = _entity_key(cur)
         if k is not None and k == root_key:
             return False
@@ -120,8 +147,10 @@ def _has_symlink_between(root_dir, path_abs):
 
 def _find_project_at_or_above(path, stop_at=None, include_self=True):
     """Find the nearest ancestor (or path itself when include_self=True) containing frameforge.json (lexists), stopping before stop_at."""
-    existing, _ = _deepest_existing(path)
-    folder = existing if (include_self and os.path.isdir(existing)) else os.path.dirname(existing)
+    existing, tail = _deepest_existing(path)
+    if stop_at is not None and not tail and _same_entity(existing, stop_at):
+        return None
+    folder = existing if ((include_self or tail) and os.path.isdir(existing)) else os.path.dirname(existing)
     while True:
         if stop_at is not None and _same_entity(folder, stop_at):
             return None
@@ -162,10 +191,15 @@ def _owner_of_spec(engine, spec):
     spec_abs = os.path.abspath(spec)
     env_project = os.environ.get('FRAMEFORGE_PROJECT')
 
+    if _deepest_existing_info(spec_abs)[2]:
+        raise SystemExit('Audio spec path contains a symlink loop or excessive symlink chain.')
+
     if env_project and not _same_entity(env_project, engine_root):
+        if _deepest_existing_info(env_project)[2]:
+            raise SystemExit('External project generated audio requires a valid Frameforge project directory with a non-symlink frameforge.json.')
         project_root = os.path.realpath(env_project)
         _require_valid_project(project_root)
-        if _has_symlink_between(project_root, spec_abs):
+        if _has_symlink_between(env_project, spec_abs):
             raise SystemExit('External project audio spec must stay within FRAMEFORGE_PROJECT and contain no symlinks.')
         if _find_project_at_or_above(spec_abs, stop_at=project_root, include_self=False) is not None:
             raise SystemExit('External project audio spec belongs to a nested project outside FRAMEFORGE_PROJECT.')
@@ -209,6 +243,9 @@ def authorize_destination(engine, project_root, target_dir):
     engine_root = os.path.realpath(engine)
     engine_out = os.path.join(engine_root, 'public', 'audio', 'generated')
     target_abs = os.path.abspath(target_dir)
+
+    if _deepest_existing_info(target_abs)[2]:
+        raise SystemExit('Generated audio destination contains a symlink loop or excessive symlink chain.')
 
     if is_engine_project(engine_root, project_root):
         if os.path.islink(target_abs):
@@ -285,7 +322,8 @@ def safe_subdir(parent, name, engine=None, project_root=None, allow_engine=True)
         raise SystemExit(f'Audio subdirectory escapes generated audio folder: {name}')
     if engine is not None and not allow_engine:
         _check_not_engine_output(engine, child)
-    if engine is not None and project_root is not None:
+    if engine is not None:
+        authorize_destination(engine, project_root, parent)
         authorize_destination(engine, project_root, child)
     return child
 

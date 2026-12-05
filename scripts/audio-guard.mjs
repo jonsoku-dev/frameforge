@@ -1,12 +1,19 @@
 import {lstatSync, readlinkSync, realpathSync, statSync} from 'node:fs';
 import {basename, dirname, extname, resolve, sep} from 'node:path';
 
+const MAX_SYMLINK_HOPS = 40;
+
 function lstatOrNull(path) {
-  try { return lstatSync(path, {bigint: true}); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; }
+  try { return lstatSync(path, {bigint: true}); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP') return null; throw error; }
 }
 
 function statOrNull(path) {
-  try { return statSync(path, {bigint: true}); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; }
+  try { return statSync(path, {bigint: true}); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'ELOOP') return null; throw error; }
+}
+
+function lstatKey(path) {
+  const st = lstatOrNull(path);
+  return st && st.ino !== 0n ? [st.dev, st.ino] : null;
 }
 
 /** Filesystem entity identity (device, inode) following symlinks, or null when missing / unsupported. */
@@ -37,19 +44,26 @@ function isCaseInsensitiveFs(dir) {
 function deepestExisting(path) {
   let cur = resolve(path);
   const tail = [];
+  const seen = new Set();
   let hops = 0;
+  let symlinkError = false;
   while (true) {
     if (statOrNull(cur)) {
-      return {existing: realpathSync.native(cur), tail};
+      return {existing: realpathSync.native(cur), tail, symlinkError};
     }
     const linfo = lstatOrNull(cur);
-    if (linfo?.isSymbolicLink() && hops < 16) {
-      cur = resolve(dirname(cur), readlinkSync(cur));
-      hops++;
-      continue;
+    if (linfo?.isSymbolicLink()) {
+      if (seen.has(cur) || hops >= MAX_SYMLINK_HOPS) {
+        symlinkError = true;
+      } else {
+        seen.add(cur);
+        cur = resolve(dirname(cur), readlinkSync(cur));
+        hops++;
+        continue;
+      }
     }
     const parent = dirname(cur);
-    if (parent === cur) return {existing: cur, tail};
+    if (parent === cur) return {existing: cur, tail, symlinkError};
     tail.unshift(basename(cur));
     cur = parent;
   }
@@ -64,9 +78,14 @@ function canonicalNative(path) {
 export function sameEntity(a, b) {
   const ka = entityKey(a), kb = entityKey(b);
   if (ka && kb) return ka[0] === kb[0] && ka[1] === kb[1];
-  const ca = canonicalNative(a).normalize('NFC'), cb = canonicalNative(b).normalize('NFC');
-  const base = deepestExisting(a).existing;
-  return isCaseInsensitiveFs(base) ? ca.toLowerCase() === cb.toLowerCase() : ca === cb;
+  const da = deepestExisting(a), db = deepestExisting(b);
+  if (da.symlinkError || db.symlinkError) return false;
+  const ba = entityKey(da.existing), bb = entityKey(db.existing);
+  const sameBase = ba && bb ? (ba[0] === bb[0] && ba[1] === bb[1]) : da.existing === db.existing;
+  if (!sameBase || da.tail.length !== db.tail.length) return false;
+  const ci = isCaseInsensitiveFs(da.existing);
+  const norm = segment => ci ? segment.normalize('NFC').toLowerCase() : segment.normalize('NFC');
+  return da.tail.every((segment, index) => norm(segment) === norm(db.tail[index]));
 }
 
 /**
@@ -89,6 +108,7 @@ export function isWithinEntity(rootDir, candidate) {
   // rootDir does not exist yet on disk: compare deepest existing ancestors by entity, then normalized tail.
   const root = deepestExisting(rootDir);
   const cand = deepestExisting(candidate);
+  if (root.symlinkError || cand.symlinkError) return false;
   if (!sameEntity(root.existing, cand.existing)) return false;
   if (cand.tail.length < root.tail.length) return false;
   const ci = isCaseInsensitiveFs(root.existing);
@@ -101,34 +121,44 @@ const WAV = /^[a-z0-9][a-z0-9-]*\.wav$/;
 export const viteFsPath = path => { const rest = path.slice('/@fs/'.length); return /^[A-Za-z]:\//.test(rest) ? rest : `/${rest}`; };
 export const PROJECT_MEDIA_TYPES = Object.freeze({'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.flac': 'audio/flac', '.aac': 'audio/aac', '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif'});
 
-function findProjectRoot(start, stopAt = null) {
-  const {existing} = deepestExisting(start);
+function hasValidProjectMarker(folder) {
+  const folderInfo = statOrNull(folder);
+  if (!folderInfo?.isDirectory()) return false;
+  const info = lstatOrNull(resolve(folder, 'frameforge.json'));
+  return !!info && !info.isSymbolicLink() && info.isFile();
+}
+
+function findProjectMarker(start, stopAt = null, includeSelf = true) {
+  const {existing, tail} = deepestExisting(start);
+  if (stopAt && tail.length === 0 && sameEntity(existing, stopAt)) return null;
   const startInfo = lstatOrNull(existing);
-  let folder = startInfo?.isDirectory() ? existing : dirname(existing);
+  let folder = (includeSelf || tail.length > 0) && startInfo?.isDirectory() ? existing : dirname(existing);
   while (true) {
     if (stopAt && sameEntity(folder, stopAt)) return null;
-    const marker = resolve(folder, 'frameforge.json');
-    const info = lstatOrNull(marker);
-    if (info) {
-      // Stop at the nearest frameforge.json even if it is a broken symlink (matches Python os.path.lexists).
-      // A symlinked or non-file frameforge.json is never trusted as a valid project root.
-      return info.isSymbolicLink() || !info.isFile() ? null : realpathSync.native(folder);
-    }
+    if (lstatOrNull(resolve(folder, 'frameforge.json'))) return folder;
     const parent = dirname(folder);
     if (parent === folder) return null;
     folder = parent;
   }
 }
 
+function findProjectRoot(start, stopAt = null) {
+  // Stop at the nearest frameforge.json even if it is a broken symlink (matches Python os.path.lexists).
+  // A symlinked or non-file frameforge.json is never trusted as a valid project root.
+  const folder = findProjectMarker(start, stopAt, true);
+  if (!folder || !hasValidProjectMarker(folder)) return null;
+  return realpathSync.native(folder);
+}
+
 /** True if `target` (or any ancestor below `root`) goes through a symlink (valid or broken) or escapes `root`. */
 export function hasSymlinkEscape(root, target) {
   const rootKey = entityKey(root);
-  if (!rootKey || !isWithinEntity(root, target)) return true;
-  const rootAbs = resolve(root);
+  if (!rootKey || deepestExisting(target).symlinkError || !isWithinEntity(root, target)) return true;
+  const rootLinkKey = lstatKey(root);
   let cur = resolve(target);
   while (true) {
     const info = lstatOrNull(cur);
-    if (info?.isSymbolicLink()) return cur !== rootAbs || !sameEntity(cur, rootAbs);
+    if (info?.isSymbolicLink()) return !(rootLinkKey && info.dev === rootLinkKey[0] && info.ino === rootLinkKey[1]);
     const curKey = entityKey(cur);
     if (curKey && curKey[0] === rootKey[0] && curKey[1] === rootKey[1]) return false;
     const parent = dirname(cur);
@@ -139,14 +169,24 @@ export function hasSymlinkEscape(root, target) {
 
 /** Canonical root of the external project (via FRAMEFORGE_PROJECT or frameforge.json above targetPath/VIDEO_ENTRY), or null for the engine itself. */
 export function projectRoot(engine, targetPath) {
-  if (process.env.FRAMEFORGE_PROJECT) {
-    if (sameEntity(process.env.FRAMEFORGE_PROJECT, engine)) return null;
-    return canonicalNative(process.env.FRAMEFORGE_PROJECT);
-  }
+  const envProject = process.env.FRAMEFORGE_PROJECT;
   const candidate = targetPath ?? process.env.VIDEO_ENTRY;
+  if (envProject) {
+    if (sameEntity(envProject, engine)) return null;
+    const {existing, symlinkError} = deepestExisting(envProject);
+    if (symlinkError || !hasValidProjectMarker(existing)) return null;
+    if (candidate) {
+      if (hasSymlinkEscape(envProject, candidate)) return null;
+      if (findProjectMarker(candidate, existing, false) !== null) return null;
+    }
+    return realpathSync.native(existing);
+  }
   if (!candidate) return null;
+  if (deepestExisting(candidate).symlinkError) return null;
   const stopAt = isWithinEntity(engine, candidate) ? engine : null;
-  return findProjectRoot(candidate, stopAt);
+  const found = findProjectRoot(candidate, stopAt);
+  if (!found || hasSymlinkEscape(found, candidate)) return null;
+  return found;
 }
 
 export const externalProject = (engine, targetPath) => {
@@ -154,9 +194,10 @@ export const externalProject = (engine, targetPath) => {
   const candidate = targetPath ?? process.env.VIDEO_ENTRY;
   if (candidate) {
     if (!isWithinEntity(engine, candidate)) return true;
-    const {existing} = deepestExisting(candidate);
+    const {existing, tail, symlinkError} = deepestExisting(candidate);
+    if (symlinkError) return true;
     const entryInfo = lstatOrNull(existing);
-    let folder = entryInfo?.isDirectory() ? existing : dirname(existing);
+    let folder = (tail.length > 0 || entryInfo?.isDirectory()) ? existing : dirname(existing);
     while (!sameEntity(folder, engine)) {
       if (lstatOrNull(resolve(folder, 'frameforge.json'))) return true;
       const parent = dirname(folder);
@@ -187,7 +228,7 @@ export function projectPublicMedia(engine, src, explicitProject) {
   if (!PROJECT_MEDIA_TYPES[extname(current).toLowerCase()]) throw new Error(`Unsupported project media format: ${extname(current) || '(no extension)'}.`);
   const resolvedFile = realpathSync.native(current);
   if (!isWithinEntity(resolve(project, 'public'), resolvedFile)) throw new Error('Project media path must stay within public/ and contain no symlinks.');
-  rejectSharedAudio(engine, resolvedFile);
+  rejectSharedAudio(engine, resolvedFile, project);
   return resolvedFile;
 }
 
@@ -204,15 +245,16 @@ export function projectGeneratedAudioPath(engine, slug, file, targetPath) {
     if (info.isSymbolicLink()) throw new Error('Project media path must stay within public/ and contain no symlinks.');
   }
   if (!isWithinEntity(project, current)) throw new Error('Project media path must stay within public/ and contain no symlinks.');
-  rejectSharedAudio(engine, current);
+  rejectSharedAudio(engine, current, project);
   return current;
 }
 
 /** Reject any path whose real filesystem entity lives inside <engine>/public/audio/generated (including aliases, casing, and Unicode variants). */
-export function rejectSharedAudio(engine, file) {
-  if (!externalProject(engine)) return;
+export function rejectSharedAudio(engine, file, targetPath) {
+  if (!externalProject(engine, targetPath)) return;
+  const {symlinkError} = deepestExisting(file);
   const sharedRoot = resolve(engine, 'public/audio/generated');
-  if (isWithinEntity(sharedRoot, file)) {
+  if (symlinkError || isWithinEntity(sharedRoot, file)) {
     throw new Error('External project access to engine-generated audio is disabled: the shared files may belong to another project. Use project-generated audio, explicitly supplied audio or a full-mix snapshot.');
   }
 }
