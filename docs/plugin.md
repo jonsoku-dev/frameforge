@@ -40,12 +40,14 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 
 ## MCP 서버와 호스트별 연결
 
+Claude Desktop과 ChatGPT처럼 MCP 도구만 쓰는 호스트에서는 무음 영상까지 제작할 수 있다. 스크립트를 실행할 수 없으면 소리 단계를 건너뛰고 결과 보고에 영상이 무음임을 적는다.
+
 | 파일 | 호스트 | 하는 일 |
 | --- | --- | --- |
 | `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 18개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `commands/check.md` | Claude Code | `/frameforge:make`, `/frameforge:check` |
-| `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |
+| `agents/frameforge-maker.md` | Claude Code | MCP 도구로 작품을 만들고 `Write`와 `Bash`로 작품용 WAV를 합성하는 서브에이전트 |
 | `agents/frameforge-reviewer.md` | Claude Code | 저장된 MP4와 브리프를 `Read`와 읽기 전용 MCP 도구로 독립 검토해 결함 목록을 내는 서브에이전트 |
 | `mcpb/manifest.json`, `mcpb/server/index.mjs` | Claude Desktop | `npm run pack:mcpb` → `dist/frameforge.mcpb`. 설정 값은 엔진 폴더(필수, `mcp/entry.mjs`로 의존성 유무에 따라 원본 또는 `server.bundle.mjs` 기동), 프로젝트 폴더, Chrome 경로 |
 | `.codex-plugin/mcp.json` | Codex | 플러그인 폴더에서 `node ./bin/frameforge.mjs mcp`, `tool_timeout_sec` 900 |

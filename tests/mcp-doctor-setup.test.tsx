@@ -999,9 +999,9 @@ test('doc counts and inventories match live skills, MCP tools, prompts, agents a
   const makerRaw = readFileSync(join(ENGINE, 'agents/frameforge-maker.md'), 'utf8');
   const makerToolsLine = makerRaw.match(/^tools:\s*(.+)$/m);
   assert.ok(makerToolsLine, 'agents/frameforge-maker.md must declare tools frontmatter');
-  const makerMcpTools = makerToolsLine[1]
-    .split(',')
-    .map(item => item.trim())
+  const makerTools = makerToolsLine[1].split(',').map(item => item.trim());
+  assert.deepEqual(makerTools.filter(item => !item.startsWith('mcp__')).sort(), ['Bash', 'Read', 'Write']);
+  const makerMcpTools = makerTools
     .filter(item => item.startsWith('mcp__plugin_frameforge_frameforge__'))
     .map(item => item.slice('mcp__plugin_frameforge_frameforge__'.length))
     .sort();

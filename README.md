@@ -92,6 +92,8 @@ npm run skill:install
 
 스킬을 못 읽는 호스트를 위해 MCP 서버도 있습니다. `frameforge mcp`(이 클론에서는 `npm run mcp`)가 stdio로, `frameforge mcp --http --port 4319`가 127.0.0.1의 Streamable HTTP로 열리고, 환경 진단(`doctor`)·의존성 설치(`setup`)와 작품 만들기부터 에셋·렌더, 컨택트 시트, 저장된 MP4 프레임·스트림·음량 확인(POSIX), 검사, 스타일 조회까지 18개 도구와 프롬프트 `make_motion_film`, `make_explainer`를 냅니다. Claude Code 플러그인은 이 서버와 `/frameforge:make`, `/frameforge:check`와 서브에이전트 `frameforge-maker`·`frameforge-reviewer`를 함께 싣고, Claude Desktop은 `npm run pack:mcpb`로 만든 `dist/frameforge.mcpb`, Codex는 플러그인이나 `codex mcp add`, ChatGPT 개발자 모드와 OpenAI Responses·Agents SDK는 HTTP 서버나 `examples/agents/openai-agents.py`로 연결합니다. 호스트별 순서는 [docs/install.md의 7번](docs/install.md#7-mcp-서버)입니다.
 
+Claude Desktop과 ChatGPT처럼 MCP 도구만 쓰는 호스트에서는 무음 영상까지 제작할 수 있습니다. 작품용 WAV 합성에는 스크립트를 쓰고 실행할 수 있는 호스트가 필요합니다.
+
 ## 무엇이 들어 있나
 
 - 코어 API. `Composition`, `Sequence`, `Series`, `interpolate`, `spring`, `Audio`, `Video` 등. 수학 함수는 기준 패키지를 실행해 기록한 값과 `1e-6` 안에서 맞춥니다.
