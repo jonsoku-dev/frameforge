@@ -919,7 +919,7 @@ G로 켜고 끈다. 무대 위에 겹치는 선이며 렌더에는 들어가지 
 | `queued` | `{position}` | 대기열 순서가 바뀔 때 |
 | `stage` | `{stage}`. `audio`, `frames`, `encoding`, `checks` 중 하나 | 단계가 바뀔 때. `audio`는 소리 생성이 필요할 때만 |
 | `progress` | `{rendered, total}` | 프레임마다. 서버는 최대 초당 10번으로 묶어 보낸다 |
-| `check` | `{name, pass, summary}` | 검사 하나가 끝날 때 |
+| `check` | `{name, status, summary}` | 검사 하나가 끝날 때. `status`는 `PASS`, `INFO`, `FAIL` 중 하나 |
 | `done` | `{artifact: {kind, path, frames?}, runId, checkRunId?}` | 끝 |
 | `failed` | `{fault, detail, frame?}` | 실패. 글자 잘림이면 `frame`을 채운다 |
 | `log` | `{line}` | 렌더러와 검사의 표준 출력, 오류 출력 한 줄 |
