@@ -12,7 +12,7 @@ In a repository checkout, use `node bin/frameforge.mjs` as `frameforge`. On MCP 
 3. For sound, point `<Audio src="/audio/track.wav" />` at a file under the project's `public/`. To generate it, set `audio.json` and run `frameforge score <slug>` (MCP `score`). Use the resulting paths under `/audio/generated/<slug>/`. Place effects with `<Sequence from={frame}>` around `<Audio>`. Preserve requested audio or silence. For a newly copied template, an unused score can be omitted by removing its template `audio.json` and import. Never delete user-owned files.
 
    ```json
-   {"slug":"demo","durationSeconds":3,"bpm":120,"key":"C major","mood":"warm","seed":1,"loudness":{"I":-24,"TP":-2},"sections":[{"from":0,"to":3,"energy":0.5}],
+   {"slug":"demo","durationSeconds":3,"bpm":100,"key":"C major","mood":"warm","seed":1,"loudness":{"I":-24,"TP":-2},"sections":[{"from":0,"to":3,"energy":0.5}],
    "sfx":[{"name":"click","preset":"click","peakDb":-12,"pitchSemitones":3}]}
    ```
 

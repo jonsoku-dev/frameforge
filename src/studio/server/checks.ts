@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
-import type {CheckStatus} from '../model';
+import type {CheckStatus} from '../model.ts';
 
 type Output = {code: number | null; stdout: string; stderr: string};
 export type CheckResult = {name: 'flash' | 'frame' | 'loudness' | 'colorSpace'; status: CheckStatus; summary: string; metrics: Record<string, unknown>; raw: string};
