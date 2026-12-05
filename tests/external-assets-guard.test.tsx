@@ -761,8 +761,6 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
             assert.equal((await rawReq(srv.port, `/@fs/${direct}`)).status, 403, description);
           }
           if (isValid) {
-            const studio = await rawReq(srv.port, `/api/media?path=${encodeURIComponent(`engine-public${src}`)}`);
-            assert.equal(studio.status, equivalent ? 403 : 404, description);
           }
         }
         for (const suffix of ['?', '#']) {

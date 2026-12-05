@@ -265,134 +265,6 @@ test('audio-guard detects broken symlinks consistently in hasSymlinkEscape, proj
   }
 });
 
-test('studio /api/media, /api/file, and /api/project reject engine shared audio for orphan and broken-project runs while serving engine studio', {timeout: 90000}, async () => {
-  const temp = mkdtempSync(join(tmpdir(), 'ff-studio-api-guard-'));
-  const generated = join(engine, 'public/audio/generated');
-  mkdirSync(generated, {recursive: true});
-  const slug = `api-guard-${randomBytes(4).toString('hex')}`;
-  const engDir = join(generated, slug);
-  mkdirSync(engDir, {recursive: true});
-  const engVoice = join(engDir, 'voice.wav');
-  const engManifest = join(engDir, 'voice.json');
-  writeFileSync(engVoice, 'API_GUARD_ENGINE_VOICE');
-  writeFileSync(engManifest, '{"sentinel":"api-guard-engine-voice"}');
-
-  const nestedInEngine = mkdtempSync(join(engine, 'guard-api-nested-'));
-  const brokenNested = mkdtempSync(join(engine, 'guard-api-broken-'));
-  const traits = detectFsTraits(temp);
-
-  const startStudio = async (envExtra: Record<string, string | undefined>) => {
-    const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
-    const address = socket.address(); assert.ok(address && typeof address !== 'string');
-    const port = address.port; await new Promise<void>(done => socket.close(() => done()));
-    const env: NodeJS.ProcessEnv = {...process.env};
-    delete env.FRAMEFORGE_PROJECT;
-    delete env.VIDEO_ENTRY;
-    for (const [k, v] of Object.entries(envExtra)) {
-      if (v === undefined) delete env[k]; else env[k] = v;
-    }
-    const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {cwd: engine, env, stdio: 'pipe'});
-    let logs = ''; child.stderr.on('data', chunk => { logs += String(chunk); });
-    let ready = false;
-    for (let i = 0; i < 200 && !ready; i++) {
-      if (child.exitCode !== null) throw new Error(logs);
-      try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
-    }
-    assert.ok(ready, logs);
-    return {port, stop: async () => { child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done())); }};
-  };
-
-  try {
-    // Prepare nested-in-engine project with its own generated audio.
-    mkdirSync(join(nestedInEngine, 'public/audio/generated', slug), {recursive: true});
-    writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
-    writeFileSync(join(nestedInEngine, 'public/audio/generated', slug, 'voice.wav'), 'NESTED_PROJECT_VOICE');
-
-    // 1. Orphan external VIDEO_ENTRY (externalProject=true, projectRoot=null).
-    const orphanDir = join(temp, 'orphan-studio');
-    mkdirSync(orphanDir, {recursive: true});
-    const orphanEntry = join(orphanDir, 'entry.tsx');
-    writeFileSync(orphanEntry, 'import React from "react";\nexport const Root = () => null;\n');
-    const orphanVite = await startStudio({VIDEO_ENTRY: orphanEntry});
-    try {
-      const host = {Host: `127.0.0.1:${orphanVite.port}`};
-      const media = await rawReq(orphanVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
-      assert.equal(media.status, 403, 'orphan /api/media must reject engine generated audio');
-      assert.doesNotMatch(media.body, /API_GUARD_ENGINE_VOICE/);
-      const file = await rawReq(orphanVite.port, `/api/file?path=public/audio/generated/${slug}/voice.json`, {headers: host});
-      assert.equal(file.status, 403, 'orphan /api/file must reject engine generated voice.json');
-      assert.doesNotMatch(file.body, /api-guard-engine-voice/);
-      if (traits.caseInsensitive) {
-        const upper = await rawReq(orphanVite.port, `/api/media?path=PUBLIC/AUDIO/GENERATED/${slug}/voice.wav`, {headers: host});
-        assert.equal(upper.status, 403, 'orphan /api/media uppercase must reject engine generated audio');
-      }
-      const nestedRel = `${basename(nestedInEngine)}/public/audio/generated/${slug}/voice.wav`;
-      const nestedRes = await rawReq(orphanVite.port, `/api/media?path=${encodeURIComponent(nestedRel)}`, {headers: host});
-      assert.equal(nestedRes.status, 403, 'orphan /api/media must not leak nested project generated audio');
-      assert.doesNotMatch(nestedRes.body, /NESTED_PROJECT_VOICE/);
-    } finally { await orphanVite.stop(); }
-
-    // 2. Broken symlink frameforge.json nested inside engine (externalProject=true, projectRoot=null).
-    mkdirSync(join(brokenNested, 'films'), {recursive: true});
-    symlinkSync(join(temp, 'missing-frameforge.json'), join(brokenNested, 'frameforge.json'));
-    const brokenEntry = join(brokenNested, 'films/entry.tsx');
-    writeFileSync(brokenEntry, 'import React from "react";\nexport const Root = () => null;\n');
-    const brokenVite = await startStudio({VIDEO_ENTRY: brokenEntry});
-    try {
-      const host = {Host: `127.0.0.1:${brokenVite.port}`};
-      const media = await rawReq(brokenVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
-      assert.equal(media.status, 403, 'broken nested project /api/media must reject engine generated audio');
-      assert.doesNotMatch(media.body, /API_GUARD_ENGINE_VOICE/);
-      const file = await rawReq(brokenVite.port, `/api/file?path=public/audio/generated/${slug}/voice.json`, {headers: host});
-      assert.equal(file.status, 403, 'broken nested project /api/file must reject engine generated voice.json');
-      assert.doesNotMatch(file.body, /api-guard-engine-voice/);
-    } finally { await brokenVite.stop(); }
-
-    // 3. Valid external project: own generated audio allowed, child project generated audio and symlinked /api/project audio.json rejected.
-    const extProj = join(temp, 'ext-proj');
-    const childProj = join(extProj, 'child-proj');
-    mkdirSync(join(extProj, 'films', slug), {recursive: true});
-    mkdirSync(join(extProj, 'public/audio/generated', slug), {recursive: true});
-    mkdirSync(join(childProj, 'public/audio/generated', slug), {recursive: true});
-    writeFileSync(join(extProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
-    writeFileSync(join(childProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
-    writeFileSync(join(extProj, 'public/audio/generated', slug, 'voice.wav'), 'EXT_OWN_VOICE');
-    writeFileSync(join(childProj, 'public/audio/generated', slug, 'voice.wav'), 'CHILD_PROJ_VOICE');
-    writeFileSync(join(extProj, 'films', slug, 'entry.tsx'), '<Composition id="Demo" fps={30} durationInFrames={30} />\n');
-    symlinkSync(engManifest, join(extProj, 'films', slug, 'audio.json'));
-    const extVite = await startStudio({FRAMEFORGE_PROJECT: extProj, VIDEO_ENTRY: join(extProj, 'films', slug, 'entry.tsx')});
-    try {
-      const host = {Host: `127.0.0.1:${extVite.port}`};
-      const ownMedia = await rawReq(extVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
-      assert.equal(ownMedia.status, 200);
-      assert.equal(ownMedia.body, 'EXT_OWN_VOICE');
-      const childMedia = await rawReq(extVite.port, `/api/media?path=child-proj/public/audio/generated/${slug}/voice.wav`, {headers: host});
-      assert.equal(childMedia.status, 403, 'external project /api/media must reject nested child project generated audio');
-      assert.doesNotMatch(childMedia.body, /CHILD_PROJ_VOICE/);
-      const projRes = await rawReq(extVite.port, '/api/project', {headers: host});
-      assert.equal(projRes.status, 403, '/api/project must reject film metadata symlinked to engine shared audio');
-      assert.doesNotMatch(projRes.body, /api-guard-engine-voice/);
-    } finally { await extVite.stop(); }
-
-    // 4. Engine project studio: /api/media and /api/file serve engine's own generated audio (normal path preserved).
-    const engineVite = await startStudio({});
-    try {
-      const host = {Host: `127.0.0.1:${engineVite.port}`};
-      const media = await rawReq(engineVite.port, `/api/media?path=public/audio/generated/${slug}/voice.wav`, {headers: host});
-      assert.equal(media.status, 200, 'engine studio /api/media must serve engine generated audio');
-      assert.equal(media.body, 'API_GUARD_ENGINE_VOICE');
-      const file = await rawReq(engineVite.port, `/api/file?path=public/audio/generated/${slug}/voice.json`, {headers: host});
-      assert.equal(file.status, 200, 'engine studio /api/file must serve engine generated voice.json');
-      assert.match(file.body, /api-guard-engine-voice/);
-    } finally { await engineVite.stop(); }
-  } finally {
-    rmSync(engDir, {recursive: true, force: true});
-    rmSync(nestedInEngine, {recursive: true, force: true});
-    rmSync(brokenNested, {recursive: true, force: true});
-    rmSync(temp, {recursive: true, force: true});
-  }
-});
-
 test('Node audio-guard.mjs and Python audio_guard.py agree on shared parity table including missing paths, symlinked FRAMEFORGE_PROJECT, loops, and deep chains', {timeout: 60000}, () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-parity-'));
   const realTemp = realpathSync.native(temp);
@@ -726,24 +598,20 @@ test('external project with symlinked films folder into engine cannot bypass gen
   const engGenDir = join(engine, 'public/audio/generated', slug);
   mkdirSync(engGenDir, {recursive: true});
   const engVoice = join(engGenDir, 'voice.wav');
-  const engManifest = join(engGenDir, 'voice.json');
   writeFileSync(engVoice, 'GP_ENGINE_SENTINEL_VOICE');
-  writeFileSync(engManifest, '{"sentinel":"gp-engine-voice"}');
-  const engVoiceBefore = hash(engVoice);
-  const engManifestBefore = hash(engManifest);
 
   const envClean: NodeJS.ProcessEnv = {...process.env};
   delete envClean.FRAMEFORGE_PROJECT;
   delete envClean.VIDEO_ENTRY;
 
   try {
-    // 2. R(c)/R(b): Studio with VIDEO_ENTRY=<ext-gp-samples>/films(symlink->engine/examples/samples)/cafe-morning/entry.tsx must reject engine shared audio.
+    // A symlinked entry must not turn an external render into an engine run.
     const extSamples = join(realTemp, 'ext-gp-samples');
     mkdirSync(extSamples, {recursive: true});
     writeFileSync(join(extSamples, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     symlinkSync(join(engine, 'examples/samples'), join(extSamples, 'films'), 'dir');
 
-    const startStudio = async (envExtra: Record<string, string>) => {
+    const startVite = async (envExtra: Record<string, string>) => {
       const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
       const address = socket.address(); assert.ok(address && typeof address !== 'string');
       const port = address.port; await new Promise<void>(done => socket.close(() => done()));
@@ -760,32 +628,13 @@ test('external project with symlinked films folder into engine cannot bypass gen
       return {port, stop: async () => { child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done())); }};
     };
 
-    const gpStudio = await startStudio({VIDEO_ENTRY: join(extSamples, 'films/cafe-morning/entry.tsx')});
+    const server = await startVite({VIDEO_ENTRY: join(extSamples, 'films/cafe-morning/entry.tsx')});
     try {
-      const res = await rawReq(gpStudio.port, `/audio/generated/${slug}/voice.wav`);
-      assert.equal(res.status, 403, 'Studio must classify symlink-into-engine VIDEO_ENTRY as external and block engine shared audio');
+      const res = await rawReq(server.port, `/audio/generated/${slug}/voice.wav`);
+      assert.equal(res.status, 403, 'Vite must classify symlink-into-engine VIDEO_ENTRY as external and block engine shared audio');
       assert.doesNotMatch(res.body, /GP_ENGINE_SENTINEL_VOICE/);
-    } finally { await gpStudio.stop(); }
+    } finally { await server.stop(); }
 
-    // 3. R(b): POST /api/request with process.json symlinked to engine shared voice.json must return 403 without reading or modifying it.
-    const reqProj = join(realTemp, 'req-proj');
-    mkdirSync(join(reqProj, 'films/spot-req'), {recursive: true});
-    writeFileSync(join(reqProj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
-    writeFileSync(join(reqProj, 'films/spot-req/entry.tsx'), '<Composition id="ReqSpot" fps={30} durationInFrames={60} />\n');
-    symlinkSync(engManifest, join(reqProj, 'films/spot-req/process.json'));
-
-    const reqStudio = await startStudio({FRAMEFORGE_PROJECT: reqProj, VIDEO_ENTRY: join(reqProj, 'films/spot-req/entry.tsx')});
-    try {
-      const res = await fetch(`http://127.0.0.1:${reqStudio.port}/api/request`, {
-        method: 'POST',
-        headers: {Origin: `http://127.0.0.1:${reqStudio.port}`, 'Content-Type': 'application/json'},
-        body: JSON.stringify({compositionId: 'ReqSpot', text: 'test request'}),
-      });
-      const text = await res.text();
-      assert.equal(res.status, 403, `POST /api/request must reject process.json symlinked to engine shared audio: ${text}`);
-      assert.doesNotMatch(text, /process\.json needs a brief path|gp-engine-voice/);
-      assert.equal(hash(engManifest), engManifestBefore, 'engine voice.json must remain untouched');
-    } finally { await reqStudio.stop(); }
   } finally {
     rmSync(engDummyDir, {recursive: true, force: true});
     rmSync(engGenDir, {recursive: true, force: true});

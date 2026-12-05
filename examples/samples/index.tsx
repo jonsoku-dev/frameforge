@@ -11,7 +11,7 @@ import {SeamReel} from './seam-reel/Spot';
 import {MorphUi} from './morph-ui/Spot';
 import {GenerativeIdent} from './generative-ident/Spot';
 
-// Every sample in one entry for the studio. Each folder's entry.tsx registers only itself for the CLI.
+// Every sample in one entry. Each folder's entry.tsx registers only itself for the CLI.
 registerRoot(() => <>
   <Composition id="CafeMorning" component={CafeMorning} durationInFrames={600} fps={30} width={1920} height={1080} />
   <Composition id="KitLaunch" component={KitLaunch} durationInFrames={600} fps={30} width={1920} height={1080} />

@@ -1,10 +1,8 @@
 import {defineConfig, type Plugin} from 'vite';
-import tailwindcss from '@tailwindcss/vite';
 import {spawnSync} from 'node:child_process';
 import {createReadStream, existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {dirname, extname, posix, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
 import {mediaMetadata} from './src/packages/dev-server.ts';
@@ -175,7 +173,7 @@ function generatedAssets(): Plugin {
   };
 }
 
-/** Serves the public/ listing that getStaticFiles() and watchStaticFile() read, in the studio and during render. */
+/** Serves the public/ listing that getStaticFiles() and watchStaticFile() read, during render. */
 function staticFiles(): Plugin {
   return {
     name: 'static-files',
@@ -261,10 +259,8 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), generatedAssets(), projectMedia(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory)],
-  define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
+  plugins: [generatedAssets(), projectMedia(), engineGeneratedMediaGuard(), staticFiles(), videoFrames(), mediaMetadata(directory)],
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},
   server: {host: '127.0.0.1', port: 4317, strictPort: true, ...(project ? {fs: {allow: [directory, project]}} : {})},
-  build: {outDir: 'dist'},
 });

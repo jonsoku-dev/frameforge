@@ -4,7 +4,7 @@
   "display_name": "Frameforge",
   "version": "0.4.0",
   "description": "Make deterministic motion-graphics and explainer videos with a local Frameforge engine.",
-  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python. Some assets and user code may access external sources.",
+  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, render MP4s, contact sheets and stills (returned as images), and run the quality checks. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python. Some assets and user code may access external sources.",
   "author": {
     "name": "Frameforge"
   },
@@ -64,8 +64,6 @@
     {"name": "video_frames", "description": "Inspect sampled frames from a saved project MP4 (POSIX only)"},
     {"name": "media_info", "description": "Inspect stream metadata and audio volume/silence of a saved project MP4 (POSIX only; presence and loudness only, not mood or rhythm)"},
     {"name": "check", "description": "Frame, flash, seam and expected audio checks on a render"},
-    {"name": "studio_start", "description": "Start the studio on 127.0.0.1"},
-    {"name": "studio_stop", "description": "Stop the studio"},
     {"name": "style_list", "description": "List Frameforge styles by catalog number"},
     {"name": "style_get", "description": "Read a style definition, guide, kit example and sample paths"},
     {"name": "read_skill", "description": "Read Frameforge guidance by name"}

@@ -478,7 +478,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     if (idempotentFrames?.some(frame => !wantedSet.has(frame))) throw new Error('idempotentFrames must be included in the rendered frames.');
     const probe = checkIdempotent ? [...new Set(idempotentFrames ?? [wanted[0], wanted[Math.floor(wanted.length / 2)], wanted.at(-1)])] : undefined;
     const metrics = {width: selected.width, height: selected.height, deviceScaleFactor: scale, mobile: false};
-    // The studio stylesheet paints the render page white; a transparent render clears that and Chrome's own default so captures keep alpha.
+    // The render stylesheet paints the render page white; a transparent render clears that and Chrome's own default so captures keep alpha.
     const prepare = async page => {
       await page.send('Emulation.setDeviceMetricsOverride', metrics);
       if (!transparent) return;

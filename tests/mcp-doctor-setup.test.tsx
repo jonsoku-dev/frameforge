@@ -320,7 +320,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 20, item.label);
+        assert.equal((await client.listTools()).tools.length, 18, item.label);
       } finally {
         await client.close();
       }
@@ -345,7 +345,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'broken-entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 20, item.label);
+        assert.equal((await client.listTools()).tools.length, 18, item.label);
         const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
         assert.equal(doc.required.node_modules.ok, false);
         assert.equal(doc.required.node_modules.status, 'incomplete');
@@ -424,7 +424,7 @@ console.log('simulated npm ci ok in ' + cwd);
   try {
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 20);
+    assert.equal(tools.length, 18);
     const setupTool = tools.find(t => t.name === 'setup');
     assert.deepEqual(setupTool?.inputSchema?.properties ?? {}, {}, 'setup keeps empty input schema {}');
     assert.match(setupTool?.description ?? '', /npm ci/);
@@ -469,7 +469,6 @@ console.log('simulated npm ci ok in ' + cwd);
       ['render', {slug: 'hello-spot', frame_range: [0, 5]}],
       ['still', {slug: 'hello-spot', frame: 0}],
       ['contact_sheet', {slug: 'hello-spot', frames: [0]}],
-      ['studio_start', {port: 4399}],
       ['art', {slug: 'hello-spot'}],
     ] as const) {
       const res = await call(name, args);
@@ -501,11 +500,11 @@ console.log('simulated npm ci ok in ' + cwd);
     assert.equal(readFileSync(npmCalls, 'utf8').trim().split('\n').length, 1, 'npm ci ran only once');
 
     // N4: Removing a non-optional package (even when vite/react/react-dom/tsx remain) triggers incomplete + setup repair.
-    rmSync(join(freshEngine, 'node_modules/clsx'), {recursive: true, force: true});
+    rmSync(join(freshEngine, 'node_modules/lottie-web'), {recursive: true, force: true});
     const docMissingPkg = JSON.parse(body(await call('doctor'))) as DoctorReport;
     assert.equal(docMissingPkg.required.node_modules.ok, false);
     assert.equal(docMissingPkg.required.node_modules.status, 'incomplete');
-    assert.match(docMissingPkg.required.node_modules.detail, /clsx/);
+    assert.match(docMissingPkg.required.node_modules.detail, /lottie-web/);
     const repairMissing = await call('setup');
     assert.ok(!repairMissing.isError, body(repairMissing));
     assert.equal(JSON.parse(body(repairMissing)).skipped ?? false, false);
@@ -605,7 +604,7 @@ process.exit(1);
   }
 });
 
-test('setup refuses while studio is starting/running or while a render is active, and skips intact node_modules even offline', {
+test('setup refuses while a render is active, and skips intact node_modules even offline', {
   timeout: 20_000,
   skip: process.platform === 'win32' ? 'POSIX script stubs are used' : false,
 }, async () => {
@@ -618,15 +617,7 @@ test('setup refuses while studio is starting/running or while a render is active
   mkdirSync(fakeBin, {recursive: true});
   makeMinimalEngine(fakeEngine, {includeSource: true});
 
-  // Populate lockfile-matching node_modules + fake vite and render.mjs stubs so studio_start and render stay active while we test setup guards.
   populateLockfileNodeModules(fakeEngine);
-  mkdirSync(join(fakeEngine, 'node_modules/vite/bin'), {recursive: true});
-  writeFileSync(join(fakeEngine, 'node_modules/vite/bin/vite.js'), `
-const http = require('node:http');
-const port = Number(process.argv[process.argv.indexOf('--port') + 1] || 4397);
-const srv = http.createServer((_req, res) => res.end('ok'));
-srv.listen(port, '127.0.0.1', () => console.log('  ➜  Local:   http://127.0.0.1:' + port + '/'));
-`);
   mkdirSync(join(fakeEngine, 'scripts'), {recursive: true});
   writeFileSync(join(fakeEngine, 'scripts/render.mjs'), `
 import {writeFileSync} from 'node:fs';
@@ -659,15 +650,6 @@ process.exit(99);
     assert.ok(!skipped.isError, body(skipped));
     assert.equal(JSON.parse(body(skipped)).skipped, true);
     assert.equal(existsSync(npmRan), false);
-
-    // While studio is running -> setup refused.
-    const started = await call('studio_start', {port: 4397});
-    assert.ok(!started.isError, body(started));
-    const duringStudio = await call('setup');
-    assert.equal(duringStudio.isError, true);
-    assert.match(body(duringStudio), /studio_stop/i);
-    assert.equal(existsSync(npmRan), false);
-    assert.ok(!(await call('studio_stop')).isError);
 
     // While a render is active -> setup refused.
     const controller = new AbortController();

@@ -10,7 +10,7 @@ import {AUDIO, encodeArgs, outputFormat, renderMedia, videoArgs} from '../script
 import {parseLoudnorm, parseSilences, silenceReport} from '../scripts/silence-detect.mjs';
 import {checkTable, ENGINE, summarize} from '../bin/frameforge.mjs';
 import {beatGrid, loadBeats} from '../src/packages/beats';
-import {contrastRatio, coveredShare, insideSafeArea, outsideShare, over, parseCssColor, rectsOverlap, type Rgba} from '../src/studio/audit';
+import {contrastRatio, coveredShare, insideSafeArea, outsideShare, over, parseCssColor, rectsOverlap, type Rgba} from '../src/render/audit';
 
 const close = (actual: number, expected: number, tolerance = 1e-9) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not within ${tolerance} of ${expected}`);
 const PORT = process.env.FRAMEFORGE_PORT ?? '4327';
@@ -186,7 +186,7 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
     assert.ok(['PASS', 'INFO', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
     assert.equal(check.status, rows.some(row => row.status === 'FAIL') ? 1 : 0);
     const table = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4], {cwd: ENGINE, encoding: 'utf8', env}).stdout;
-    assert.match(table, /^frame-check {6}PASS {2}/m);
+    assert.match(table, /^frame-check {2}PASS {2}/m);
     assert.equal(readFileSync(`${mp4}.motion.json`, 'utf8').slice(0, 1), '{');
   } finally { rmSync(out, {recursive: true, force: true}); }
 });

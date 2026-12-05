@@ -14,7 +14,6 @@ const USAGE = `frameforge <command>
   new <slug> [--style <id|number>]  기본 또는 스타일 시작 코드를 films/index.tsx에 등록한다
   style list | get <id|number> | search <word>
                                    스타일 목록, 사용법과 샘플을 찾는다
-  studio [--port 4317]             스튜디오를 연다
   render <slug|entry.tsx> <Id> <out.mp4|.webm|.mov|.gif|folder/> [props-json] [--frame-range 0-59] [--frames ..] [--concurrency N] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,59]
                                    [--codec ..] [--audio-codec ..] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
                                    [--audio-snapshot <wav> --audio-snapshot-manifest <manifest.json>]
@@ -197,7 +196,6 @@ const README = `# Frameforge 프로젝트
 
 \`\`\`sh
 frameforge new my-spot                                  # films/my-spot 만들기, id는 MySpot
-frameforge studio                                       # 스튜디오 (http://127.0.0.1:4317)
 frameforge render my-spot MySpot out.mp4 --frame-range 0-59
 frameforge check out.mp4                                # 빈 화면, 정지, 깜빡임 검사
 \`\`\`
@@ -222,7 +220,7 @@ function init(target) {
   cpSync(join(ENGINE, 'examples/samples/_template'), template, {recursive: true});
   writeFileSync(join(root, 'frameforge.json'), `${JSON.stringify({engine: ENGINE, films: 'films'}, null, 2)}\n`);
   if (!existsSync(join(root, 'films/index.tsx'))) writeFileSync(join(root, 'films/index.tsx'), INDEX);
-  if (!existsSync(join(root, 'package.json'))) writeFileSync(join(root, 'package.json'), `${JSON.stringify({name: basename(root).toLowerCase().replace(/[^a-z0-9-]/g, '-'), private: true, scripts: {studio: 'frameforge studio', render: 'frameforge render'}}, null, 2)}\n`);
+  if (!existsSync(join(root, 'package.json'))) writeFileSync(join(root, 'package.json'), `${JSON.stringify({name: basename(root).toLowerCase().replace(/[^a-z0-9-]/g, '-'), private: true, scripts: {render: 'frameforge render'}}, null, 2)}\n`);
   if (!existsSync(join(root, 'README.md'))) writeFileSync(join(root, 'README.md'), README);
   console.log(`${root} 를 만들었습니다. cd ${target} && frameforge new <slug>`);
 }
@@ -329,10 +327,6 @@ export function main(argv) {
       if (action !== 'list' && action !== 'get' && action !== 'search') throw new Error(usage);
       console.log(JSON.stringify(action === 'get' ? getStyle(value) : listStyles(value), null, 2));
       return 0;
-    }
-    case 'studio': {
-      const port = flag(flags, '--port');
-      return run(node, [join(ENGINE, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', ...(port ? ['--port', port] : [])], project, project ? {VIDEO_ENTRY: join(project.films, 'index.tsx')} : {});
     }
     case 'render': {
       const [target, ...rest] = positional;

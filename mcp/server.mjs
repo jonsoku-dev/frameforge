@@ -177,7 +177,7 @@ const WORKFLOW = {
   make_explainer: 'Make an explainer film',
 };
 
-/** One McpServer with every tool and prompt; `state` holds the default project and the studio child across requests. */
+/** One McpServer with every tool and prompt; `state` holds the default project and active work across requests. */
 export function buildServer(state) {
   const server = new McpServer({name: 'frameforge', version: JSON.parse(readFileSync(join(ENGINE, 'package.json'), 'utf8')).version});
   const projectArg = z.string().optional().describe('Absolute path of a Frameforge project (a folder with frameforge.json). Default: the server\'s project.');
@@ -200,10 +200,9 @@ export function buildServer(state) {
   tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional vtracer) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, and python3 are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
     return text(runDoctor({engine: ENGINE, project: state.project}));
   });
-  tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, or Python packages; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
+  tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, or Python packages; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
     if (extra?.signal?.aborted) return text('setup was cancelled.', true);
     if (state.setup) return text('setup is already running.', true);
-    if (state.studio) return text('Cannot run setup while the studio is running or starting; call studio_stop first.', true);
     if ((state.activeRenders ?? 0) > 0) return text('Cannot run setup while a render is in progress; wait for it to finish or cancel it first.', true);
     const existing = checkNodeModules(ENGINE);
     if (existing.ok) return text({ok: true, skipped: true, reason: 'engine node_modules is already installed and intact; npm ci was not run', engine: ENGINE, command: null, node_modules: existing, next: 'doctor'});
@@ -393,57 +392,6 @@ export function buildServer(state) {
     }
   });
 
-  tool('studio_start', 'Start the studio (live preview with sound) for the project on 127.0.0.1 and return its URL. One studio per server; a different project or port, or a request while it is starting, returns an error. Cancelling the request stops a starting studio.', {
-    port: z.number().int().min(1024).max(65535).default(4317), project: projectArg,
-  }, writes, async ({port, project}, extra) => {
-    const p = pick(project);
-    requireEngineDeps('studio_start');
-    if (state.setup) return text('setup is currently running; wait for it to finish before starting the studio.', true);
-    const url = `http://127.0.0.1:${port}/`;
-    if (extra?.signal?.aborted) return text('Studio start was cancelled.', true);
-    if (state.studio) {
-      if (state.studio.project !== p.root || state.studio.url !== url) return text(`A studio for ${state.studio.project} is running or starting at ${state.studio.url}. Stop it first.`, true);
-      return state.studio.ready ? text({url, project: p.root, running: true}) : text('The studio is still starting.', true);
-    }
-    // detached: its own process group, so stopping it also stops the Vite server the CLI spawns
-    const child = spawn(process.execPath, [CLI, 'studio', '--port', String(port)], {cwd: p.root, stdio: ['ignore', 'pipe', 'pipe'], env: process.env, detached: true});
-    const studio = {child, url, project: p.root, ready: false};
-    state.studio = studio;
-    child.on('exit', () => { if (state.studio === studio) state.studio = null; });
-    let log = '';
-    child.stdout.on('data', chunk => { log = tail(log + chunk, 4000); });
-    child.stderr.on('data', chunk => { log = tail(log + chunk, 4000); });
-    const onAbort = () => {
-      if (state.studio !== studio) return;
-      state.studio = null;
-      if (child.exitCode === null && child.signalCode === null) killGroup(child);
-    };
-    extra?.signal?.addEventListener('abort', onAbort, {once: true});
-    if (extra?.signal?.aborted) onAbort();
-    try {
-      for (let waited = 0; waited < 60_000; waited += 500) {
-        if (child.exitCode !== null || child.signalCode !== null) return text(`studio exited ${child.exitCode ?? child.signalCode}\n${log}`, true);
-        if (state.studio !== studio) return text('Studio start was stopped.', true);
-        // shortcut: Vite's startup message is version-dependent; use an explicit readiness handshake if it changes.
-        if (log.includes('Local:') && log.includes(url) && await fetch(url, {signal: AbortSignal.timeout(2000)}).then(response => response.ok, () => false) && child.exitCode === null && child.signalCode === null && state.studio === studio) {
-          studio.ready = true;
-          return text({url, project: p.root});
-        }
-        await new Promise(next => setTimeout(next, 500));
-      }
-      if (state.studio === studio) { state.studio = null; killGroup(child); }
-      return text(`studio did not answer at ${url} within 60 s\n${log}`, true);
-    } finally {
-      extra?.signal?.removeEventListener('abort', onAbort);
-    }
-  });
-  tool('studio_stop', 'Stop the studio this server started, including while it is starting.', {}, {readOnlyHint: false, destructiveHint: false, idempotentHint: true}, async () => {
-    if (!state.studio) return text('no studio running');
-    killGroup(state.studio.child);
-    state.studio = null;
-    return text('stopped');
-  });
-
   tool('style_list', 'List Frameforge styles by catalog number, with their ID, name, pack and summary.', {}, ro,
     () => text(listStyles()));
   tool('style_get', 'Read a Frameforge style guide, kit export descriptions and argument signatures, and sample paths.', {
@@ -471,9 +419,8 @@ export async function serve(flags = []) {
   const value = name => { const at = flags.indexOf(name); return at < 0 ? undefined : flags[at + 1]; };
   if (flags.includes('--help')) return console.log(USAGE);
   if (value('--project') && !findProject(resolve(value('--project')))) throw new Error(`--project ${value('--project')} has no frameforge.json; run frameforge init there first.`);
-  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), studio: null, setup: null, activeRenders: 0};
+  const state = {project: projectAt(resolve(value('--project') || process.env.FRAMEFORGE_PROJECT_DIR || process.cwd())), setup: null, activeRenders: 0};
   const stopChildren = () => {
-    if (state.studio) killGroup(state.studio.child);
     if (state.setup?.child && state.setup.child.exitCode === null && state.setup.child.signalCode === null) killGroup(state.setup.child);
   };
   process.on('exit', stopChildren);
@@ -496,7 +443,7 @@ export async function serve(flags = []) {
     const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
     if (token && !same(bearer, token) && !same(path, `/mcp/${token}`)) return res.writeHead(401).end('Missing or wrong token');
     if (path !== '/mcp' && !(token && same(path, `/mcp/${token}`))) return res.writeHead(404).end('MCP endpoint is /mcp');
-    // Stateless: one server and transport per request; the project and studio live in `state`.
+    // Stateless: one server and transport per request; the project and active work live in `state`.
     const server = buildServer(state);
     const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined});
     res.on('close', () => { transport.close(); server.close(); });
