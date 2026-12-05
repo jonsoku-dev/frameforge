@@ -157,9 +157,28 @@ test('checkSeams at 60 fps: the window and the rest threshold follow the render 
 test('parseScenes: a Cuts line overrides the table, so a continuous film declares its real cuts or none', () => {
   const table = '| Frames | What |\n|---|---|\n| 0-90 | hook |\n| 90-240 | beat |\n';
   assert.deepEqual(parseScenes(`Cuts: none\n\n${table}`), []);
+  assert.deepEqual(parseScenes(`Cuts: none (continuous morph)\n\n${table}`), []);
+  assert.deepEqual(parseScenes(`Cuts: \`none\`\n\n${table}`), []);
   assert.deepEqual(parseScenes(`- Cuts: 120, 300\n${table}`), [120, 300]);
+  assert.deepEqual(parseScenes(`Cuts: 120 (zoomThrough, duration={24}), 240 (direction={-1})\n${table}`), [120, 240], 'ignores integers inside parenthetical descriptions');
+  assert.deepEqual(parseScenes(`Cuts: 120, 240 (<Seam> cutTheCurve, axis="x", direction={-1}, duration={24}, subject="surface").\n${table}`), [120, 240], 'ignores trailing parenthetical note and period');
   assert.deepEqual(parseScenes(table), [90]);
   assert.deepEqual(parseScenes(`Cuts: TODO the frames of real cuts, or \`none\`\n\n${table}`), [90], 'an unfilled template line falls back to the table');
+  for (const [bad, pattern] of [
+    ['Cuts:\n', /missing cut frames or "none"/],
+    ['Cuts: \n| 0-90 | hook |\n', /missing cut frames or "none"/],
+    ['Cuts: 120 at 4s, 240 at 8s\n', /invalid entry "120 at 4s"/],
+    ['Cuts: 120 (zoomThrough, 240\n', /unclosed "\("/],
+    ['Cuts: 120), 240\n', /unexpected "\)"/],
+    ['Cuts: 120 (note) 240\n', /invalid entry "120 \(note\) 240"/],
+    ['Cuts: (note) 120\n', /invalid entry "\(note\) 120"/],
+    ['Cuts: -10, 120\n', /invalid entry "-10"/],
+    ['Cuts: 120.5\n', /invalid entry "120\.5"/],
+    ['Cuts: none, 120\n', /invalid entry "none"/],
+    ['Cuts: 120,\n', /invalid entry "\(empty\)"/],
+  ] as const) {
+    assert.throws(() => parseScenes(bad), pattern, `rejects malformed line: ${bad.trim()}`);
+  }
 });
 
 test('parseScenes reads the start of every scene-table row after the first, from a snippet and from the seam-reel brief', () => {

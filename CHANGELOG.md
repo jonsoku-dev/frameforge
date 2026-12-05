@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 고침
+
+- **새 작품 템플릿 정리와 치환 정합화** `examples/samples/_template/`의 `prompt.md`·`brief.md`·`Spot.tsx`에서 외부 프로젝트에서 실행할 수 없는 저장소 내부 복사·명령 안내(`Copy this folder`, `examples/samples/`, `renders/samples/`, `node bin/frameforge.mjs`, `npm run brief-check` 등)를 제거하고, `bin/frameforge.mjs`의 `renameTemplate`이 `TODO-slug` 자리표시자를 모든 파일에서 새 `slug`로 바꾸도록 정리했습니다. `film_new`/`frameforge new`가 `change ./audio.json to ./audio.json` 같은 무의미한 자기 치환 문장이나 `_template`·`template.audio.json` 흔적을 남기지 않음을 회귀 테스트로 검증합니다.
+- **`seam-check`의 `Cuts:` 줄 파서 엄격화** `scripts/seam-check.mjs`의 `parseScenes`가 `Cuts:` 줄의 모든 정수를 무차별 추출하던 문제를 고쳤습니다. 이제 `Cuts: none`(선택적 괄호 설명 포함) 또는 쉼표로 구분한 0 이상 정수 프레임과 선택적 균형 괄호 설명(`Cuts: 120, 240`, `Cuts: 120 (zoomThrough, duration={24}), 240 (direction={-1})`)만 허용하며 괄호 안 숫자는 컷 프레임으로 읽지 않습니다. 빈 `Cuts:` 줄, 괄호 밖 설명, 짝이 맞지 않는 괄호 등 형식을 벗어난 줄은 조용히 오독하지 않고 무엇이 틀렸는지 오류를 내며 실패합니다. `skills/frameforge-best-practices/references/seams.md`와 `docs/reference/seams.md`에 형식을 문서화했습니다.
+- **`<Shader palette>` 필수 키 검증과 문서화** `src/packages/shader.tsx`에 `SHADER_PALETTE_KEYS`·`ShaderPaletteKey`·`validateShaderPalette`를 추가해 `palette` prop에 필수 4키(`ink`, `paper`, `accent`, `soft`, `#rgb`/`#rrggbb`)가 빠지거나 형식이 틀리면 `TypeError: value is not iterable` 대신 필요한 키와 누락된 키, 대안(`uniforms` 직접 전달)을 안내하는 오류를 즉시 냅니다. `uniformValue`도 비배열 값에 대해 명확한 오류를 냅니다. `skills/frameforge-generative/SKILL.md`, `skills/frameforge-best-practices/references/bespoke.md`, `skills/frameforge-best-practices/references/utilities.md`, `docs/reference/generative.md`, `examples/samples/_template/Spot.tsx`에 이 계약을 문서화했습니다.
+
 ## [0.2.0] - 2026-12-05
 
 ### 추가

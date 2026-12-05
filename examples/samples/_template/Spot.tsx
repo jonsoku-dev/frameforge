@@ -1,7 +1,7 @@
 import {AbsoluteFill, Audio, Canvas2D, MotionSound, Shader, beatsFromSpec, googleFont, rng, useCurrentFrame, useVideoConfig} from 'frameforge';
 import spec from './template.audio.json';
 
-// A bespoke starter: three layers you replace with the film's own rendering code (skills/frameforge-best-practices/references/bespoke.md).
+// A bespoke starter: three layers you replace with the film's own rendering code (skill `frameforge-best-practices/bespoke`).
 // Every placeholder below is grey on purpose: nothing here is a design to keep. Replace every TODO, keep the sizes and the contracts.
 const W = 1920;
 const H = 1080;
@@ -11,7 +11,9 @@ const SIZES = {headline: S * 0.1, label: Math.ceil(S * 0.035), marginX: W * 0.05
 // TODO choose authorized type for the concept. This optional network font is a placeholder;
 // prefer a licensed local face for reproducible offline rendering and record substitutions.
 const display = googleFont('Inter', {weights: [800], fallback: 'sans-serif'});
-// TODO derive palette roles and colour range from the concept, not this placeholder count.
+// TODO derive palette colours and any extra roles from the concept, not these grey placeholder values.
+// <Shader palette={...}> requires the four hex keys {ink, paper, accent, soft} (u_ink, u_paper, u_accent, u_soft);
+// for other colour roles, omit palette and pass hex strings directly in uniforms={{u_name: '#rrggbb'}}.
 const palette = {ink: '#111111', paper: '#EEEEEE', accent: '#888888', soft: '#444444'};
 // TODO every seeded value the film needs, made once here so each frame draws from the same numbers.
 const SEEDS = (() => { const next = rng('TODO-slug'); return Array.from({length: 64}, () => [next(), next(), next()] as const); })();

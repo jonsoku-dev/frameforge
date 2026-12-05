@@ -9,13 +9,17 @@ import {positive, random} from '../core/math';
 
 /** A number is a float, a 2–4 array a vec, a `#rgb`/`#rrggbb` string a vec3 colour in 0..1. */
 export type ShaderUniform = number | readonly number[] | string;
-export type ShaderPalette = {ink: string; paper: string; accent: string; soft: string};
+export const SHADER_PALETTE_KEYS = ['ink', 'paper', 'accent', 'soft'] as const;
+export type ShaderPaletteKey = (typeof SHADER_PALETTE_KEYS)[number];
+/** Required four-key hex palette for `<Shader palette={...}>`, bound to `u_ink`, `u_paper`, `u_accent`, `u_soft`. */
+export type ShaderPalette = Record<ShaderPaletteKey, string>;
 export type ShaderProps = {
   /** GLSL ES 3.00 fragment source. Without its own `#version` line it gets the prelude: the built-in uniforms, every user uniform the
    * source does not declare itself, `out vec4 fragColor` and the helpers in `SHADER_LIB`. */
   frag: string; width: number; height: number;
   uniforms?: Record<string, ShaderUniform>;
-  /** Sets `u_ink`, `u_paper`, `u_accent`, `u_soft` (vec3). */ palette?: ShaderPalette;
+  /** Optional 4-key hex palette (`ink`, `paper`, `accent`, `soft`) setting `u_ink`, `u_paper`, `u_accent`, `u_soft` (vec3). All 4 keys are required when passed; omit `palette` and pass hex strings in `uniforms` for custom role names. */
+  palette?: ShaderPalette;
   seed?: string | number; pixelDensity?: number; style?: React.CSSProperties; className?: string;
 };
 
@@ -27,10 +31,31 @@ export function hexToVec3(color: string): [number, number, number] {
   return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) / 255) as [number, number, number];
 }
 
+/** Validates `<Shader palette>` has all four required `#rgb`/`#rrggbb` keys (`ink`, `paper`, `accent`, `soft`) and maps them to `u_*` uniforms. */
+export function validateShaderPalette(palette: ShaderPalette): Record<'u_ink' | 'u_paper' | 'u_accent' | 'u_soft', string> {
+  if (!palette || typeof palette !== 'object' || Array.isArray(palette)) {
+    throw new Error(`<Shader> palette must be an object with all 4 required keys: ${SHADER_PALETTE_KEYS.join(', ')} (or omit palette and pass custom colour uniforms via uniforms={{u_name: '#rrggbb'}}).`);
+  }
+  const record = palette as Record<string, unknown>;
+  const missing = SHADER_PALETTE_KEYS.filter(key => record[key] === undefined);
+  if (missing.length > 0) {
+    const received = Object.keys(record);
+    throw new Error(`<Shader> palette requires keys ${SHADER_PALETTE_KEYS.join(', ')}; missing: ${missing.join(', ')}${received.length ? ` (got: ${received.join(', ')})` : ''}. Pass #rgb/#rrggbb strings for those 4 keys, or omit palette and pass custom colour uniforms via uniforms={{u_name: '#rrggbb'}}.`);
+  }
+  for (const key of SHADER_PALETTE_KEYS) {
+    const value = record[key];
+    if (typeof value !== 'string') {
+      throw new Error(`<Shader> palette.${key} must be a #rgb or #rrggbb hex string (required palette keys: ${SHADER_PALETTE_KEYS.join(', ')}).`);
+    }
+    hexToVec3(value);
+  }
+  return {u_ink: palette.ink, u_paper: palette.paper, u_accent: palette.accent, u_soft: palette.soft};
+}
+
 /** A uniform's GLSL type and its float values. */
 export function uniformValue(name: string, value: ShaderUniform): {type: 'float' | 'vec2' | 'vec3' | 'vec4'; values: number[]} {
-  const values = typeof value === 'string' ? hexToVec3(value) : typeof value === 'number' ? [value] : [...value];
-  if (values.length < 1 || values.length > 4 || values.some(v => !Number.isFinite(v))) throw new Error(`<Shader> uniform ${name} must be a finite number, 2-4 numbers or a hex colour`);
+  const values = typeof value === 'string' ? hexToVec3(value) : typeof value === 'number' ? [value] : Array.isArray(value) ? [...value] : null;
+  if (!values || values.length < 1 || values.length > 4 || values.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw new Error(`<Shader> uniform ${name} must be a finite number, 2-4 numbers or a hex colour`);
   return {type: (['float', 'vec2', 'vec3', 'vec4'] as const)[values.length - 1]!, values};
 }
 
@@ -82,12 +107,13 @@ export const shaderSeed = (seed: string | number) => random(`shader:${seed}`);
 /** A canvas drawn by one fragment shader for the current frame; same frame, seed and uniforms, same pixels. */
 export const Shader = forwardRef<HTMLCanvasElement, ShaderProps>(function Shader({frag, width, height, uniforms = {}, palette, seed = 0, pixelDensity = 1, style, className}, ref) {
   validateCanvasSize(width, height, 'Shader'); positive(pixelDensity, 'Shader pixelDensity');
+  const paletteUniforms = palette !== undefined ? validateShaderPalette(palette) : {};
   const frame = useCurrentFrame(), {fps} = useVideoConfig();
   const canvas = useRef<HTMLCanvasElement>(null), state = useRef<Program | null>(null), hold = useRef<number | null>(null);
   useImperativeHandle(ref, () => canvas.current!, []);
   // The first frame waits until the context exists and has drawn once.
   if (state.current === null && hold.current === null && typeof document !== 'undefined') hold.current = delayRender('<Shader> context');
-  const all: Record<string, ShaderUniform> = {...(palette ? {u_ink: palette.ink, u_paper: palette.paper, u_accent: palette.accent, u_soft: palette.soft} : {}), ...uniforms};
+  const all: Record<string, ShaderUniform> = {...paletteUniforms, ...uniforms};
   useLayoutEffect(() => {
     const release = () => { if (hold.current !== null) { continueRender(hold.current); hold.current = null; } };
     try {

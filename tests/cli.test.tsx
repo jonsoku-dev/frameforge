@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {addFilm, ENGINE, filmId, findProject, parseArgs, renameTemplate} from '../bin/frameforge.mjs';
@@ -45,4 +46,35 @@ test('parseArgs keeps positionals up to the first flag and passes flags on verba
   assert.deepEqual(parseArgs(['render', 'demo-spot', 'DemoSpot', 'out.mp4', '--frame-range', '0-59', '--pipe']), {command: 'render', positional: ['demo-spot', 'DemoSpot', 'out.mp4'], flags: ['--frame-range', '0-59', '--pipe']});
   assert.deepEqual(parseArgs(['studio', '--port', '4330']), {command: 'studio', positional: [], flags: ['--port', '4330']});
   assert.deepEqual(parseArgs([]), {command: 'help', positional: [], flags: []});
+});
+
+test('init + new scaffolds clean project files without self-replacements, template leftovers, or repo-internal steps', () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-new-clean-')));
+  const project = join(scratch, 'workspace');
+  const cli = (cwd: string, ...args: string[]) => spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), ...args], {cwd, encoding: 'utf8'});
+  try {
+    const init = cli(scratch, 'init', project);
+    assert.equal(init.status, 0, init.stderr);
+    const made = cli(project, 'new', 'demo-spot');
+    assert.equal(made.status, 0, made.stderr);
+    const filmDir = join(project, 'films/demo-spot');
+    const files = readdirSync(filmDir).sort();
+    assert.deepEqual(files, ['Spot.tsx', 'audio.json', 'brief.md', 'entry.tsx', 'prompt.md']);
+    const selfReplace = /\b(?:change|rename|replace)\s+`?([^\s`]+)`?\s+to\s+`?\1`?/i;
+    const leftovers = ['_template', 'template.audio.json', '/audio/generated/template/', 'TemplateSpot', '"slug": "template"', 'TODO-slug'];
+    const repoInternal = ['Copy this folder', 'examples/samples', 'renders/samples', 'node bin/frameforge.mjs', 'npm run brief-check', 'docs/samples/rules.md', 'skills/frameforge-'];
+    for (const file of files) {
+      const content = readFileSync(join(filmDir, file), 'utf8');
+      assert.doesNotMatch(content, selfReplace, `${file} must not contain a self-referential "A to A" rename instruction`);
+      for (const token of leftovers) assert.ok(!content.includes(token), `${file} must not retain template leftover "${token}"`);
+      for (const internal of repoInternal) assert.ok(!content.includes(internal), `${file} must not contain repo-internal guidance "${internal}"`);
+    }
+    const spot = readFileSync(join(filmDir, 'Spot.tsx'), 'utf8');
+    assert.ok(spot.includes("rng('demo-spot')") && spot.includes('seed="demo-spot"'), 'Spot.tsx replaces slug placeholders');
+    const plan = readFileSync(join(filmDir, 'prompt.md'), 'utf8');
+    assert.match(plan, /^# demo-spot$/m);
+    assert.ok(plan.includes('composition id `DemoSpot`'));
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
 });
