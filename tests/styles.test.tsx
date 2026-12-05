@@ -66,9 +66,13 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
   }
   assert.deepEqual(listed.map((style: {number: number}) => style.number), [...numbers].sort((a, b) => a - b));
   for (const key of ['motion', 'min', 'default']) assert.deepEqual(JSON.parse(cli('search', key)), []);
+  for (const value of ['glow-sketch', 'illustration', 'gentle', '출발점과 목적지']) {
+    assert.ok(JSON.parse(cli('search', value)).some((result: {id: string}) => result.id === 'glow-sketch'));
+  }
   assert.equal(readFileSync(join(root, 'kit-api.json'), 'utf8'), buildStyleKitApi(ENGINE), 'Regenerate style signatures with npm run build:mcp');
   const glow = JSON.parse(cli('get', 'glow-sketch')).kit.exports;
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'width'), {name: 'width', type: 'number', optional: true, default: '2'});
+  assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'intensity'), {name: 'intensity', type: 'number', optional: true, default: '1'});
 });
 
 test('style catalog refuses symlinked entries and guides', {skip: process.platform === 'win32'}, t => {

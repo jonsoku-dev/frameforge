@@ -10,6 +10,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
 import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import {parseLoudnorm} from './silence-detect.mjs';
 import audioTarget from './render-audio-target.json' with {type: 'json'};
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -66,10 +67,11 @@ export function outputFormat(output, {codec, audioCodec, transparent = false, cr
 export function videoArgs({codec, pixFmt, crf, gifFps, transparent}, count, size) {
   const vf = pix => `${size ? `scale=${size.width}:${size.height},` : ''}${bt709(pix)}`;
   const tags = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+  const frames = count === undefined ? [] : ['-frames:v', String(count)];
   switch (codec) {
-    case 'h264': return ['-frames:v', String(count), '-vf', vf('yuv420p'), '-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv'];
-    case 'vp9': return ['-frames:v', String(count), '-vf', vf(pixFmt), '-c:v', 'libvpx-vp9', '-pix_fmt', pixFmt, '-b:v', '0', '-crf', String(crf), '-row-mt', '1', ...(transparent ? ['-auto-alt-ref', '0'] : []), ...tags];
-    case 'prores': return ['-frames:v', String(count), '-vf', vf(pixFmt), '-c:v', 'prores_ks', '-profile:v', '4', '-pix_fmt', pixFmt, '-vendor', 'apl0', ...tags];
+    case 'h264': return [...frames, '-vf', vf('yuv420p'), '-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv'];
+    case 'vp9': return [...frames, '-vf', vf(pixFmt), '-c:v', 'libvpx-vp9', '-pix_fmt', pixFmt, '-b:v', '0', '-crf', String(crf), '-row-mt', '1', ...(transparent ? ['-auto-alt-ref', '0'] : []), ...tags];
+    case 'prores': return [...frames, '-vf', vf(pixFmt), '-c:v', 'prores_ks', '-profile:v', '4', '-pix_fmt', pixFmt, '-vendor', 'apl0', ...tags];
     // Two passes over the frames in one command: the palette from the whole sequence, then the mapping.
     case 'gif': return ['-filter_complex', `[0:v]${gifFps ? `fps=${gifFps},` : ''}split[a][b];[a]palettegen=reserve_transparent=${transparent ? 1 : 0}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3${transparent ? ':alpha_threshold=128' : ''}`, '-loop', '0'];
     default: throw new Error(`${codec} is written as files, not encoded.`);
@@ -91,9 +93,10 @@ function resolveRenderPublicMedia(src, label) {
   return engineFile;
 }
 
-/** Each clip is seeked, trimmed, delayed to its first mounted frame (minus `offset`, the first output frame), and summed without normalization. */
-export function encodeArgs(video, encode, fps, count, segments, output, offset = 0, audio = AUDIO.aac) {
+/** Build the same mix for either the loudness probe (null gain) or the final encode. */
+export function encodeArgs(video, encode, fps, count, segments, output, offset = 0, audio = AUDIO.aac, gainDb = 0) {
   if (!segments.length || !audio.length) return ['-n', ...video, ...encode, output];
+  const measure = gainDb === null;
   const inputs = [], chains = [];
   for (const [index, {clip, first, last}] of segments.entries()) {
     // A clip from an https:// Video was downloaded once into .cache/remote by the frame server; everything else lives under public/.
@@ -108,7 +111,7 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     const delay = Math.round((first - offset) / fps * 1000);
     // Derived motion sounds carry a pan (-1..1); constant-power so a centred sound keeps its level.
     const pan = segments[index].pan ? `,pan=stereo|c0=${(Math.cos((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c0|c1=${(Math.sin((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c1` : '';
-    chains.push(`[${index + 1}:a]${atempoChain(rate)}volume=${clip.volume}${pan},adelay=${delay}|${delay}[a${index}]`);
+    chains.push(`[${measure ? index : index + 1}:a]${atempoChain(rate)}volume=${clip.volume}${pan},adelay=${delay}|${delay}[a${index}]`);
   }
   // Three stems: voice (the narration file), music (other clips mounted at frame 0) and effects. Music ducks under voice
   // (slow release, so speech sits on top of the bed) and under the effects stem so each effect reads as an event, not a splice.
@@ -125,14 +128,34 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
   if (voice.length) { stems.push(sum(voice, 'vo')); if (bed) { stems.push(duck(bed, 'vo', 'underv', 250)); bed = 'underv'; } }
   if (effects.length) { stems.push(sum(effects, 'fx')); if (bed) { stems.push(duck(bed, 'fx', 'ducked', 180)); bed = 'ducked'; } }
   const outs = [bed, voice.length ? (bed && bed !== 'vo' ? 'voout' : null) : null, effects.length ? (bed && bed !== 'fx' ? 'fxout' : null) : null].filter(Boolean);
-  const duration = (count / fps).toFixed(6);
-  // Bound the mix before loudnorm and leave 1 dB for lossy encoding. Reset PTS
-  // after resampling so fractional durations keep the final audio packet.
-  const master = `,apad,atrim=duration=${duration},aformat=channel_layouts=stereo,loudnorm=I=${audioTarget.I}:TP=${audioTarget.TP - 1}:LRA=50,aresample=48000,asetpts=N/SR/TB[mix]`;
+  const samples = Math.round(count / fps * 48000);
+  const bounded = `,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end_sample=${samples},asetpts=N/SR/TB`;
   const mix = (outs.length > 1
     ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0`
-    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + master;
-  return ['-n', ...video, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', '-t', duration, output];
+    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + bounded;
+  if (measure) return ['-hide_banner', '-nostats', ...inputs, '-filter_complex', mix + ',loudnorm=print_format=json[mix]', '-map', '[mix]', '-f', 'null', '-'];
+  // Oversample to catch inter-sample peaks and compensate the limiter's lookahead.
+  const limit = 10 ** (audioTarget.TP / 20);
+  const master = `,volume=${gainDb}dB,aresample=192000,alimiter=limit=${limit}:level=0:latency=1,aresample=48000,asetpts=N/SR/TB[mix]`;
+  // The MOV/MP4 edit list otherwise rounds audio duration to whole milliseconds.
+  const timescale = /\.(mp4|mov)$/i.test(output) ? ['-movie_timescale', '48000'] : [];
+  return ['-n', ...video, ...inputs, '-filter_complex', mix + master, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', ...timescale, output];
+}
+
+export async function encodeMixed(video, encode, fps, count, segments, output, offset, audio) {
+  let gainDb = 0, audioMaster;
+  if (segments.length && audio.length) {
+    const {inputI, inputTp} = parseLoudnorm(await run(ffmpegPath(), encodeArgs([], [], fps, count, segments, output, offset, audio, null)));
+    // Below the loudness gate (including digital silence), keep unity gain if the peak allows it.
+    const targetGain = Number.isFinite(inputI) ? audioTarget.I - inputI : 0;
+    // Lossy codecs can raise peaks after the limiter. Keep the existing 1 dB of encoding headroom.
+    const peakCeiling = audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 1 : 0);
+    const peakGain = Number.isFinite(inputTp) ? peakCeiling - inputTp : Infinity;
+    gainDb = Math.min(targetGain, peakGain);
+    if (peakGain < targetGain) audioMaster = {status: 'PEAK_LIMITED', targetLufs: audioTarget.I, inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: inputTp, gainDb: Number(gainDb.toFixed(2))};
+  }
+  await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio, gainDb));
+  return audioMaster;
 }
 /** Adds one frame's layout finding to `audit` (a Map keyed by code and text): the first frame, the count and every frame it was seen. */
 export function noteFinding(audit, finding, frame) {
@@ -252,7 +275,7 @@ const run = (command, args, fd) => new Promise((resolveRun, reject) => {
   let stderr = '';
   child.stderr.on('data', (part) => { stderr = (stderr + part).slice(-8000); });
   child.on('error', reject);
-  child.on(fd === undefined ? 'exit' : 'close', (code) => code === 0 && (fd === undefined || !stderr.length) ? resolveRun() : reject(new Error(`${command} exited ${code}: ${stderr}`)));
+  child.on('close', (code) => code === 0 && (fd === undefined || !stderr.length) ? resolveRun(stderr) : reject(new Error(`${command} exited ${code}: ${stderr}`)));
 });
 
 // A page is not returned until after Chrome has started and connected. Keep
@@ -528,6 +551,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     if (findings.length) console.log(JSON.stringify({audit: findings}));
     await mkdir(outDir, {recursive: true});
     const staging = await mkdtemp(join(outDir, '.frameforge-'));
+    let audioMaster;
     try {
       // Staged under the output's own name: an HLS playlist lists its segments by that name, and every staged file is published beside it.
       const staged = join(staging, basename(outputLocation));
@@ -542,20 +566,25 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
         for (const [index, frame] of wanted.entries()) await copyFile(join(results[0].scratch, `${String(index).padStart(8, '0')}.png`), resolve(sequenceFile(frame)), constants.COPYFILE_EXCL);
       } else if (!chunked) {
         const video = ['-framerate', String(fps), '-i', join(results[0].scratch, '%08d.png')];
-        await run(ffmpegPath(), audioSnapshot ? encodeSnapshotArgs(video, [...encode(count), ...hls], fps, count, audioSnapshot, staged, from, AUDIO[format.audio]) : encodeArgs(video, [...encode(count), ...hls], fps, count, mixed, staged, from, AUDIO[format.audio]), audioSnapshot?.fd);
+        // The PNG sequence already ends at count. A frame cap can stop the audio encoder before its final packet.
+        const args = [...encode(audioSnapshot || !mixed.length ? count : undefined), ...hls];
+        if (audioSnapshot) await run(ffmpegPath(), encodeSnapshotArgs(video, args, fps, count, audioSnapshot, staged, from, AUDIO[format.audio]), audioSnapshot.fd);
+        else audioMaster = await encodeMixed(video, args, fps, count, mixed, staged, from, AUDIO[format.audio]);
       } else {
         // Chunks share codec settings, so the concat demuxer joins them without re-encoding; audio is mixed once over the whole range.
         const listFile = join(directory, 'chunks.txt');
         await writeFile(listFile, results.map(item => `file '${item.video}'\n`).join(''));
         const video = results.length === 1 ? ['-i', results[0].video] : ['-f', 'concat', '-safe', '0', '-i', listFile];
-        await run(ffmpegPath(), audioSnapshot ? encodeSnapshotArgs(video, ['-c:v', 'copy', ...format.mux], fps, count, audioSnapshot, staged, from, AUDIO[format.audio]) : encodeArgs(video, ['-c:v', 'copy', ...format.mux], fps, count, mixed, staged, from, AUDIO[format.audio]), audioSnapshot?.fd);
+        const args = ['-c:v', 'copy', ...format.mux];
+        if (audioSnapshot) await run(ffmpegPath(), encodeSnapshotArgs(video, args, fps, count, audioSnapshot, staged, from, AUDIO[format.audio]), audioSnapshot.fd);
+        else audioMaster = await encodeMixed(video, args, fps, count, mixed, staged, from, AUDIO[format.audio]);
       }
       if (audioSnapshot && snapshotDigest(audioSnapshot.fd) !== audioSnapshot.sha256) throw new Error('Audio snapshot changed during encoding.');
       // Same-filesystem hard links publish complete files atomically and refuse overwrite; HLS segments land before the playlist that names them.
       if (!sequencePattern) for (const file of (await readdir(staging)).sort((a, b) => Number(a === basename(staged)) - Number(b === basename(staged)))) await link(join(staging, file), join(outDir, file));
     } finally { await rm(staging, {recursive: true, force: true}); }
     const identicalFrames = results.reduce((sum, item) => sum + item.identical, 0);
-    return {outputLocation: resolve(sequencePattern ?? outputLocation), composition: selected, frames: wanted.length, chunks: chunks.length, identicalFrames, identicalShare: Math.round(identicalFrames / wanted.length * 1000) / 1000, ...(format ? {format: {container: format.container, codec: format.codec, pixFmt: format.pixFmt, audio: format.audio, width: size.width, height: size.height}} : {}), auditFindings: findings.length, ...(audioContext ? {audioContext} : {}), ...(checkIdempotent ? {idempotent: true, idempotentFrames: probe} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, composition: audioSnapshot.composition, fps: audioSnapshot.fps, durationInFrames: audioSnapshot.durationInFrames, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})};
+    return {outputLocation: resolve(sequencePattern ?? outputLocation), composition: selected, frames: wanted.length, chunks: chunks.length, identicalFrames, identicalShare: Math.round(identicalFrames / wanted.length * 1000) / 1000, ...(format ? {format: {container: format.container, codec: format.codec, pixFmt: format.pixFmt, audio: format.audio, width: size.width, height: size.height}} : {}), auditFindings: findings.length, ...(audioContext ? {audioContext} : {}), ...(audioMaster ? {audioMaster} : {}), ...(checkIdempotent ? {idempotent: true, idempotentFrames: probe} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, composition: audioSnapshot.composition, fps: audioSnapshot.fps, durationInFrames: audioSnapshot.durationInFrames, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})};
   } finally {
     for (const encoder of encoders) encoder.kill();
     await Promise.all(pages.map(page => page.close()));

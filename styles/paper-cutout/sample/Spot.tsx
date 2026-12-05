@@ -79,8 +79,11 @@ function Whale({time, bob}: {time: number; bob: number}) {
 export function PaperCutout() {
   const frame = useCurrentFrame();
   const {fps, durationInFrames} = useVideoConfig();
-  const {rise, travel, bob} = paperDrift({frame, fps, duration: durationInFrames / fps, intensity: 1});
-  const time = frame / fps;
+  const arrival = durationInFrames - fps;
+  const settle = Math.max(0, Math.min(1, (frame - arrival + fps) / fps));
+  const motionFrame = Math.min(frame, arrival) + fps * settle ** 2 * (1 - settle);
+  const {rise, travel, bob} = paperDrift({frame: motionFrame, fps, duration: arrival / fps, intensity: 1});
+  const time = motionFrame / fps;
   const crossing = travel * travel * (3 - 2 * travel);
   const x = -178 + 374 * crossing + 50 * rise;
   const y = 167 - 159 * crossing - 52 * rise + 15 * bob;

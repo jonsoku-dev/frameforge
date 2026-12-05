@@ -78,7 +78,7 @@ export function neonDraw({frame, fps, delay = 0, intensity = 1}: {frame: number;
 }
 
 /** 지정 프레임부터 SVG 경로를 스프링으로 그림. */
-export function NeonTrace({frame, fps, from, intensity, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw'> & {
+export function NeonTrace({frame, fps, from, intensity = 1, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw'> & {
   frame: number; fps: number; from: number; intensity?: number;
 }) {
   return <NeonStroke {...line} draw={neonDraw({frame, fps, delay: from, intensity})} />;

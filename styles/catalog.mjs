@@ -31,9 +31,11 @@ function styles() {
 
 export function listStyles(query = '') {
   const term = query.trim().normalize('NFC').toLowerCase();
+  const matches = value => value !== null && typeof value === 'object'
+    ? Object.values(value).some(matches)
+    : String(value).normalize('NFC').toLowerCase().includes(term);
   return styles()
-    .filter(style => [style.name, style.summary, ...style.look, ...style.examples, style.referenceScene]
-      .some(value => value.normalize('NFC').toLowerCase().includes(term)))
+    .filter(matches)
     .map(({id, number, name, pack, summary}) => ({id, number, name, pack, summary}));
 }
 

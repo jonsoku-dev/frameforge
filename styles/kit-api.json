@@ -545,7 +545,7 @@
           "name": "intensity",
           "type": "number",
           "optional": true,
-          "default": "undefined"
+          "default": "1"
         }
       ]
     },
