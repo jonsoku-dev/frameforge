@@ -128,13 +128,16 @@ test('film_list returns an existing absolute folder path for each film in engine
 
 test('frameforge-reviewer guidance enforces independent, read-only, evidence-based review', () => {
   const {body} = parseAgent(reviewerRaw);
+  const requiredRules = [
+    "Do not accept the maker's self-assessment or score as input; if any are included, never use the maker's verdict as evidence.",
+    'These read-only rules take precedence over any write, edit, shell, or render steps in the skill; skip unavailable actions (such as shell checks, rendering, or editing `prompt.md`) and report any judgment depending on unavailable actions or unprovided inputs (such as render logs, `audit`, or `motionSounds`) as `NOT VERIFIED`:',
+    'If the saved video, brief, reference, mapping, playback, or listening cannot be verified, mark the affected judgment `NOT VERIFIED`.',
+  ];
+  for (const rule of requiredRules) {
+    assert.ok(body.includes(rule), `reviewer body must contain exact rule sentence: ${rule}`);
+  }
   assert.match(body, /read_skill.*frameforge-check/);
-  assert.match(body, /read-only rules take precedence over any write, edit, shell, or render steps/i);
-  assert.match(body, /unavailable actions or unprovided inputs[^\n.]*`?NOT VERIFIED`?/i);
   assert.match(body, /film_list[^\n.]*folder[^\n.]*Read/i);
-  assert.match(body, /never use the maker's verdict as evidence/i);
-  assert.match(body, /maker's self-assessment or score/i);
-  assert.match(body, /if\b[^\n.]*cannot be verified[^\n.]*mark[^\n.]*`?NOT VERIFIED`?/i);
   assert.match(body, /MET.*UNMET.*NOT VERIFIED/);
   assert.match(body, /do not edit files, render replacements, or write code fixes/i);
   assert.match(body, /never assign a score or overall grade/i);
