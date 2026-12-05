@@ -1,7 +1,8 @@
-// Checks backticked snake_case identifiers against live MCP tool names, input argument names, and the allowlist below.
+// Checks each snake_case word in single-line backtick spans against live tool names, top-level inputSchema keys, and the allowlist below.
 // Checks single-word tool names in explicit MCP slots, plus read_skill names, docs/* preambles, and clone-only markers.
-// Limits: single-word tools outside those slots (including parenthetical notes in MCP tool table cells)
-// and unmarked clone-only commands joined by a comma after a clone-only marker in the same clause escape detection.
+// Outside explicit slots, single-word typos such as filmnew and truncated names that match arguments such as audio_snapshot pass.
+// Single-word names in MCP tool table parentheses and names without backticks in fenced code are unchecked.
+// An unmarked clone-only command after a comma in the same clause as a clone-only marker can pass.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync} from 'node:fs';
@@ -24,6 +25,7 @@ const NON_SKILL_FRAMEFORGE_IDS = new Set([
   'frameforge-mcp',
 ]);
 const MCP_TOOL_PREFIX = 'mcp__plugin_frameforge_frameforge__';
+const SNAKE_CASE_WORD = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/g;
 const NON_TOOL_IDENTIFIERS = new Set([
   // MCP workflow prompt IDs and a Codex MCP config key.
   'make_explainer', 'make_motion_film', 'tool_timeout_sec',
@@ -34,10 +36,16 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'ceramic_vase_01', 'horse_statue_01', 'marble_bust_01', 'rubber_duck_toy', 'vintage_pocket_watch',
   // Blender helpers and properties referenced by the 3D guide.
   'camera_pose', 'subject_pose', 'sweep_level', 'material_index', 'taa_render_samples',
+  'compositing_node_group', 'import_scene', 'node_tree', 'read_factory_settings', 'use_adaptive_sampling',
+  'use_animated_seed', 'use_empty', 'use_stamp_',
+  // Python module names included in the Blender render's manifest hash.
+  'blender_builtins', 'blender_looks', 'blender_scene', 'blender_studio',
   // GLSL uniforms in the generative recipes and shader API.
   'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
   'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
-  'u_seed', 'u_shape', 'u_slices', 'u_soft', 'u_speed', 'u_spin', 'u_style', 'u_tilt', 'u_time', 'u_zoom',
+  'u_seed', 'u_shape', 'u_slices', 'u_soft', 'u_speed', 'u_spin', 'u_style', 'u_tilt', 'u_time', 'u_zoom', 'u_c', 'u_x',
+  // FFmpeg option and loudnorm filter parameter in audio-score examples.
+  'map_metadata', 'print_format',
   // Fields printed by score-report.py.
   'crest_db', 'dip_db', 'loudest_second', 'over_before_db', 'over_rest_db', 'peak_db', 'peak_dbfs',
   'pre_gap_ms', 'rms_db', 'rms_follows_energy', 'rms_per_second', 'transient_db',
@@ -122,13 +130,16 @@ export function validateGuidanceTexts(
 ): string[] {
   const errors: string[] = [];
   for (const {source, text} of entries) {
-    for (const [index, line] of text.split('\n').entries()) {
-      for (const [, , name] of line.matchAll(/(?<!`)(`+)[ \t]*([a-z][a-z0-9]*_[a-z0-9_]+)[ \t]*\1(?!`)/g)) {
-        if (name.startsWith(MCP_TOOL_PREFIX)) {
-          const tool = name.slice(MCP_TOOL_PREFIX.length);
-          if (!toolNames.has(tool)) errors.push(`${source}:${index + 1}: MCP tool "${tool}" is not in tools/list`);
-        } else if (!toolNames.has(name) && !argumentNames.has(name) && !NON_TOOL_IDENTIFIERS.has(name)) {
-          errors.push(`${source}:${index + 1}: unknown snake_case identifier "${name}" (not an MCP tool, argument, or allowlisted term)`);
+    const lines = text.split('\n');
+    for (const [index, line] of lines.entries()) {
+      for (const [, , span] of line.matchAll(/(?<!`)(`+)(.*?)(?<!`)\1(?!`)/g)) {
+        for (const [name] of span.matchAll(SNAKE_CASE_WORD)) {
+          if (name.startsWith(MCP_TOOL_PREFIX)) {
+            const tool = name.slice(MCP_TOOL_PREFIX.length);
+            if (!toolNames.has(tool)) errors.push(`${source}:${index + 1}: MCP tool "${tool}" is not in tools/list`);
+          } else if (!toolNames.has(name) && !argumentNames.has(name) && !NON_TOOL_IDENTIFIERS.has(name)) {
+            errors.push(`${source}:${index + 1}: unknown snake_case identifier "${name}" (not an MCP tool, argument, or allowlisted term)`);
+          }
         }
       }
     }
@@ -137,21 +148,21 @@ export function validateGuidanceTexts(
     if (fm) {
       const toolsLine = /^tools:\s*(.+)$/m.exec(fm[1]);
       if (toolsLine) {
+        const lineNumber = fm[1].slice(0, toolsLine.index).split('\n').length + 1;
         for (const raw of toolsLine[1].split(',').map(item => item.trim()).filter(Boolean)) {
           if (raw.startsWith(MCP_TOOL_PREFIX)) {
             const tool = raw.slice(MCP_TOOL_PREFIX.length);
-            if (!toolNames.has(tool)) errors.push(`${source}: frontmatter MCP tool "${tool}" not in tools/list`);
+            if (!toolNames.has(tool)) errors.push(`${source}:${lineNumber}: frontmatter MCP tool "${tool}" not in tools/list`);
           }
         }
       }
     }
-    const content = fm ? fm[2] : text;
-    const lines = content.split('\n');
+    const bodyStart = fm ? fm[1].split('\n').length + 2 : 0;
     let inFence = false;
     let fenceIntro = '';
     let mcpToolColIndex = -1;
 
-    for (let idx = 0; idx < lines.length; idx++) {
+    for (let idx = bodyStart; idx < lines.length; idx++) {
       const line = lines[idx]!;
       const loc = `${source}:${idx + 1}`;
 
@@ -214,11 +225,11 @@ export function validateGuidanceTexts(
         }
         // Catch tool names invoked in MCP prompt workflow steps.
         if (source.startsWith('prompt:') && /^\d+\.\s/.test(trimmed)) {
-          for (const m of line.matchAll(/\b(?:[Rr]un|[Cc]all|[Ii]nvoke)\s+`?([a-z][a-z0-9_]*)`?/g)) {
-            checkTool(m[1]!, 'prompt step MCP tool');
+          for (const [, name] of line.matchAll(/\b(?:[Rr]un|[Cc]all|[Ii]nvoke)\s+`?([a-z][a-z0-9_]*)`?/g)) {
+            if (!argumentNames.has(name)) checkTool(name, 'prompt step MCP tool');
           }
-          for (const m of line.matchAll(/\b([a-z][a-z0-9]*_[a-z0-9_]+)\b/g)) {
-            checkTool(m[1]!, 'prompt step MCP tool');
+          for (const [name] of line.matchAll(SNAKE_CASE_WORD)) {
+            if (!argumentNames.has(name)) checkTool(name, 'prompt step MCP tool');
           }
         }
       }
@@ -464,11 +475,15 @@ test('guidance validator fails on unresolved refs, nonexistent single-word or sn
   assert.ok(labelAndPromptErrors.some(e => e.includes('ghostcmd')), `expected prompt step verb error, got: ${labelAndPromptErrors.join('; ')}`);
 
   const identifierErrors = validateGuidanceTexts(
-    [{source: 'docs/synthetic', text: 'The `video_frames` tool takes `sample_arg`. Reports use `line_overlap`.\nInspect with ``missing_frames``.'}],
+    [
+      {source: 'docs/synthetic', text: 'Use `video_frames sample_arg`; reports use `line_overlap`.\nInspect with ``missing_frames() wrong_arg``.'},
+      {source: 'prompt:sample', text: '1. Call video_frames with sample_arg.\n2. Run `sample_arg` through the workflow.'},
+    ],
     {skillNames, toolNames, argumentNames: new Set(['sample_arg'])},
   );
   assert.deepEqual(identifierErrors, [
     'docs/synthetic:2: unknown snake_case identifier "missing_frames" (not an MCP tool, argument, or allowlisted term)',
+    'docs/synthetic:2: unknown snake_case identifier "wrong_arg" (not an MCP tool, argument, or allowlisted term)',
   ]);
 
   // Normal prose citing engine JS helpers or CLI binaries must pass (no false positives).
