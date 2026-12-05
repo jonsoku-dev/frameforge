@@ -138,7 +138,7 @@ export function validateGuidanceTexts(
             const tool = name.slice(MCP_TOOL_PREFIX.length);
             if (!toolNames.has(tool)) errors.push(`${source}:${index + 1}: MCP tool "${tool}" is not in tools/list`);
           } else if (!toolNames.has(name) && !argumentNames.has(name) && !NON_TOOL_IDENTIFIERS.has(name)) {
-            errors.push(`${source}:${index + 1}: unknown snake_case identifier "${name}" (not an MCP tool, argument, or allowlisted term)`);
+            errors.push(`${source}:${index + 1}: unknown snake_case identifier "${name}" (not an MCP tool, argument, or allowlisted term). If this is a legitimate non-tool, non-argument term, add it to NON_TOOL_IDENTIFIERS in this test with a comment explaining why.`);
           }
         }
       }
@@ -482,8 +482,8 @@ test('guidance validator fails on unresolved refs, nonexistent single-word or sn
     {skillNames, toolNames, argumentNames: new Set(['sample_arg'])},
   );
   assert.deepEqual(identifierErrors, [
-    'docs/synthetic:2: unknown snake_case identifier "missing_frames" (not an MCP tool, argument, or allowlisted term)',
-    'docs/synthetic:2: unknown snake_case identifier "wrong_arg" (not an MCP tool, argument, or allowlisted term)',
+    'docs/synthetic:2: unknown snake_case identifier "missing_frames" (not an MCP tool, argument, or allowlisted term). If this is a legitimate non-tool, non-argument term, add it to NON_TOOL_IDENTIFIERS in this test with a comment explaining why.',
+    'docs/synthetic:2: unknown snake_case identifier "wrong_arg" (not an MCP tool, argument, or allowlisted term). If this is a legitimate non-tool, non-argument term, add it to NON_TOOL_IDENTIFIERS in this test with a comment explaining why.',
   ]);
 
   // Normal prose citing engine JS helpers or CLI binaries must pass (no false positives).
