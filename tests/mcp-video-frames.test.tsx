@@ -63,6 +63,13 @@ registerRoot(() => <Composition id="Example" component={Spot} durationInFrames={
       assert.ok(!full.isError, body(full));
       assert.deepEqual(dimensions(full.content.find(item => item.type === 'image')!.data!), [1920, 1080]);
     }
+    const noise = join(project, 'noise.mp4');
+    const noiseEncoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'nullsrc=s=3840x2160:r=1,format=gbrp,noise=alls=100:allf=u',
+      '-frames:v', '1', '-c:v', 'libx264rgb', '-crf', '0', '-preset', 'ultrafast', '-threads', '1', noise], {encoding: 'utf8'});
+    assert.equal(noiseEncoded.status, 0, noiseEncoded.stderr);
+    const oversized = await call('video_frames', {video: noise, frames: [0], max_dimension: 3840});
+    assert.equal(oversized.isError, true);
+    assert.equal(body(oversized), 'Video inspection failed: Selected images exceed the 12 MiB output limit; reduce max_dimension or frame count.');
     const red = pixels(sampledImages[0]!.data!);
     assert.ok(red[0]! > 180 && red[2]! < 40, `saved MP4 is red: ${red}`);
     assert.equal(createHash('sha256').update(readFileSync(saved)).digest('hex'), sha256, 'source MP4 is unchanged');

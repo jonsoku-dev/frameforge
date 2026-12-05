@@ -9,6 +9,7 @@ import math
 import os
 import re
 import resource
+import signal
 import stat
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import tempfile
 
 MAX_LOG = 4 * 1024 * 1024
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
+IMAGE_LIMIT_ERROR = 'Selected images exceed the 12 MiB output limit; reduce max_dimension or frame count.'
 MAX_CHILD_FILE = 16 * 1024 * 1024
 SILENCE_THRESHOLD_DB = -50
 SILENCE_MIN_DURATION_SECONDS = 0.5
@@ -25,7 +27,7 @@ def limit_child_files():
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_CHILD_FILE, MAX_CHILD_FILE))
 
 
-def media_command(command, fd, scratch):
+def media_command(command, fd, scratch, *, image_output=False):
     # Bound both captured streams and each generated file without buffering untrusted logs in memory.
     with tempfile.TemporaryFile(dir=scratch) as output, tempfile.TemporaryFile(dir=scratch) as errors:
         result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
@@ -35,6 +37,8 @@ def media_command(command, fd, scratch):
         stdout, stderr = output.read(MAX_LOG + 1), errors.read(MAX_LOG + 1)
         if len(stdout) > MAX_LOG or len(stderr) > MAX_LOG:
             raise ValueError('Media inspection log limit exceeded.')
+        if image_output and result.returncode == -signal.SIGXFSZ:
+            raise ValueError(IMAGE_LIMIT_ERROR)
         if result.returncode:
             raise ValueError(f'Media inspection failed (exit {result.returncode}): {stderr.decode(errors="replace")[-1500:]}')
         return stdout.decode(errors='replace'), stderr.decode(errors='replace')
@@ -169,7 +173,8 @@ def inspect(root, video, frames, max_dimension, scratch):
             _, stderr = media_command([ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', *input_options, '-copyts', '-i', descriptor_path,
                                        '-map', '0:v:0', '-an', '-sn', '-dn', '-vf',
                                        f'select={select},showinfo{scale}',
-                                       '-vsync', '0', '-frames:v', str(len(frames)), os.path.join(directory, 'frame-%03d.png')], fd, scratch)
+                                       '-vsync', '0', '-frames:v', str(len(frames)), os.path.join(directory, 'frame-%03d.png')], fd, scratch,
+                                      image_output=True)
             times = re.findall(r'\bn:\s*\d+\s+pts:\s*(?:-?\d+|NOPTS)\s+pts_time:\s*([-+\d.eE]+|N/A)', stderr)
             if len(times) != len(frames):
                 raise ValueError('One or more requested frames were not decoded, or their timestamps could not be read.')
@@ -179,7 +184,7 @@ def inspect(root, video, frames, max_dimension, scratch):
                     data = image.read(MAX_IMAGE_BYTES + 1)
                 total += len(data)
                 if total > MAX_IMAGE_BYTES:
-                    raise ValueError('Selected images exceed the 12 MiB output limit; reduce max_dimension or frame count.')
+                    raise ValueError(IMAGE_LIMIT_ERROR)
                 images.append({'frame': frame, 'timestampSeconds': None if timestamp == 'N/A' else float(timestamp),
                                'data': base64.b64encode(data).decode('ascii')})
         result = {'source': {'path': path, 'sha256': sha256, 'bytes': before.st_size,
