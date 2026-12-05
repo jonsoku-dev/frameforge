@@ -75,7 +75,7 @@
    frameforge help
    ```
 
-   `frameforge-local@0.2.0 -> <엔진 경로>`가 보이고 `frameforge help`가 명령 목록을 출력하면 성공입니다.
+   `frameforge-local@0.3.0 -> <엔진 경로>`가 보이고 `frameforge help`가 명령 목록을 출력하면 성공입니다.
 
 3. 프로젝트를 만듭니다.
 
@@ -158,11 +158,11 @@ claude --plugin-dir /path/to/frameforge
 
 ### 설치된 코드 확인과 캐시 보존
 
-마켓플레이스 원본을 갱신해도 이미 실행 중인 MCP 서버나 설치 캐시가 같은 코드라고 가정하지 마세요. `codex plugin marketplace list`에서 원본 경로를 확인하고, 설치 캐시의 버전 폴더도 확인합니다. 기본 Codex 홈에서 버전이 `0.2.0`인 예:
+마켓플레이스 원본을 갱신해도 이미 실행 중인 MCP 서버나 설치 캐시가 같은 코드라고 가정하지 마세요. `codex plugin marketplace list`에서 원본 경로를 확인하고, 설치 캐시의 버전 폴더도 확인합니다. 기본 Codex 홈에서 버전이 `0.3.0`인 예:
 
 ```sh
 ls ~/.codex/plugins/cache/frameforge/frameforge/
-frameforge_cache=~/.codex/plugins/cache/frameforge/frameforge/0.2.0
+frameforge_cache=~/.codex/plugins/cache/frameforge/frameforge/0.3.0
 if [ -e "$frameforge_cache/.git" ]; then
   git -C "$frameforge_cache" status --short --branch
   git -C "$frameforge_cache" rev-parse HEAD
