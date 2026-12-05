@@ -4,15 +4,17 @@ import {rng, spring, springTokens} from 'frameforge';
 /** 먹빛, 청록, 보라, 호박색 네온 팔레트. */
 export const neon = {black: '#040611', ink: '#091527', cyan: '#57eaff', ice: '#e1faff', violet: '#b594ff', amber: '#ffb476'};
 
-/** 짙은 남색 배경을 가진 1440×810 SVG 캔버스. */
-export function StyleCanvas({children}: {children?: ReactNode}) {
+/** 1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐. */
+export function StyleCanvas({children, glowColor = '#1f284c', midColor = '#10182e', background = neon.black}: {
+  children?: ReactNode; glowColor?: string; midColor?: string; background?: string;
+}) {
   const field = useId();
   return <svg viewBox="0 0 1440 810" width="100%" height="100%" style={{display: 'block'}}>
     <defs>
       <radialGradient id={field} cx=".54" cy=".63" r=".66">
-        <stop stopColor="#1f284c" />
-        <stop offset=".56" stopColor="#10182e" />
-        <stop offset="1" stopColor={neon.black} />
+        <stop stopColor={glowColor} />
+        <stop offset=".56" stopColor={midColor} />
+        <stop offset="1" stopColor={background} />
       </radialGradient>
     </defs>
     <rect width="1440" height="810" fill={'url(#' + field + ')'} />

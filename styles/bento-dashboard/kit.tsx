@@ -77,28 +77,37 @@ export function bentoCue({frame, fps, delay = 0, intensity = 1}: {frame: number;
   return {enter, fill, offset: 29 * (1 - enter) * intensity};
 }
 
-/** 실제 수치와 단위를 표시하는 막대 차트. */
-export function BentoBars({bars, progress, max, unit, dark = true}: {
+/** 실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기도 같은 좌표 단위. */
+export function BentoBars({
+  bars, progress, max, unit, dark = true, viewWidth = 900, viewHeight = 342, axisSize = 19, legendSize = 24, valueSize = 25,
+}: {
   bars: readonly {label: string; value: number; highlight?: boolean}[];
   progress: readonly number[];
   max: number;
   unit: string;
   dark?: boolean;
+  viewWidth?: number;
+  viewHeight?: number;
+  axisSize?: number;
+  legendSize?: number;
+  valueSize?: number;
 }) {
-  const field = {x: 72, y: 38, height: 250, width: 804};
+  const x = 72 + 3 * Math.max(0, axisSize - 19);
+  const y = 38 + Math.max(0, valueSize - 25);
+  const field = {x, y, height: viewHeight - y - 54 - Math.max(0, legendSize - 24), width: viewWidth - x - 24};
   const floor = field.y + field.height;
   const step = field.width / bars.length;
   const barWidth = step * .55;
   const labelInk = dark ? '#c2dacf' : bento.muted;
   const highlight = dark ? bento.lime : bento.green;
-  return <svg viewBox="0 0 900 342" width="100%" role="img" aria-label={unit + ', ' + bars.map(bar => bar.label + ' ' + bar.value).join(', ')}
+  return <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} width="100%" role="img" aria-label={unit + ', ' + bars.map(bar => bar.label + ' ' + bar.value).join(', ')}
     style={{display: 'block', overflow: 'visible'}}>
-    <text x="0" y="15" fill={labelInk} fontSize="19">{unit}</text>
+    <text x="0" y={axisSize - 4} fill={labelInk} fontSize={axisSize}>{unit}</text>
     {[0, 1, 2, 3].map(tick => {
       const y = floor - field.height * tick / 3;
       return <g key={tick}>
         <path d={['M', field.x, y, 'h', field.width].join(' ')} stroke={dark ? '#426458' : bento.line} strokeWidth="1.5" />
-        <text x="58" y={y + 7} textAnchor="end" fill={labelInk} fontSize="19">{Math.round(max * tick / 3).toLocaleString('ko-KR')}</text>
+        <text x={field.x - 14} y={y + 7} textAnchor="end" fill={labelInk} fontSize={axisSize}>{Math.round(max * tick / 3).toLocaleString('ko-KR')}</text>
       </g>;
     })}
     {bars.map(({label, value, highlight: selected}, i) => {
@@ -107,8 +116,8 @@ export function BentoBars({bars, progress, max, unit, dark = true}: {
       return <g key={label}>
         <rect x={center - barWidth / 2} y={floor - height} width={barWidth} height={height}
           rx="7" fill={selected ? highlight : dark ? '#548879' : bento.sage} />
-        <text x={center} y={floor + 35} textAnchor="middle" fill={selected ? highlight : labelInk} fontSize="24" fontWeight={selected ? 700 : 400}>{label}</text>
-        {selected && <text x={center} y={floor - height - 11} textAnchor="middle" fill={highlight} fontSize="25" fontWeight="700"
+        <text x={center} y={floor + legendSize + 11} textAnchor="middle" fill={selected ? highlight : labelInk} fontSize={legendSize} fontWeight={selected ? 700 : 400}>{label}</text>
+        {selected && <text x={center} y={floor - height - 11} textAnchor="middle" fill={highlight} fontSize={valueSize} fontWeight="700"
           opacity={progress[i] ?? 1} paintOrder="stroke" stroke={dark ? bento.deep : bento.card} strokeWidth="5"
           strokeLinejoin="round">{value.toLocaleString('ko-KR')}</text>}
       </g>;

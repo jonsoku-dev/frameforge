@@ -16,17 +16,30 @@ const fibers = Array.from({length: 480}, () => {
   return {x, y, reach: 0.8 + randomFiber() * 2.4, slant: randomFiber() - 0.45, dark: randomFiber() > 0.45};
 });
 
-/** 노을과 종이 섬유를 합성하는 1440×810 SVG 캔버스. */
-export function StyleCanvas({children, sun = [343, 351], sunRadius = 112}: {children?: ReactNode; sun?: readonly [number, number]; sunRadius?: number}) {
+const skies = {
+  sunset: {top: paper.sky, middle: '#ed8b82', horizon: paper.horizon, light: paper.sun},
+  day: {top: '#4eaddc', middle: '#9dddf0', horizon: '#f9efcf', light: '#fff6c9'},
+  night: {top: '#161b42', middle: '#34385f', horizon: '#635b84', light: '#edeaff'},
+  snow: {top: '#8097ac', middle: '#b9cad5', horizon: '#e8eff0', light: null},
+};
+
+/** 1440×810의 하늘과 종이 섬유. day는 낮, night는 달밤, snow는 해가 없는 흐린 하늘. */
+export function StyleCanvas({children, skyPalette = 'sunset', sun = [343, 351], sunRadius = 112}: {
+  children?: ReactNode; skyPalette?: keyof typeof skies; sun?: readonly [number, number]; sunRadius?: number;
+}) {
   const id = useId();
+  if (!Object.hasOwn(skies, skyPalette)) {
+    throw new Error(`StyleCanvas skyPalette "${skyPalette}" is invalid. Allowed values: ${Object.keys(skies).join(', ')}.`);
+  }
+  const palette = skies[skyPalette];
   const sky = id + '-sky';
   const grain = id + '-grain';
   return <svg viewBox="0 0 1440 810" width="100%" height="100%" style={{display: 'block'}}>
     <defs>
       <linearGradient id={sky} x2="0%" y2="100%">
-        <stop stopColor={paper.sky} />
-        <stop offset=".58" stopColor="#ed8b82" />
-        <stop offset="1" stopColor={paper.horizon} />
+        <stop stopColor={palette.top} />
+        <stop offset=".58" stopColor={palette.middle} />
+        <stop offset="1" stopColor={palette.horizon} />
       </linearGradient>
       <pattern id={grain} width="168" height="168" patternUnits="userSpaceOnUse">
         {fibers.map(({x, y, reach, slant, dark}, i) => <path key={i} d={['M', x, y, 'l', reach, reach * slant].join(' ')}
@@ -34,19 +47,19 @@ export function StyleCanvas({children, sun = [343, 351], sunRadius = 112}: {chil
       </pattern>
     </defs>
     <path d="M0 0H1440V810H0Z" fill={'url(#' + sky + ')'} />
-    <PaperSun x={sun[0]} y={sun[1]} radius={sunRadius} />
+    {palette.light && <PaperSun x={sun[0]} y={sun[1]} radius={sunRadius} color={palette.light} />}
     {children}
     <path d="M0 0H1440V810H0Z" fill={'url(#' + grain + ')'} pointerEvents="none" />
   </svg>;
 }
 
-/** 지정한 위치와 크기로 태양을 그림. */
-export function PaperSun({x, y, radius = 112}: {x: number; y: number; radius?: number}) {
+/** 지정한 위치와 크기로 태양이나 달을 그림. */
+export function PaperSun({x, y, radius = 112, color = paper.sun}: {x: number; y: number; radius?: number; color?: string}) {
   return <g>
-    <circle cx={x} cy={y} r={radius * 1.41} fill={paper.sun} opacity=".13" />
-    <circle cx={x} cy={y} r={radius * 1.19} fill={paper.sun} opacity=".24" />
+    <circle cx={x} cy={y} r={radius * 1.41} fill={color} opacity=".13" />
+    <circle cx={x} cy={y} r={radius * 1.19} fill={color} opacity=".24" />
     <circle cx={x + 2} cy={y + 5} r={radius} fill="#b56978" opacity=".48" />
-    <circle cx={x} cy={y} r={radius} fill={paper.sun} />
+    <circle cx={x} cy={y} r={radius} fill={color} />
   </g>;
 }
 
@@ -86,12 +99,12 @@ export function paperDrift({frame, fps, duration, intensity}: {frame: number; fp
   };
 }
 
-/** 깊이에 비례하는 시차 이동을 자식 SVG 요소에 적용. */
-export function PaperLayer({children, depth, travel, rise = 1, sweep = 180, lift = 0}: {
-  children: ReactNode; depth: number; travel: number; rise?: number; sweep?: number; lift?: number;
+/** 깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정. */
+export function PaperLayer({children, depth, travel, rise = 1, sweep = 180, lift = 0, verticalTravel = 24}: {
+  children: ReactNode; depth: number; travel: number; rise?: number; sweep?: number; lift?: number; verticalTravel?: number;
 }) {
   const x = depth * sweep * (.52 - travel);
-  const y = depth * (lift * (1 - rise) + 24 * travel);
+  const y = depth * (lift * (1 - rise) + verticalTravel * travel);
   return <g transform={`translate(${x} ${y})`}>{children}</g>;
 }
 

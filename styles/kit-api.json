@@ -104,7 +104,7 @@
       ]
     },
     "BentoBars": {
-      "description": "실제 수치와 단위를 표시하는 막대 차트.",
+      "description": "실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기도 같은 좌표 단위.",
       "args": [
         {
           "name": "bars",
@@ -131,6 +131,36 @@
           "type": "boolean",
           "optional": true,
           "default": "true"
+        },
+        {
+          "name": "viewWidth",
+          "type": "number",
+          "optional": true,
+          "default": "900"
+        },
+        {
+          "name": "viewHeight",
+          "type": "number",
+          "optional": true,
+          "default": "342"
+        },
+        {
+          "name": "axisSize",
+          "type": "number",
+          "optional": true,
+          "default": "19"
+        },
+        {
+          "name": "legendSize",
+          "type": "number",
+          "optional": true,
+          "default": "24"
+        },
+        {
+          "name": "valueSize",
+          "type": "number",
+          "optional": true,
+          "default": "25"
         }
       ]
     },
@@ -322,13 +352,31 @@
   },
   "glow-sketch": {
     "StyleCanvas": {
-      "description": "짙은 남색 배경을 가진 1440×810 SVG 캔버스.",
+      "description": "1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐.",
       "args": [
         {
           "name": "children",
           "type": "ReactNode",
           "optional": true,
           "default": "undefined"
+        },
+        {
+          "name": "glowColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#1f284c'"
+        },
+        {
+          "name": "midColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#10182e'"
+        },
+        {
+          "name": "background",
+          "type": "string",
+          "optional": true,
+          "default": "neon.black"
         }
       ]
     },
@@ -796,13 +844,19 @@
   },
   "paper-cutout": {
     "StyleCanvas": {
-      "description": "노을과 종이 섬유를 합성하는 1440×810 SVG 캔버스.",
+      "description": "1440×810의 하늘과 종이 섬유. day는 낮, night는 달밤, snow는 해가 없는 흐린 하늘.",
       "args": [
         {
           "name": "children",
           "type": "ReactNode",
           "optional": true,
           "default": "undefined"
+        },
+        {
+          "name": "skyPalette",
+          "type": "\"sunset\" | \"day\" | \"night\" | \"snow\"",
+          "optional": true,
+          "default": "'sunset'"
         },
         {
           "name": "sun",
@@ -819,7 +873,7 @@
       ]
     },
     "PaperSun": {
-      "description": "지정한 위치와 크기로 태양을 그림.",
+      "description": "지정한 위치와 크기로 태양이나 달을 그림.",
       "args": [
         {
           "name": "x",
@@ -836,6 +890,12 @@
           "type": "number",
           "optional": true,
           "default": "112"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "paper.sun"
         }
       ]
     },
@@ -945,7 +1005,7 @@
       ]
     },
     "PaperLayer": {
-      "description": "깊이에 비례하는 시차 이동을 자식 SVG 요소에 적용.",
+      "description": "깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정.",
       "args": [
         {
           "name": "children",
@@ -979,6 +1039,12 @@
           "type": "number",
           "optional": true,
           "default": "0"
+        },
+        {
+          "name": "verticalTravel",
+          "type": "number",
+          "optional": true,
+          "default": "24"
         }
       ]
     },

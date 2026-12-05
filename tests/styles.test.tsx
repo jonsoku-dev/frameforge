@@ -5,10 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {z} from 'zod';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
-import {neonJourney} from '../styles/glow-sketch/kit';
-import {BentoCard} from '../styles/bento-dashboard/kit';
+import {neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
+import {BentoBars, BentoCard} from '../styles/bento-dashboard/kit';
+import {PaperLayer, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
 const label = z.string().trim().min(1);
@@ -39,6 +41,20 @@ test('glow journey arrives before the final second and stays at its destination'
   assert.deepEqual(neonJourney({...timing, frame: 10}), {travel: 0, arrival: 210});
   assert.equal(neonJourney({...timing, frame: 110}).travel, .5);
   for (const frame of [210, 239]) assert.equal(neonJourney({...timing, frame}).travel, 1);
+});
+
+test('style kit controls reach the SVG palette, parallax and chart labels', () => {
+  const skies = (['sunset', 'day', 'night', 'snow'] as const)
+    .map(skyPalette => renderToStaticMarkup(<PaperCanvas skyPalette={skyPalette} />));
+  assert.equal(new Set(skies.map(svg => svg.match(/stop-color="[^"]+"/)?.[0])).size, 4);
+  assert.doesNotMatch(skies[3]!, /<circle/);
+  assert.match(renderToStaticMarkup(<PaperLayer depth={1} travel={1}>{null}</PaperLayer>), /translate\([^)]* 24\)/);
+  assert.match(renderToStaticMarkup(<PaperLayer depth={1} travel={1} verticalTravel={0}>{null}</PaperLayer>), /translate\([^)]* 0\)/);
+  assert.match(renderToStaticMarkup(<GlowCanvas glowColor="#abc" midColor="#456" background="#123" />),
+    /stop-color="#abc".*stop-color="#456".*stop-color="#123"/);
+  assert.match(renderToStaticMarkup(<BentoBars bars={[{label: 'Spring', value: 4, highlight: true}]} progress={[1]}
+    max={10} unit="books" viewWidth={620} viewHeight={260} axisSize={23} legendSize={27} valueSize={30} />),
+  /viewBox="0 0 620 260".*font-size="23".*font-size="27".*font-size="30"/);
 });
 
 test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', async () => {
