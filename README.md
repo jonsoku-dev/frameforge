@@ -1,6 +1,8 @@
 # Frameforge
 
-> **English summary.** Frameforge is an independent, MIT-licensed React video engine. You write each film as a pure function of the frame number, preview it in a local studio, and render it to MP4 with headless Chrome and FFmpeg. Music and sound effects are generated per film from a JSON spec, and a drawn asset kit covers icons and heroes. It also ships as a skill plugin for Claude Code, Codex, Cursor and Grok Build. It is not affiliated with Remotion. Start with `npm ci && npm run dev`, then read [docs/install.md](docs/install.md). The rest of the documentation is in Korean.
+[English](https://jonsoku-dev.github.io/frameforge/) · [한국어](https://jonsoku-dev.github.io/frameforge/ko/) · [日本語](https://jonsoku-dev.github.io/frameforge/ja/) · [Grok Build](https://jonsoku-dev.github.io/frameforge/grok-build/)
+
+> **English summary.** Frameforge is an independent, MIT-licensed React video engine. You write each film as a pure function of the frame number, preview it in a local studio, and render it to MP4 with headless Chrome and FFmpeg. Music and sound effects are generated per film from a JSON spec, and a drawn asset kit covers icons and heroes. It also ships as a skill plugin for Claude Code, Codex, Cursor and Grok Build. It is not affiliated with Remotion. Start with `npm ci && npm run dev`, then read [docs/install.md](docs/install.md). The detailed engine reference in this repository is written in Korean.
 
 **설치 방법 고르기.** 에이전트에게 맡기려면 [AGENTS.md](AGENTS.md)와 [docs/agent-install.md](docs/agent-install.md)의 복사용 프롬프트를, 직접 하려면 [docs/manual.md](docs/manual.md)를, 경로별 세부는 [docs/install.md](docs/install.md)를 봅니다.
 
