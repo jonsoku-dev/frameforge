@@ -5,7 +5,7 @@ import {loadFont} from '@/packages/fonts';
 export const bento = {
   background: '#f2f3eb', card: '#fcfdf8', tinted: '#e8eddf', line: '#d8dfd2',
   ink: '#19372d', muted: '#52675c', deep: '#11382f', onDark: '#eaf4de',
-  lime: '#d4ee8b', green: '#38846b', sage: '#8fb4a1',
+  lime: '#d4ee8b', green: '#38846b', sage: '#8fb4a1', amber: '#eabd77', warmInk: '#815021',
 };
 
 const family = 'Frameforge Bento';
@@ -48,13 +48,14 @@ const tones = {
   sage: {background: bento.tinted, color: bento.ink, border: '#d5dfd3'},
 };
 
-export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, children, style}: {
-  title: string; tone?: keyof typeof tones; progress?: number; offset?: number; children: ReactNode; style?: CSSProperties;
+export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focus = 0, children, style}: {
+  title: string; tone?: keyof typeof tones; progress?: number; offset?: number; focus?: number; children: ReactNode; style?: CSSProperties;
 }) {
   const {background, color, border} = tones[tone];
   return <section style={{
     minWidth: 0, padding: '30px 34px', borderRadius: 25, boxSizing: 'border-box',
     background, color, border: '1px solid ' + border, boxShadow: '0 4px 10px #12342b09',
+    outline: `4px solid rgb(234 189 119 / ${focus})`, outlineOffset: -4,
     ...style, opacity: progress, transform: 'translateY(' + offset + 'px)',
   }}>
     <h2 style={{margin: 0, fontWeight: 700, fontSize: 38, lineHeight: 1.17, letterSpacing: '-.025em'}}>{title}</h2>
@@ -126,4 +127,95 @@ export function BentoShares({items, progress}: {
       </Fragment>;
     })}
   </div>;
+}
+
+export function bentoFocus({frame, from, to}: {frame: number; from: number; to: number}) {
+  return Math.max(0, Math.min(1, (frame - from) / 10, (to - frame) / 12));
+}
+
+type LineProps = {
+  values: readonly number[];
+  max: number;
+  progress: number;
+  color?: string;
+  label: string;
+};
+
+export function BentoSparkline({values, max, progress, color = bento.green, label}: LineProps) {
+  const points = values.map((value, i) => `${7 + 306 * i / Math.max(1, values.length - 1)},${62 - 52 * value / max}`).join(' ');
+  return <svg width="100%" viewBox="0 0 320 71" role="img" aria-label={label} style={{display: 'block'}}>
+    <path d="M7 62H313M7 10H313" fill="none" stroke="currentColor" strokeOpacity=".16" />
+    <polyline points={points} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress}
+      stroke={color} strokeWidth="4.5" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+  </svg>;
+}
+
+export function BentoLine({values, max, progress, color = bento.green, label, labels, dark = false}: LineProps & {
+  labels: readonly string[]; dark?: boolean;
+}) {
+  const points = values.map((value, i) => `${60 + 688 * i / Math.max(1, values.length - 1)},${258 - 200 * value / max}`).join(' ');
+  const axis = dark ? '#b6d1c4' : bento.muted;
+  return <svg width="100%" viewBox="0 0 780 305" role="img" aria-label={label} style={{display: 'block'}}>
+    {[0, 1, 2, 3, 4].map(i => <g key={i}>
+      <path d={`M60 ${258 - i * 50}H748`} stroke={axis} opacity=".31" />
+      <text x="47" y={265 - i * 50} textAnchor="end" fill={axis} fontSize="19">{Math.round(i * max / 4)}</text>
+    </g>)}
+    <polyline points={points} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress}
+      stroke={color} strokeWidth="6" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+    {labels.map((text, i) => <text key={i} x={60 + 688 * i / Math.max(1, labels.length - 1)} y="288" fill={axis}
+      textAnchor="middle" fontSize="22">{text}</text>)}
+  </svg>;
+}
+
+export function BentoRing({value, progress = 1, label, color = bento.green}: {
+  value: number; progress?: number; label: string; color?: string;
+}) {
+  return <svg viewBox="0 0 120 120" role="img" aria-label={label} style={{display: 'block', width: '100%', height: '100%'}}>
+    <circle cx="60" cy="60" r="49" fill="none" stroke="#dce5d8" strokeWidth="11" />
+    <circle cx="60" cy="60" r="49" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
+      pathLength="100" strokeDasharray={`${value * progress} 100`} transform="rotate(-90 60 60)" />
+  </svg>;
+}
+
+const segmentColors = [bento.green, '#bb7d36', '#789b87', '#695b45', '#526970'];
+
+export function BentoDonut({items, progress}: {items: readonly {name: string; share: number}[]; progress: number}) {
+  let offset = 0;
+  const segments = items.map(({name, share}, i) => {
+    const start = offset;
+    offset += share;
+    return {name, share, start, color: segmentColors[i % segmentColors.length]};
+  });
+  return <div style={{display: 'grid', gridTemplateColumns: 'minmax(110px, .73fr) 1fr', alignItems: 'center', gap: 30}}>
+    <svg viewBox="0 0 160 160" width="100%" style={{display: 'block', maxHeight: 199}} aria-hidden="true">
+      <circle cx="80" cy="80" r="61" fill="none" stroke="#e1e8df" strokeWidth="20" />
+      {segments.map(({name, share, start, color}) => {
+        const visible = Math.max(0, Math.min(share - 1.4, progress * 100 - start));
+        return <circle key={name} cx="80" cy="80" r="61" fill="none" stroke={color} strokeWidth="20"
+          pathLength="100" strokeDasharray={`${visible} 100`} strokeDashoffset={-start} transform="rotate(-90 80 80)" />;
+      })}
+    </svg>
+    <div style={{display: 'grid', gridTemplateColumns: '11px minmax(0, 1fr) auto', alignItems: 'center', gap: '11px 14px', fontSize: 38}}>
+      {segments.map(({name, share, start, color}) => <Fragment key={name}>
+        <span aria-hidden="true" style={{height: 11, borderRadius: 3, background: color}} />
+        <span>{name}</span>
+        <strong style={{textAlign: 'right', minWidth: 78}}>{progress * 100 >= start + share - .01 ? share + '%' : '—'}</strong>
+      </Fragment>)}
+    </div>
+  </div>;
+}
+
+export function BentoRank({items, progress = 1}: {
+  items: readonly {name: string; value: string}[]; progress?: number;
+}) {
+  return <ol style={{listStyle: 'none', padding: 0, margin: '16px 0 0', fontSize: 38}}>
+    {items.map(({name, value}, i) => <li key={name} style={{
+      display: 'grid', gridTemplateColumns: '40px minmax(0, 1fr) auto', alignItems: 'center', gap: 9,
+      whiteSpace: 'nowrap', borderTop: '1px solid ' + bento.line, padding: '10px 0',
+      opacity: Math.min(1, Math.max(0, progress * 1.5 - i * .15)),
+    }}>
+      <span style={{color: i === 0 ? bento.warmInk : bento.muted}}>{String(i + 1).padStart(2, '0')}</span>
+      <span>{name}</span><strong>{value}</strong>
+    </li>)}
+  </ol>;
 }
