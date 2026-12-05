@@ -6,17 +6,26 @@
 
 ### 추가
 
-- 스타일 카탈로그를 추가했습니다. CLI `frameforge style list|get|search`과 MCP `style_list`, `style_get`으로 조회하고 외부 프로젝트에서도 키트를 가져올 수 있습니다.
+- 스타일 카탈로그와 `frameforge-styles` 스킬을 추가했습니다(스킬 18개). CLI `frameforge style list|get|search`와 MCP `style_list`, `style_get`으로 조회할 수 있습니다. `style get`과 `style_get`은 키트 조각의 설명, 타입, 기본값을 보여 줍니다.
+- `/frameforge:make [style] <subject>`와 MCP 제작 프롬프트에서 스타일 이름이나 번호를 지정할 수 있습니다. CLI `frameforge new <slug> --style <id>`와 MCP `film_new`의 `style`은 키트와 기본 길이가 설정된 작품을 만듭니다.
 - `springTokens`에 gentle, quick, bouncy, slow 스프링을 제공합니다.
 
 ### 변경
 
-- 필수 제작 지침을 `frameforge-create`에 모으고, 다른 스킬과 문서는 선택 참조 목록에 둡니다.
+- 필수 제작 지침을 `frameforge-create`에 모았습니다. 전체 렌더의 `--concurrency 4` 사용, 글리프가 모두 있는 글꼴 선택, `audio.json`의 무드 허용값을 안내합니다.
+- 세 스타일에 8초 장면의 등장, 변화, 맺음을 안내합니다. 글로우 스케치 키트와 기준 장면에 공간 이동, 도착 조명, 표면 반사를 추가했습니다.
+- 최종 렌더 믹스를 −16 LUFS로 정규화하고 Studio가 저장 MP4의 통합 음량과 트루 피크를 같은 기준으로 검사합니다. 효과음 검색은 의도와 제목이 맞는 후보를 고르고, 결과에 선택한 제목·출처와 합성 폴백 이유를 표시합니다.
 - 새 작품의 `brief.md` 템플릿을 요청 원문과 빈틈만 적는 메모로 줄였습니다.
 - 직접 배치한 효과음의 밀도 제한을 제거했습니다. 효과음마다 `peakDb`와 `pitchSemitones`를 지정할 수 있습니다.
 - CLI와 MCP의 `check`와 Studio의 렌더 후 검사에서 연출 관련 결과를 INFO로 표시합니다. 디코딩 실패와 검사한 모든 프레임이 단색인 영상은 FAIL입니다.
 - 전달 크기의 스틸과 저장 MP4 프레임을 확인할 수 있습니다. `video_frames`는 원본의 긴 변까지 지원하며, PNG 출력 한도를 넘으면 크기나 프레임 수를 줄이도록 안내합니다. 새 작품 템플릿은 번들 한글 글꼴을 씁니다.
 - `frameforge-reviewer`는 자체 지침에 따라 읽기 전용으로 검토합니다. 사용자 요청과 저장된 MP4를 대조하고, 제작자가 브리프나 기획에 적은 결과 주장은 근거로 사용하지 않습니다.
+
+### 고침
+
+- 스타일 검색은 이름·요약·그림체·예문·기준 장면을 검색합니다. 스타일 조회는 카탈로그 경로의 심볼릭 링크를 따라가지 않습니다.
+- `render --frames`에 PNG 시퀀스 경로를 주면 단일 PNG 출력이 필요하다고 안내합니다. 모션 메타데이터가 없으면 `check`가 이음새와 예상 오디오를 SKIP으로 표시합니다.
+- `slow` 스프링의 최고 오버슈트를 0.08%로 바로잡았습니다.
 
 ### 제거
 

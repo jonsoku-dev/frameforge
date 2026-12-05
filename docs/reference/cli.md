@@ -11,6 +11,7 @@
 ```sh
 frameforge init ~/my-films && cd ~/my-films     # films/_template, films/index.tsx, frameforge.json, package.json, README.md
 frameforge new demo-spot                         # films/demo-spot, 컴포지션 id DemoSpot, films/index.tsx에 등록
+frameforge new night-harbor --style glow-sketch # 키트와 스타일의 기본 길이로 시작
 frameforge score demo-spot                       # 음악과 효과음
 frameforge studio --port 4330                    # 스튜디오, 파일 열기 링크는 이 프로젝트 경로를 가리킨다
 frameforge render demo-spot DemoSpot out.mp4 --frame-range 0-59
@@ -27,6 +28,21 @@ frameforge seam-check out.mp4.motion.json --prompt films/demo-spot/prompt.md
 frameforge narration-check demo-spot --prompt films/demo-spot/prompt.md
 frameforge mcp --project ~/my-films             # MCP 서버(stdio). --http --port 4319는 http://127.0.0.1:4319/mcp, --allow-host는 터널 호스트 허용
 ```
+
+## 스타일 카탈로그
+
+```sh
+frameforge style list
+frameforge style get glow-sketch
+frameforge style get 2
+frameforge style search 고래
+```
+
+`list`는 번호순 목록을, `get`은 스타일 가이드, 키트 조각의 이름·인자·기본값과 샘플 경로를 JSON으로 출력합니다. `search`는 이름, 요약, 그림체, 예문, 기준 장면에 단어가 있는 스타일을 찾습니다. `new --style`은 ID나 번호를 받아 키트와 기본 길이를 사용합니다.
+
+## 렌더 검사
+
+`render --frames`는 접촉 시트를 단일 `.png`로 저장합니다. 폴더에 프레임을 저장할 때는 `--frame-range`와 `folder/`를 사용합니다.
 
 `check <video> [--fps 30] [--film <slug|폴더>] [--prompt prompt.md] [--json]`은 frame-check, flash-check, seam-check, narration-check와 예상 오디오 스트림을 차례로 확인하고 `검사  PASS|INFO|FAIL|SKIP  한 줄 요약` 표를 찍습니다. FAIL이 하나라도 있으면 종료 코드 1이며 INFO과 SKIP은 종료 코드 1로 바꾸지 않습니다. frame-check와 flash-check는 항상 돕니다. seam-check는 스크립트와 `<video>.motion.json`이 있을 때 `--prompt`(없으면 `--film` 폴더의 prompt.md)와 함께 실행하고, narration-check는 스크립트와 `--film` 폴더의 `narration.timing.json`이 있을 때 실행합니다. 이때 명시한 `--fps`와 `--prompt`(없으면 작품 폴더의 `prompt.md`)를 전달하여 나레이션 도중의 장면 전환과 작품 길이를 같은 기준으로 검사합니다. 장면표가 없으면 장면 경계 검사는 수행되지 않으며, 실제 청취와 품질 검토는 저장된 결과로 수행합니다. 필요한 파일이 없으면 SKIP과 이유를 적습니다. seam-check가 경계의 모션을 측정하지 못했거나 일부 경계가 렌더 범위 밖이면 INFO과 원래 finding 코드를 표시합니다. 컷을 `Cuts: none`으로 명시했거나 모든 경계가 렌더 범위 밖이면 SKIP, 컷을 찾지 못했으나 컷 없음이 명시되지 않았으면 INFO입니다. 측정한 경계가 모두 문제없을 때만 PASS입니다. `--json`은 `[{check, status, detail}]`이며 개별 frame-check 명령은 기존 판정을 유지합니다.
 

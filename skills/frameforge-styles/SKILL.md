@@ -19,6 +19,6 @@ Spring tokens from `frameforge` define physical response. Use `spring({frame, fp
 | gentle | 170 | 26 | 1 | 17 frames (566.7 ms) | 0.00% |
 | quick | 300 | 34 | 1 | 13 frames (433.3 ms) | 0.00% |
 | bouncy | 180 | 13 | 1 | 26 frames (866.7 ms) | 17.55% |
-| slow | 72 | 17 | 1.2 | 23 frames (766.7 ms) | 0.00% |
+| slow | 72 | 17 | 1.2 | 23 frames (766.7 ms) | 0.08% |
 
-Settlement uses `measureSpring` with the default 0.005 threshold over a unit step. Peak overshoot is sampled with `spring` at 240 fps through the measured settling frame.
+Settlement uses `measureSpring` with the default 0.005 threshold over a unit step. Peak overshoot uses `spring` sampled at 240 fps over the first three seconds.
