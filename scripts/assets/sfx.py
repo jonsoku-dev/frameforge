@@ -15,6 +15,8 @@ from audio_guard import is_safe_regular_file, remove_in_dir, replace_in_dir, wri
 OPENVERSE_URL = os.environ.get('OPENVERSE_URL', 'https://api.openverse.org/v1/audio/')
 LICENSES = set(os.environ.get('FRAMEFORGE_SFX_LICENSES', 'cc0').split(','))
 PLAYABLE = {'mp3', 'wav', 'ogg', 'flac'}
+MATCH_POLICY = 'title-overlap'
+GENERIC_WORDS = set('a an and at for in of on the with effect effects fx sfx sound sounds noise soft quiet short long'.split())
 MAX_LIBRARY_MS, IDEAL_MS = 15000, 2500
 TIMEOUT = 20
 ONSET_DB, PRE_ROLL_S, TAIL_S, HP_HZ, PEAK_DB = -40, 0.003, 0.01, 70, -18
@@ -35,7 +37,16 @@ def preset_for(entry):
 
 
 def entry_hash(entry, generation):
-    return hashlib.sha256((json.dumps(entry, sort_keys=True) + generation + ','.join(sorted(LICENSES))).encode()).hexdigest()[:16]
+    policy = MATCH_POLICY if searches_library(entry) else ''
+    return hashlib.sha256((json.dumps(entry, sort_keys=True) + generation + policy + ','.join(sorted(LICENSES))).encode()).hexdigest()[:16]
+
+
+def searches_library(entry):
+    return bool(entry.get('intent')) and entry.get('source', 'auto') in ('auto', 'library')
+
+
+def words(text):
+    return set(re.findall(r'[^\W_]+', str(text or '').casefold())) - GENERIC_WORDS
 
 
 def decode(path):
@@ -70,16 +81,16 @@ def queries(entry):
     return [q for i, q in enumerate(out) if q and q not in out[:i]]
 
 
-def openverse(intent):
+def openverse(query_text, intent_words):
     """Best licensed result for `intent`, or None. Raises urllib errors when the service is unavailable."""
-    query = urllib.parse.urlencode({'q': intent, 'license': ','.join(sorted(LICENSES)), 'page_size': '20'})
+    query = urllib.parse.urlencode({'q': query_text, 'license': ','.join(sorted(LICENSES)), 'page_size': '20'})
     request = urllib.request.Request(f'{OPENVERSE_URL}?{query}', headers={'Accept': 'application/json', 'User-Agent': 'frameforge-sfx/1'})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         results = json.load(response).get('results', [])
     best = None
     for position, r in enumerate(results):
         ok = r.get('license') in LICENSES and r.get('filetype') in PLAYABLE and str(r.get('url', '')).startswith('https://') and 0 < (r.get('duration') or 0) <= MAX_LIBRARY_MS
-        if not ok:
+        if not ok or not intent_words.intersection(words(r.get('title'))):
             continue
         score_ = position + max(0, r['duration'] - IDEAL_MS) / 1000 + (2 if r['license'] == 'by' else 0)
         if best is None or score_ < best[0]:
@@ -88,7 +99,8 @@ def openverse(intent):
         return None
     r = best[1]
     one = lambda s: re.sub(r'[\x00-\x1f`\[\]<>\\]+', ' ', str(s or '')).strip()[:300]
-    return {'id': r.get('id'), 'url': r['url'], 'title': one(r.get('title')), 'creator': one(r.get('creator')), 'license': r['license'],
+    return {'id': r.get('id'), 'url': r['url'], 'title': one(r.get('title')), 'provider': one(r.get('source')) or 'Openverse',
+            'creator': one(r.get('creator')), 'license': r['license'],
             'license_url': one(r.get('license_url')), 'landing': one(r.get('foreign_landing_url')), 'attribution': one(r.get('attribution')),
             'duration_ms': r['duration'], 'filetype': r['filetype']}
 
@@ -103,7 +115,6 @@ def resolve(spec, entry, folder, tmp, synth, generation, manifest, allow_engine=
     """Write <folder>/<name>.wav for one entry and return its manifest record. `synth(preset, variant, length)` renders the fallback."""
     import score
     name, intent = entry['name'], entry.get('intent')
-    source = entry.get('source', 'auto')
     key = entry_hash(entry, generation)
     prior = manifest.get(name)
     wav_name = name + '.wav'
@@ -113,15 +124,18 @@ def resolve(spec, entry, folder, tmp, synth, generation, manifest, allow_engine=
     record = {'hash': key, 'intent': intent, 'provider': None, 'fallback': None}
     raw = os.path.join(tmp, name + '.src')
     x = None
-    if intent and source in ('auto', 'library'):
+    if searches_library(entry):
         try:
-            pick = next((p for p in map(openverse, queries(entry)) if p), None)
+            intent_words = words(intent)
+            pick = None
+            if intent_words:
+                pick = next((result for query in queries(entry) if (result := openverse(query, intent_words))), None)
             if pick:
                 download(pick['url'], raw)
                 x = decode(raw)
                 record.update(provider='library', source=pick)
             else:
-                record['fallback'] = 'library: no licensed match'
+                record['fallback'] = 'library: no licensed title matched the intent'
         except (urllib.error.URLError, subprocess.CalledProcessError, OSError, ValueError) as error:
             record['fallback'] = f'library unavailable: {error}'
     if x is None:
@@ -144,6 +158,19 @@ def resolve(spec, entry, folder, tmp, synth, generation, manifest, allow_engine=
     score.write(dst, x, entry.get('peakDb', PEAK_DB))
     replace_in_dir(dst, folder, wav_name, engine=score.ROOT, allow_engine=allow_engine)
     return record
+
+
+def selection_summary(manifest):
+    results = {}
+    for name, record in manifest.items():
+        if record['provider'] == 'library':
+            source = record['source']
+            results[name] = {'title': source['title'], 'source': source['provider'], 'url': source['landing'] or source['url']}
+        else:
+            results[name] = {'title': record['preset'], 'source': 'synth'}
+        if record.get('fallback'):
+            results[name]['fallback'] = record['fallback']
+    return results
 
 
 def write_credits(folder, manifest, allow_engine=False):
@@ -172,7 +199,21 @@ if __name__ == '__main__':  # self-check: python3 scripts/assets/sfx.py
     silence, tone = np.zeros((2, score.SR // 2)), np.sin(2 * np.pi * 440 * np.arange(score.SR) / score.SR) * 0.5
     x, trimmed = condition(np.concatenate([silence, np.stack([tone, tone])], axis=1), 0.3)
     assert abs(trimmed - (500 - PRE_ROLL_S * 1000)) < 1 and x.shape[1] == int(0.3 * score.SR) and abs(x[0, -1]) < 1e-6, (trimmed, x.shape)
-    import socket, tempfile, wave as _wave
+    import io, socket, tempfile, wave as _wave
+    from unittest.mock import patch
+    license_ = sorted(LICENSES)[0]
+    preview = dict(license=license_, filetype='wav', url='https://example.test/sample.wav', duration=500, source='freesound')
+    matches = [dict(preview, title='Soft Clock Tick'), dict(preview, title='Rain on Brick')]
+    payload = io.BytesIO(json.dumps({'results': matches}).encode())
+    with patch('urllib.request.urlopen', return_value=payload):
+        assert openverse('rain', words('soft rain sound'))['title'] == 'Rain on Brick'
+    with patch('urllib.request.urlopen', side_effect=lambda *a, **k: io.BytesIO(json.dumps({'results': matches[:1]}).encode())):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as tmp:
+            render_tone = lambda preset, variant, length: tone[:int(length * score.SR)]
+            record = resolve({}, {'name': 'rain', 'intent': 'soft rain sound'}, folder, tmp, render_tone, 'v2', {})
+            result = selection_summary({'rain': record})
+            assert result == {'rain': {'title': 'pop', 'source': 'synth', 'fallback': 'library: no licensed title matched the intent'}}, result
+            print(json.dumps(result))
     with socket.socket() as closed:  # a port nobody listens on: the library is unavailable, so the entry falls back to synth
         closed.bind(('127.0.0.1', 0))
         OPENVERSE_URL = f'http://127.0.0.1:{closed.getsockname()[1]}/v1/audio/'

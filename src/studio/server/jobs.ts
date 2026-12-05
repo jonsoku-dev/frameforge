@@ -143,8 +143,6 @@ async function execute(job: Job, root: string) {
   const outputRel = `renders/studio/${slug}/${stamp(new Date())}-v${version}.${job.kind === 'mp4' ? 'mp4' : 'png'}`;
   const output = join(root, outputRel);
   const overrides = job.folder ? (await readJson(join(root, job.folder, 'overrides.json'))) ?? {} : {};
-  const audio = job.folder ? await readJson(join(root, job.folder, 'audio.json')) : null;
-  const target = audio && typeof audio.loudness === 'object' && audio.loudness ? audio.loudness as {I: number; TP: number} : {I: -24, TP: -2};
   let server: {listen: () => Promise<unknown>; close: () => Promise<void>} | null = null;
   const began = performance.now();
   const wanted = job.frames;
@@ -187,7 +185,7 @@ async function execute(job: Job, root: string) {
     }
     if (job.kind === 'mp4') {
       stage(job, 'checks');
-      const results = await runChecks(ENGINE, output, job.fps, target, line => log(job, line), ({name, status, summary}: CheckResult) => send(job, 'check', {name, status, summary}));
+      const results = await runChecks(ENGINE, output, job.fps, line => log(job, line), ({name, status, summary}: CheckResult) => send(job, 'check', {name, status, summary}));
       const logRel = outputRel.replace(/\.mp4$/, '.checks.json');
       await writeFile(join(root, logRel), JSON.stringify(Object.fromEntries(results.map(result => [result.name, {...result.metrics, raw: result.raw}])), null, 1));
       if (job.folder && runId) {

@@ -1,3 +1,5 @@
+import audioTarget from '../../scripts/render-audio-target.json' with {type: 'json'};
+
 export type RunKind = 'author' | 'review' | 'fix' | 'render' | 'check' | 'capture' | 'request';
 export type ArtifactKind = 'sheet' | 'mp4' | 'still' | 'review' | 'log';
 export type Artifact = {kind: ArtifactKind; path: string; frames?: number[]};
@@ -238,11 +240,11 @@ export function checkLines(metrics: Record<string, unknown> | null, imported: Im
   const color = isObj(m.colorSpace) ? m.colorSpace : imported?.colorSpace ? {pass: imported.colorSpace === 'bt709', value: imported.colorSpace} : undefined;
   const fails = frame && Array.isArray(frame.fails) ? frame.fails.filter((item): item is string => typeof item === 'string') : [];
   const firstFail = fails[0] ? /(\d+)-(\d+)/.exec(fails[0]) : null;
-  const target = isObj(loud) && isObj((loud as Obj).target) ? (loud as Obj).target as Obj : {I: -24, TP: -2};
+  const target = isObj(loud) && isObj(loud.target) ? loud.target : audioTarget;
   const lufs = isObj(loud) ? num((loud as Obj).I) : undefined;
   const tp = isObj(loud) ? num((loud as Obj).TP) : undefined;
   const loudPass = isObj(loud) && typeof loud.pass === 'boolean' ? loud.pass
-    : lufs !== undefined && Math.abs(lufs - (num(target.I) ?? -24)) <= 2 && (tp ?? 0) <= (num(target.TP) ?? -2);
+    : lufs !== undefined && tp !== undefined && Math.abs(lufs - (num(target.I) ?? audioTarget.I)) <= 2 && tp <= (num(target.TP) ?? audioTarget.TP);
   return {
     clip: metrics || imported ? {status: 'PASS', summary: '렌더 중 0곳'} : none,
     flash: isObj(flash) ? {status: flash.pass === true ? 'PASS' : 'FAIL', summary: `최악 1초 ${num(flash.worstSecondTransitions) ?? '?'}회 / 허용 6`, frame: int((flash as Obj).worstSecondStartFrame)} : none,
@@ -253,7 +255,7 @@ export function checkLines(metrics: Record<string, unknown> | null, imported: Im
     } : none,
     loudness: isObj(loud) && loud.status === 'FAIL' ? {status: 'FAIL', summary: str(loud.summary) ?? '음량 검사를 실행하지 못했습니다'} : lufs !== undefined ? {
       status: loudPass ? 'PASS' : 'INFO',
-      summary: `${lufs.toFixed(1).replace('-', '−')} LKFS · TP ${tp?.toFixed(1).replace('-', '−') ?? '?'}`,
+      summary: `${lufs.toFixed(1).replace('-', '−')} LUFS · TP ${tp?.toFixed(1).replace('-', '−') ?? '?'}`,
     } : none,
     colorSpace: isObj(color) ? {status: color.pass === true ? 'PASS' : 'FAIL', summary: color.pass === true ? String(color.value) : '색 태그 없음. 디코드하면 색이 어두워집니다'} : none,
   };

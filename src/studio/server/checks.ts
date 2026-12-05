@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import type {CheckStatus} from '../model.ts';
+import audioTarget from '../../../scripts/render-audio-target.json' with {type: 'json'};
 
 type Output = {code: number | null; stdout: string; stderr: string};
 export type CheckResult = {name: 'flash' | 'frame' | 'loudness' | 'colorSpace'; status: CheckStatus; summary: string; metrics: Record<string, unknown>; raw: string};
@@ -26,7 +27,7 @@ const json = (text: string): Record<string, unknown> => {
 const ffmpeg = () => process.env.FFMPEG_PATH || 'ffmpeg';
 
 /** The four post-render checks of spec 5.1, in order. Text clipping is already enforced by the render itself. */
-export async function runChecks(root: string, mp4: string, fps: number, loudnessTarget: {I: number; TP: number}, onLine: (line: string) => void, onCheck: (result: CheckResult) => void): Promise<CheckResult[]> {
+export async function runChecks(root: string, mp4: string, fps: number, onLine: (line: string) => void, onCheck: (result: CheckResult) => void): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const push = (result: CheckResult) => {
     Object.assign(result.metrics, {status: result.status, summary: result.summary});
@@ -47,13 +48,16 @@ export async function runChecks(root: string, mp4: string, fps: number, loudness
 
   const loud = await exec(ffmpeg(), ['-hide_banner', '-nostats', '-i', mp4, '-af', 'ebur128=peak=true', '-f', 'null', '-'], root);
   const summary = loud.stderr.slice(loud.stderr.lastIndexOf('Summary:'));
-  const pick = (pattern: RegExp) => { const match = pattern.exec(summary); return match ? Number(match[1]) : undefined; };
+  const pick = (pattern: RegExp) => {
+    const value = pattern.exec(summary)?.[1];
+    return value === '-inf' ? -Infinity : value === undefined ? undefined : Number(value);
+  };
   const I = pick(/I:\s+(-?[\d.]+) LUFS/), TP = pick(/Peak:\s+(-?[\d.]+|-inf) dBFS/), LRA = pick(/LRA:\s+(-?[\d.]+) LU/);
   if (loud.code !== 0) {
     push({name: 'loudness', status: 'FAIL', summary: '음량 검사를 실행하지 못했습니다', metrics: {pass: false}, raw: loud.stderr});
   } else if (I !== undefined && Number.isFinite(I)) {
-    const pass = Math.abs(I - loudnessTarget.I) <= 2 && (TP ?? -Infinity) <= loudnessTarget.TP;
-    push({name: 'loudness', status: pass ? 'PASS' : 'INFO', summary: `${I.toFixed(1)} LKFS · TP ${TP?.toFixed(1) ?? '?'}${pass ? '' : ', 목표 범위 밖'}`, metrics: {pass, I, TP, LRA, target: loudnessTarget}, raw: summary});
+    const pass = Math.abs(I - audioTarget.I) <= 2 && TP !== undefined && TP <= audioTarget.TP;
+    push({name: 'loudness', status: pass ? 'PASS' : 'INFO', summary: `${I.toFixed(1)} LUFS · TP ${TP?.toFixed(1) ?? '?'}${pass ? '' : ', 목표 범위 밖'}`, metrics: {pass, I, TP, LRA, target: audioTarget}, raw: summary});
   }
 
   const probe = await exec(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_space', '-of', 'default=nw=1:nk=1', mp4], root);

@@ -1031,16 +1031,22 @@ def generate(path, force):
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
-    digest = hashlib.sha256(raw + GENERATION.encode()).hexdigest()  # bump GENERATION to invalidate every old output
+    policy = sfx_sources.MATCH_POLICY if any(sfx_sources.searches_library(x) for x in spec['sfx']) else ''
+    digest = hashlib.sha256(raw + (GENERATION + policy).encode()).hexdigest()
     folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'])
     files = ['music.wav'] + [x['name'] + '.wav' for x in spec['sfx']]
+    manifest = {}
     if os.path.isdir(folder):
+        if is_safe_regular_file(folder, 'sfx.json', engine=ROOT, allow_engine=allow_engine):
+            with open_in_dir(folder, 'sfx.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine) as f:
+                manifest = json.load(f)
         has_sidecar = is_safe_regular_file(folder, '.spec.sha256', engine=ROOT, allow_engine=allow_engine)
         all_files_ok = all(is_safe_regular_file(folder, f, engine=ROOT, allow_engine=allow_engine) for f in files)
-        if not force and all_files_ok and has_sidecar:
+        if not force and all_files_ok and has_sidecar and all(x['name'] in manifest for x in spec['sfx']):
             with open_in_dir(folder, '.spec.sha256', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine) as f:
                 if f.read().strip() == digest:
-                    print(json.dumps({'slug': spec['slug'], 'files': files, 'skipped': True}))
+                    print(json.dumps({'slug': spec['slug'], 'files': files, 'skipped': True,
+                                      'sfx': sfx_sources.selection_summary({x['name']: manifest[x['name']] for x in spec['sfx']})}))
                     return
     os.makedirs(folder, exist_ok=True)
     for name in [*files, '.spec.sha256', 'sfx.json', 'CREDITS.md']:
@@ -1061,11 +1067,6 @@ def generate(path, force):
             fail(path, 'loudnorm could not stay linear even after soft limiting')
         exact_length(out, mix.shape[1])
         music = replace_in_dir(out, folder, 'music.wav', engine=ROOT, allow_engine=allow_engine)  # rename into place so a server never reads a half-written file
-        if is_safe_regular_file(folder, 'sfx.json', engine=ROOT, allow_engine=allow_engine):
-            with open_in_dir(folder, 'sfx.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine) as f:
-                manifest = json.load(f)
-        else:
-            manifest = {}
         for x in spec['sfx']:
             def synth(preset, variant, length):
                 global rng
@@ -1078,7 +1079,8 @@ def generate(path, force):
     m = loudnorm(music, I, TP)
     write_text_in_dir(folder, '.spec.sha256', digest + '\n', engine=ROOT, allow_engine=allow_engine)
     print(json.dumps({'slug': spec['slug'], 'files': files, 'I': float(m['input_i']), 'LRA': float(m['input_lra']),
-                      'TP': float(m['input_tp']), 'limited': limit_x, 'hits': spec['hits'], 'seconds': round(time.time() - began, 2)}))
+                      'TP': float(m['input_tp']), 'limited': limit_x, 'hits': spec['hits'],
+                      'sfx': sfx_sources.selection_summary(manifest), 'seconds': round(time.time() - began, 2)}))
 
 
 def self_check():

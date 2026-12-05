@@ -10,6 +10,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
 import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import audioTarget from './render-audio-target.json' with {type: 'json'};
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const ffmpegPath = () => process.env.FFMPEG_PATH || 'ffmpeg';
@@ -116,10 +117,13 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
   if (voice.length) { stems.push(sum(voice, 'vo')); if (bed) { stems.push(duck(bed, 'vo', 'underv', 250)); bed = 'underv'; } }
   if (effects.length) { stems.push(sum(effects, 'fx')); if (bed) { stems.push(duck(bed, 'fx', 'ducked', 180)); bed = 'ducked'; } }
   const outs = [bed, voice.length ? (bed && bed !== 'vo' ? 'voout' : null) : null, effects.length ? (bed && bed !== 'fx' ? 'fxout' : null) : null].filter(Boolean);
+  const duration = (count / fps).toFixed(6);
+  // Bound the padded mix before loudnorm, with 1 dB of headroom for lossy encoding.
+  const master = `,apad,atrim=duration=${duration},aformat=channel_layouts=stereo,loudnorm=I=${audioTarget.I}:TP=${audioTarget.TP - 1}:LRA=50[mix]`;
   const mix = (outs.length > 1
-    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0,apad`
-    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0,apad`) + ',alimiter=limit=0.891251:level=false:latency=true[mix]';
-  return ['-n', ...video, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', '-t', (count / fps).toFixed(6), output];
+    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0`
+    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + master;
+  return ['-n', ...video, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', '-t', duration, output];
 }
 /** Adds one frame's layout finding to `audit` (a Map keyed by code and text): the first frame, the count and every frame it was seen. */
 export function noteFinding(audit, finding, frame) {

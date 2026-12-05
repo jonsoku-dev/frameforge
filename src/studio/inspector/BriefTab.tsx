@@ -25,7 +25,7 @@ export function BriefTab({entry, link}: {entry: CompositionEntry; link: (path: s
           <dt className="text-muted-foreground">분위기</dt><dd>{[audio.value.mood, audio.value.bpm ? `${audio.value.bpm} bpm` : null, audio.value.key, audio.value.seed !== undefined ? `seed ${audio.value.seed}` : null].filter(Boolean).join(' · ')}</dd>
           <dt className="text-muted-foreground">구간</dt><dd>{audio.value.sections.map(section => <span key={`${section.label}${section.from}`} className="block">{section.label} {section.from}–{section.to}s {section.energy}</span>)}</dd>
           <dt className="text-muted-foreground">히트</dt><dd>{audio.value.hits.length ? audio.value.hits.map(hit => `${hit}s`).join(', ') : '없음'}</dd>
-          <dt className="text-muted-foreground">음량 목표</dt><dd>{audio.value.loudness ? `${audio.value.loudness.I} LKFS, TP ${audio.value.loudness.TP} dBTP` : '−24 LKFS, TP −2 dBTP (기본)'}</dd>
+          <dt className="text-muted-foreground">음악 스템 음량</dt><dd>{audio.value.loudness ? `${audio.value.loudness.I} LUFS, TP ${audio.value.loudness.TP} dBTP` : '기록 없음'}</dd>
           <dt className="text-muted-foreground">효과음</dt><dd>{audio.value.sfx.join(', ') || '없음'}</dd>
         </dl>}
     </section>

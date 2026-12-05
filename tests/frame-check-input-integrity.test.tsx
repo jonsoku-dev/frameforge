@@ -20,7 +20,7 @@ test('CLI and Studio fail a wholly flat MP4 and advise on partially flat footage
       const cli = spawnSync(process.execPath, [join(engine, 'bin/frameforge.mjs'), 'check', path], {encoding: 'utf8'});
       assert.equal(cli.status, exit, cli.stdout + cli.stderr);
       assert.match(cli.stdout, new RegExp(`^frame-check +${status} +`, 'm'));
-      const studio = await runStudioChecks(engine, path, 30, {I: -24, TP: -2}, () => {}, () => {});
+      const studio = await runStudioChecks(engine, path, 30, () => {}, () => {});
       assert.equal(studio.find(row => row.name === 'frame')?.status, status);
       const lines = checkLines(Object.fromEntries(studio.map(row => [row.name, row.metrics])), null);
       assert.equal(lines.frame.status, status);
