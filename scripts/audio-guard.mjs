@@ -457,13 +457,13 @@ export function projectGeneratedAssetPath(engine, slug, file, targetPath) {
   return current;
 }
 
-/** Target path for generated audio (<project>/public/audio/generated/<slug>/<file>) with symlink checks; null when outside the engine without a valid project. */
 function rejectGeneratedRead(engine, file, targetPath, checkAssets) {
   if (!externalProject(engine, targetPath)) return;
   const {symlinkError} = deepestExisting(file);
-  const sharedRoot = resolve(engine, 'public/audio/generated');
-  if (symlinkError || isWithinEntity(sharedRoot, file)) {
-    throw new Error('External project access to engine-generated audio is disabled: the shared files may belong to another project. Use project-generated audio, explicitly supplied audio or a full-mix snapshot.');
+  const audioRoot = resolve(engine, 'public/audio');
+  // Keep protecting the generated subtree's real location if it was relocated with a symlink.
+  if (symlinkError || isWithinEntity(audioRoot, file) || isWithinEntity(resolve(audioRoot, 'generated'), file)) {
+    throw new Error('External project access to engine public/audio/ is disabled. Place audio under the project public/ directory or use a full-mix snapshot.');
   }
   if (!checkAssets || !isWithinEntity(resolve(engine, 'public/assets/generated'), file)) return;
   throw new Error('External project access to engine public/assets/generated/ is disabled. Use project-generated assets.');
@@ -474,7 +474,7 @@ export function rejectSharedAudio(engine, file, targetPath) {
   rejectGeneratedRead(engine, file, targetPath, false);
 }
 
-/** Apply the generated media policy to the file a reader would open. */
+/** Apply the engine audio and generated asset policy to the file a reader would open. */
 export function rejectEngineGeneratedMedia(engine, file, targetPath) {
   rejectGeneratedRead(engine, file, targetPath, true);
 }

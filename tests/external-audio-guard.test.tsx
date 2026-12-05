@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {request as httpRequest} from 'node:http';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -47,6 +47,9 @@ test('outside project Vite cannot fall through to shared generated audio', {time
   const generated = join(engine, 'public/audio/generated'); mkdirSync(generated, {recursive: true});
   const shared = mkdtempSync(join(generated, 'guard-')), slug = basename(shared);
   const file = join(shared, 'voice.wav'); writeFileSync(file, 'sensitive sentinel');
+  const filmAudio = join(engine, 'public/audio', slug);
+  mkdirSync(filmAudio);
+  writeFileSync(join(filmAudio, 'music.wav'), 'sensitive sentinel');
   const alias = join(engine, 'public', `${slug}.wav`); symlinkSync(file, alias);
   const nfcAliasName = `caf\u00e9-${slug}.wav`, nfdAliasName = `cafe\u0301-${slug}.wav`;
   const nfcAlias = join(engine, 'public', nfcAliasName); symlinkSync(file, nfcAlias);
@@ -89,6 +92,8 @@ syncBuiltinESMExports();`);
     // Path notation variants x HTTP methods (GET, HEAD, Range): every variant targeting engine shared audio must return 403 and never leak.
     const httpVariants: {label: string; path: string; mustForbid: boolean}[] = [
       {label: 'canonical', path: `/audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'film-audio', path: `/audio/${slug}/music.wav`, mustForbid: true},
+      {label: 'film-audio-@fs', path: `/@fs${filmAudio}/music.wav`, mustForbid: true},
       {label: 'percent-encoded', path: `/%61udio/generated/${slug}/voice.wav`, mustForbid: true},
       {label: 'symlink-alias', path: `/${slug}.wav`, mustForbid: true},
       {label: '@fs-direct', path: `/@fs${file}`, mustForbid: true},
@@ -132,10 +137,16 @@ syncBuiltinESMExports();`);
       assert.equal(meta.status, 403, `media-metadata ${src}`);
       const vmeta = await fetch(`${base}/__frameforge/video-meta?src=${encodeURIComponent(src)}`);
       assert.equal(vmeta.status, 400, `video-meta ${src}`);
-      assert.match(await vmeta.text(), /External project access to engine-generated audio is disabled/, `video-meta ${src}`);
+      assert.match(await vmeta.text(), /External project access to engine public\/audio\/ is disabled/, `video-meta ${src}`);
     }
     const listing = await (await fetch(`${base}/__frameforge/static-files`)).text();
     assert.ok(!listing.includes(`audio/generated/${slug}/`) && !listing.includes(`${slug}.wav`), 'the shared output and its symlink alias are excluded from the listing');
+    assert.ok(!listing.includes(`audio/${slug}/music.wav`), 'engine film audio is excluded from the listing');
+    mkdirSync(join(temp, 'public/audio', slug), {recursive: true});
+    writeFileSync(join(temp, 'public/audio', slug, 'music.wav'), 'project film music');
+    const ownFilmAudio = await rawReq(port, `/audio/${slug}/music.wav`);
+    assert.equal(ownFilmAudio.status, 200);
+    assert.equal(ownFilmAudio.body, 'project film music');
     assert.equal(readFileSync(file, 'utf8'), 'sensitive sentinel');
     const local = await fetch(`${base}/music.wav`); assert.equal(await local.text(), 'project-local-audio');
     const ownGen = await fetch(`${base}/audio/generated/own-spot/music.wav`);
@@ -180,23 +191,27 @@ syncBuiltinESMExports();`);
       for (const item of directSharedPaths) {
         assert.equal(projectPublicMedia(engine, item.src), null, `projectPublicMedia must not return engine file for ${item.label}`);
         if (item.mustForbid) {
-          assert.throws(() => rejectSharedAudio(engine, item.file), /External project access to engine-generated audio is disabled/, `rejectSharedAudio ${item.label}`);
-          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /External project access to engine-generated audio is disabled/, `encodeArgs ${item.label}`);
+          assert.throws(() => rejectSharedAudio(engine, item.file), /External project access to engine public\/audio\/ is disabled/, `rejectSharedAudio ${item.label}`);
+          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /External project access to engine public\/audio\/ is disabled/, `encodeArgs ${item.label}`);
         }
       }
     } finally { if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject; }
   } finally {
     child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done()));
-    rmSync(alias, {force: true}); rmSync(nfcAlias, {force: true}); rmSync(engineMedia, {force: true}); rmSync(engineImage, {force: true}); rmSync(shared, {recursive: true, force: true}); rmSync(temp, {recursive: true, force: true});
+    rmSync(alias, {force: true}); rmSync(nfcAlias, {force: true}); rmSync(engineMedia, {force: true}); rmSync(engineImage, {force: true}); rmSync(shared, {recursive: true, force: true}); rmSync(filmAudio, {recursive: true, force: true}); rmSync(temp, {recursive: true, force: true});
   }
 });
 
-test('project-local PNG and authored WAV both appear in the saved render', {timeout: 120000}, async () => {
+test('external render and still reject engine film audio and accept project-local media', {timeout: 120000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-project-wav-'));
   const project = join(temp, 'project'); mkdirSync(project); mkdirSync(join(project, 'public'));
   writeFileSync(join(project, 'frameforge.json'), JSON.stringify({films: 'films'}));
   symlinkSync(join(engine, 'node_modules'), join(project, 'node_modules'), 'dir');
-  const wav = join(project, 'public', 'music.wav');
+  const audioRoot = join(engine, 'public/audio');
+  mkdirSync(audioRoot, {recursive: true});
+  const filmAudio = mkdtempSync(join(audioRoot, 'guard-'));
+  const slug = basename(filmAudio);
+  const wav = join(filmAudio, 'music.wav');
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const made = spawnSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-c:a', 'pcm_s16le', wav], {encoding: 'utf8'});
   assert.equal(made.status, 0, made.stderr);
@@ -205,7 +220,7 @@ test('project-local PNG and authored WAV both appear in the saved render', {time
   assert.equal(picture.status, 0, picture.stderr);
   const entry = join(project, 'entry.tsx');
   writeFileSync(entry, `import {AbsoluteFill, Audio, Img, Composition, registerRoot} from 'frameforge';
-function Film(){return <AbsoluteFill style={{background:'#345'}}><Img src="/hero.png" style={{width:'100%',height:'100%'}}/><Audio src="/music.wav" /></AbsoluteFill>}
+function Film(){return <AbsoluteFill style={{background:'#345'}}><Img src="/hero.png" style={{width:'100%',height:'100%'}}/><Audio src="/audio/${slug}/music.wav" /></AbsoluteFill>}
 registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} durationInFrames={30} width={128} height={128}/>);`);
   const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
   const address = socket.address(); assert.ok(address && typeof address !== 'string'); const port = address.port;
@@ -213,6 +228,16 @@ registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} duration
   const env: NodeJS.ProcessEnv = {...process.env, FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(port)}; delete env.VIDEO_ENTRY;
   const output = join(project, 'own.mp4');
   try {
+    for (const target of ['shared.mp4', 'shared-still/']) {
+      const path = join(project, target);
+      const blocked = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'OwnMusic', path, '--frame-range', '0-0'], {cwd: engine, env, encoding: 'utf8', timeout: 25000});
+      assert.equal(blocked.status, 1, `${target}: ${blocked.stdout}\n${blocked.stderr}`);
+      assert.match(blocked.stderr, /External project access to engine public\/audio\/ is disabled/);
+      assert.ok(!existsSync(path), `${target} must not be published`);
+    }
+    const localAudio = join(project, 'public/audio', slug);
+    mkdirSync(localAudio, {recursive: true});
+    copyFileSync(wav, join(localAudio, 'music.wav'));
     const render = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'OwnMusic', output], {cwd: engine, env, encoding: 'utf8', timeout: 100000});
     assert.equal(render.status, 0, `${render.stdout}\n${render.stderr}`);
     const pixel = spawnSync(ffmpeg, ['-v', 'error', '-i', output, '-frames:v', '1', '-vf', 'crop=2:2:64:64', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']);
@@ -224,7 +249,13 @@ registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} duration
     const check = spawnSync(process.execPath, [join(engine, 'bin/frameforge.mjs'), 'check', output, '--json'], {cwd: project, env, encoding: 'utf8'});
     const rows = JSON.parse(check.stdout) as {check: string; status: string; detail: string}[];
     assert.deepEqual(rows.find(row => row.check === 'audio'), {check: 'audio', status: 'PASS', detail: 'Audio stream present'});
-  } finally { rmSync(temp, {recursive: true, force: true}); }
+    const still = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'OwnMusic', join(project, 'own-still/'), '--frame-range', '0-0'], {cwd: engine, env, encoding: 'utf8', timeout: 25000});
+    assert.equal(still.status, 0, `${still.stdout}\n${still.stderr}`);
+    assert.ok(existsSync(join(project, 'own-still/00000.png')));
+  } finally {
+    rmSync(filmAudio, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
 });
 
 test('audio-guard detects broken symlinks consistently in hasSymlinkEscape, projectRoot, and externalProject', () => {
@@ -567,10 +598,10 @@ except SystemExit as e:
 
     // 5. Symlink loops and deep chains end in clean rejection (not uncaught crash) in both Node and Python guards.
     process.env.FRAMEFORGE_PROJECT = projReal;
-    assert.throws(() => rejectSharedAudio(mockEng, join(hop17, 'voice.wav')), /External project access to engine-generated audio is disabled/);
-    assert.throws(() => rejectSharedAudio(mockEng, hop45), /External project access to engine-generated audio is disabled/);
-    assert.throws(() => rejectSharedAudio(mockEng, loopA), /External project access to engine-generated audio is disabled/);
-    assert.throws(() => rejectSharedAudio(mockEng, join(loopA, 'sub/voice.wav')), /External project access to engine-generated audio is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, join(hop17, 'voice.wav')), /External project access to engine public\/audio\/ is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, hop45), /External project access to engine public\/audio\/ is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, loopA), /External project access to engine public\/audio\/ is disabled/);
+    assert.throws(() => rejectSharedAudio(mockEng, join(loopA, 'sub/voice.wav')), /External project access to engine public\/audio\/ is disabled/);
     for (const badDest of [hop17, hop45, loopA, join(loopA, 'sub')]) {
       const pyAuth = pyEval(`
 try:

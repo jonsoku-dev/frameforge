@@ -32,7 +32,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 사용자가 준비한 `<프로젝트>/public/music.wav`는 `<Audio src="/music.wav" />`로 사용할 수 있으며 같은 이름의 엔진 파일보다 우선합니다. 외부 프로젝트의 `art`와 일반 렌더에서 해결한 에셋은 `<프로젝트>/public/assets/generated/<slug>/`에 저장됩니다.
 
 - **쓰기.** `art`의 CLI·MCP·Python 실행은 사양 소유자와 목적지를 확인합니다. 다른 프로젝트와 엔진의 공용 생성물 경로, 쓰기 경계 밖의 심볼릭 링크, 생성 폴더의 파일 하드 링크를 거부합니다. 소유자 루트까지의 정상적인 경로 별칭은 허용합니다.
-- **읽기.** 외부 렌더에서 `/assets/generated/<slug>/...`와 `/audio/generated/<slug>/...`가 가리키는 생성물은 해당 프로젝트에 있어야 합니다. Vite와 렌더러는 경로 별칭, 인코딩, `/@fs/`와 심볼릭 링크로 엔진의 `public/assets/generated/` 및 `public/audio/generated/`를 읽는 요청을 차단합니다. 생성 폴더에서만 정리된 SVG와 에셋 매니페스트 JSON을 추가로 제공합니다.
+- **읽기.** 외부 프로젝트는 작품 소리를 자체 `public/audio/<slug>/`에서 읽습니다. 렌더, 스틸과 개발 서버는 엔진의 `public/audio/`와 `public/assets/generated/`를 실제 파일 위치로 판정해 차단합니다. 경로 별칭, 인코딩, `/@fs/`와 심볼릭 링크를 사용해도 같은 경계가 적용됩니다. 엔진 안에서 실행한 샘플은 엔진의 오디오를 읽을 수 있습니다. 생성 폴더에서만 정리된 SVG와 에셋 매니페스트 JSON을 추가로 제공합니다.
 - **보호 범위.** 이 경계는 도구와 미디어 경로에 적용됩니다. 신뢰한 작품 코드나 스크립트가 직접 하는 파일 읽기, 같은 사용자 권한의 프로세스 경쟁과 로컬 하드 링크는 운영체제 격리 대상입니다.
 
 스냅샷 없는 오디오 포함 부분 렌더는 범위 밖 프레임을 분석하지 않으므로 이전에 시작한 모션 효과음이 빠질 수 있습니다. 이 경우 결과와 motion sidecar의 `audioContext.status`는 `NOT_VERIFIED`입니다.

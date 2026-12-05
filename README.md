@@ -69,7 +69,7 @@ frameforge render demo-spot DemoSpot out.mp4 --frame-range 0-59
 frameforge check out.mp4          # frame-check와 flash-check
 ```
 
-외부 프로젝트에서 `art`는 그림을 `public/assets/generated/<slug>/`에 저장합니다. 렌더는 이 프로젝트의 생성 에셋과 `public/` 미디어를 읽습니다. `public/music.wav`는 `<Audio src="/music.wav" />`로 연결합니다. 생성기는 다른 프로젝트에 쓰거나 심볼릭 링크를 통해 쓰기 경계를 벗어날 수 없습니다. 외부 실행은 경로 별칭과 심볼릭 링크를 통해서도 엔진의 생성 오디오와 에셋에 접근할 수 없습니다. 자세한 경로 규칙은 [렌더링 문서](docs/reference/rendering.md)에 있습니다.
+외부 프로젝트에서 `art`는 그림을 `public/assets/generated/<slug>/`에 저장합니다. 렌더는 이 프로젝트의 생성 에셋과 `public/` 미디어를 읽습니다. `public/music.wav`는 `<Audio src="/music.wav" />`로 연결합니다. 생성기는 다른 프로젝트에 쓰거나 심볼릭 링크를 통해 쓰기 경계를 벗어날 수 없습니다. 외부 실행은 경로 별칭과 심볼릭 링크를 통해서도 엔진의 `public/audio/`와 `public/assets/generated/`에 접근할 수 없습니다. 자세한 경로 규칙은 [렌더링 문서](docs/reference/rendering.md)에 있습니다.
 
 ### 3. 에이전트 플러그인으로
 

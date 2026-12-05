@@ -4,7 +4,7 @@ renders/*
 !renders/.gitkeep
 .DS_Store
 .scratch/
-public/audio/generated/
+/public/audio/
 .cache/
 public/assets/generated/
 __pycache__/

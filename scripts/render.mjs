@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
 import {parseLoudnorm} from './silence-detect.mjs';
 import {summarizeClipRanges} from './text-clip-audit.mjs';
 import audioTarget from './render-audio-target.json' with {type: 'json'};
@@ -80,19 +80,15 @@ export function videoArgs({codec, pixFmt, crf, gifFps, transparent}, count, size
   }
 }
 /** Resolve a public media path for render audio inputs via the shared generated-asset policy before falling back to project/engine public/. */
-function resolveRenderPublicMedia(src, label) {
+function resolveRenderPublicMedia(src) {
   const asset = resolveGeneratedAsset(project, src, {allowedTypes: PROJECT_MEDIA_TYPES});
-  if (asset) {
-    if (asset.file) return asset.file;
-    throw new Error(`${label}: ${src}`);
-  }
+  if (asset) return asset.file;
   const projectFile = projectPublicMedia(project, src);
   if (projectFile) return projectFile;
   const publicDirectory = join(project, 'public');
   const engineFile = resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/, 1)[0] ?? ''));
   rejectEngineGeneratedMedia(project, engineFile);
-  if (!isWithinEntity(publicDirectory, engineFile) || !existsSync(engineFile)) throw new Error(`${label}: ${src}`);
-  return engineFile;
+  return isWithinEntity(publicDirectory, engineFile) && existsSync(engineFile) ? engineFile : null;
 }
 
 // Lossy codecs can raise peaks after the limiter.
@@ -109,8 +105,8 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     const remote = /^https:\/\//i.test(clip.src);
     const file = remote
       ? remoteCachePath(project, clip.src)
-      : resolveRenderPublicMedia(clip.src, 'Audio src must name a file under public/ or a downloaded https:// URL');
-    if (remote && !existsSync(file)) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
+      : resolveRenderPublicMedia(clip.src);
+    if (!file || (remote && !existsSync(file))) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
     const seconds = frame => (frame / fps).toFixed(6);
     const rate = clip.playbackRate ?? 1;
     inputs.push('-ss', seconds(clip.trimBefore + (first - clip.startFrame) * rate), '-t', seconds((last - first + 1) * rate), '-i', file);
@@ -537,6 +533,11 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     const sizes = new Set(results.map(item => item.frameSize));
     if (sizes.size > 1) throw new Error(`Composition error: chunks capture different sizes (${[...sizes].join(', ')}); Experimental.Clipper must clip every rendered frame to one size.`);
     const segments = mergeSegments(results.map(item => item.segments));
+    if (sequencePattern && externalProject(project)) {
+      // Stills skip the mixer, so check their local audio sources before publishing PNGs.
+      const sources = new Set(segments.map(({clip}) => clip.src));
+      for (const src of sources) if (src.startsWith('/')) resolveRenderPublicMedia(src);
+    }
     const lastFrame = selected.durationInFrames - 1;
     const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames, lastFrame, includesLastFrame: wanted.includes(lastFrame)});
     const allowedTextClips = findings.filter(item => item.code === 'allowed_text_clipped');
