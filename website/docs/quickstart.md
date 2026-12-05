@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local studio](http://127.0.0.1:4317/) and select `CafeMorning` in the sample catalog.
+Open [the local studio](http://127.0.0.1:4317/) and select `cafe-morning` in the sample catalog. Its composition ID is `CafeMorning`.
 
 ## Export and inspect an MP4
 

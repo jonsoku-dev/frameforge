@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-[로컬 스튜디오](http://127.0.0.1:4317/)를 열고 샘플 목록에서 `CafeMorning`을 선택합니다.
+[로컬 스튜디오](http://127.0.0.1:4317/)를 열고 샘플 목록에서 `cafe-morning`을 선택합니다. 컴포지션 ID는 `CafeMorning`입니다.
 
 ## MP4 내보내고 확인하기
 
