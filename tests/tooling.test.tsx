@@ -72,7 +72,7 @@ test('a narration file forms its own stem: music ducks under the voice and under
     assert.match(three, /\[underv\]\[fxpad\]sidechaincompress/);
     assert.match(three, /\[fxkey\]apad\[fxpad\]/, 'the key is padded so the bed outlives the last effect');
     assert.match(three, /\[ducked\]\[voout\]\[fxout\]amix=inputs=3/);
-    assert.match(three, /atrim=duration=3\.000000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2:LRA=50\[mix\]$/);
+    assert.match(three, /atrim=duration=3\.000000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2:LRA=50,aresample=48000,asetpts=N\/SR\/TB\[mix\]$/);
     const two = graph([segment(`${base}/music.wav`, 0, 0, 89), segment(`${base}/voice.wav`, 0, 0, 29)]);
     assert.match(two, /\[underv\]\[voout\]amix=inputs=2/);
     assert.doesNotMatch(graph([segment(`${base}/voice.wav`, 0, 0, 29), segment(`${base}/pop.wav`, 40, 40, 60)]), /sidechaincompress/, 'without music nothing ducks and the voice stays untouched');

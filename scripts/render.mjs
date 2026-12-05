@@ -126,8 +126,9 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
   if (effects.length) { stems.push(sum(effects, 'fx')); if (bed) { stems.push(duck(bed, 'fx', 'ducked', 180)); bed = 'ducked'; } }
   const outs = [bed, voice.length ? (bed && bed !== 'vo' ? 'voout' : null) : null, effects.length ? (bed && bed !== 'fx' ? 'fxout' : null) : null].filter(Boolean);
   const duration = (count / fps).toFixed(6);
-  // Bound the padded mix before loudnorm, with 1 dB of headroom for lossy encoding.
-  const master = `,apad,atrim=duration=${duration},aformat=channel_layouts=stereo,loudnorm=I=${audioTarget.I}:TP=${audioTarget.TP - 1}:LRA=50[mix]`;
+  // Bound the mix before loudnorm and leave 1 dB for lossy encoding. Reset PTS
+  // after resampling so fractional durations keep the final audio packet.
+  const master = `,apad,atrim=duration=${duration},aformat=channel_layouts=stereo,loudnorm=I=${audioTarget.I}:TP=${audioTarget.TP - 1}:LRA=50,aresample=48000,asetpts=N/SR/TB[mix]`;
   const mix = (outs.length > 1
     ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0`
     : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + master;
