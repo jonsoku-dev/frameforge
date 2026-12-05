@@ -15,10 +15,21 @@ where <out> is public/assets/generated/<slug>/. Every download is checked agains
 models.lock.json next to models.json (id, kind, resolution, files with url and md5, license, authors); an item whose lock
 entry matches and whose files exist is not fetched again, --force refetches. Poly Haven is CC0 so CREDITS.md stays absent;
 it is written only if a licence other than CC0 ever appears in the lock. Offline or no match: a clear error and exit 1."""
-import hashlib, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+import hashlib, json, os, re, sys, tempfile, urllib.error, urllib.parse, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from audio_guard import (  # noqa: E402
+    _owner_of_spec, _same_entity, assert_safe_entry, ensure_safe_cache_dir,
+    ensure_safe_dir, ensure_safe_subdir, is_engine_project,
+    is_safe_regular_file, open_in_dir, remove_in_dir, replace_in_dir,
+    resolve_assets_output, safe_generated_folder, safe_nested_file, safe_subdir,
+    write_text_in_dir,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'public', 'assets', 'generated')
+SCANS_SPEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scans', 'models.json')
+SCANS_LOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scans', 'models.lock.json')
 API = os.environ.get('POLYHAVEN_API', 'https://api.polyhaven.com')
 LICENSE = 'CC0'
 LICENSE_URL = 'https://polyhaven.com/license'
@@ -38,18 +49,28 @@ def get_json(url):
         return json.load(response)
 
 
-def download(url, path, md5):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+def download(url, models_dir, rel, md5, engine=None, project_root=None, allow_engine=True):
+    dest_dir, filename, _ = safe_nested_file(
+        models_dir, rel, engine=engine, project_root=project_root,
+        allow_engine=allow_engine, create_dirs=True, category='assets',
+    )
     request = urllib.request.Request(url, headers={'User-Agent': 'frameforge-models'})
     digest = hashlib.md5()
-    with urllib.request.urlopen(request, timeout=TIMEOUT * 4) as response, open(path + '.part', 'wb') as f:
-        while chunk := response.read(1 << 16):
-            f.write(chunk)
-            digest.update(chunk)
-    if md5 and digest.hexdigest() != md5:
-        os.remove(path + '.part')
-        raise ValueError(f'{url}: md5 {digest.hexdigest()} does not match the manifest {md5}')
-    os.replace(path + '.part', path)
+    fd, tmp_path = tempfile.mkstemp(dir=dest_dir, prefix=f'.{filename}.part-')
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT * 4) as response, os.fdopen(fd, 'wb') as f:
+            while chunk := response.read(1 << 16):
+                f.write(chunk)
+                digest.update(chunk)
+        if md5 and digest.hexdigest() != md5:
+            raise ValueError(f'{url}: md5 {digest.hexdigest()} does not match the manifest {md5}')
+        replace_in_dir(tmp_path, dest_dir, filename, engine=engine, allow_engine=allow_engine, category='assets')
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def pick(catalog, item):
@@ -82,12 +103,27 @@ def plan(kind, name, files, resolution):
         raise ValueError(f'no {kind} file at {resolution} (missing {missing}); resolutions offered: {", ".join(sorted(next((v for k, v in files.items() if isinstance(v, dict)), {})))}')
 
 
-def resolve(item, folder, prior, catalogs, force):
+def _locked_files_present(models_dir, prior, engine=None, project_root=None, allow_engine=True):
+    if not os.path.isdir(models_dir):
+        return False
+    for entry in prior.get('files', []):
+        parent, filename, _ = safe_nested_file(
+            models_dir, entry['path'], engine=engine, project_root=project_root,
+            allow_engine=allow_engine, create_dirs=False, category='assets',
+        )
+        if parent is None or not is_safe_regular_file(parent, filename, engine=engine, allow_engine=allow_engine, category='assets'):
+            return False
+    return True
+
+
+def resolve(item, folder, prior, catalogs, force, engine=None, project_root=None, allow_engine=True):
     """Download one item into <folder>/models/ and return its lock record."""
     kind, name = item.get('kind', 'model'), item['name']
     resolution = item.get('resolution', '1k')
+    folder_real = os.path.realpath(folder)
+    models_dir = safe_subdir(folder_real, 'models', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
     same = prior and prior.get('kind') == kind and prior.get('resolution') == resolution and (prior.get('id') == item.get('id') if item.get('id') else prior.get('query') == item.get('query'))
-    if same and not force and all(os.path.isfile(os.path.join(folder, 'models', f['path'])) for f in prior['files']):
+    if same and not force and _locked_files_present(models_dir, prior, engine=engine, project_root=project_root, allow_engine=allow_engine):
         return prior
     if kind not in catalogs:
         catalogs[kind] = get_json(f'{API}/assets?t={KINDS[kind]}')
@@ -95,23 +131,27 @@ def resolve(item, folder, prior, catalogs, force):
     if asset_id is None:
         raise LookupError(f"{name}: no Poly Haven {kind} matches {item.get('id') or item.get('query')!r}")
     files = plan(kind, name, get_json(f'{API}/files/{asset_id}'), resolution)
+    models_dir = ensure_safe_subdir(folder_real, 'models', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
     for rel, url, md5 in files:
-        download(url, os.path.join(folder, 'models', rel), md5)
+        download(url, models_dir, rel, md5, engine=engine, project_root=project_root, allow_engine=allow_engine)
     info = catalogs[kind][asset_id]
     return {'id': asset_id, 'kind': kind, 'query': item.get('query'), 'resolution': resolution, 'title': info.get('name'),
             'authors': sorted(info.get('authors', {})), 'license': LICENSE, 'license_url': LICENSE_URL, 'page': f'https://polyhaven.com/a/{asset_id}',
-            'file': f"/assets/generated/{os.path.basename(folder)}/models/{files[0][0]}", 'files': [{'path': rel, 'url': url, 'md5': md5} for rel, url, md5 in files]}
+            'file': f"/assets/generated/{os.path.basename(folder_real)}/models/{files[0][0]}", 'files': [{'path': rel, 'url': url, 'md5': md5} for rel, url, md5 in files]}
 
 
-def write_credits(folder, lock):
+def write_credits(folder, lock, engine=None, allow_engine=True):
     """Poly Haven is CC0, so this normally removes CREDITS.md; any other licence in the lock must be credited."""
     lines = [f"- `{r['file']}`: {r.get('title')} by {', '.join(r.get('authors') or [])} ({r.get('license')}, {r.get('page')})" for r in lock.values() if r.get('license') != LICENSE]
-    path = os.path.join(folder, 'CREDITS.md')
+    folder_real = os.path.realpath(folder)
     if lines:
-        with open(path, 'w') as f:
-            f.write('# Model credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n')
-    elif os.path.exists(path):
-        os.remove(path)
+        write_text_in_dir(
+            folder_real, 'CREDITS.md',
+            '# Model credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n',
+            engine=engine, allow_engine=allow_engine, category='assets',
+        )
+    elif os.path.lexists(os.path.join(folder_real, 'CREDITS.md')):
+        remove_in_dir(folder_real, 'CREDITS.md', engine=engine, allow_engine=allow_engine, category='assets')
 
 
 def validate(spec, path):
@@ -127,24 +167,79 @@ def validate(spec, path):
     need(len(names) == len(set(names)), 'item names must be unique')
 
 
-def generate(path, force=False):
+def ensure_scan_cache(engine=ROOT):
+    """Populate the shared CC0 scan cache under `<engine>/.cache/frameforge-scans/` without modifying tracked files."""
+    spec_dir, spec_name = os.path.split(os.path.realpath(SCANS_SPEC))
+    with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+        spec = json.load(f)
+    validate(spec, SCANS_SPEC)
+    pinned = {}
+    if is_safe_regular_file(spec_dir, 'models.lock.json', reject_hardlinks=False):
+        with open_in_dir(spec_dir, 'models.lock.json', 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            pinned = json.load(f)
+    cache_dir = ensure_safe_cache_dir(engine, spec['slug'])
+    models_dir = ensure_safe_subdir(cache_dir, 'models', category='assets')
+    lock, catalogs = {}, {}
+    changed = False
+    for item in spec['items']:
+        prior = pinned.get(item['name'])
+        kind = item.get('kind', 'model')
+        resolution = item.get('resolution', '1k')
+        same = prior and prior.get('kind') == kind and prior.get('resolution') == resolution and (prior.get('id') == item.get('id') if item.get('id') else prior.get('query') == item.get('query'))
+        if same and prior.get('files'):
+            if not _locked_files_present(models_dir, prior):
+                for entry in prior['files']:
+                    parent, filename, _ = safe_nested_file(models_dir, entry['path'], create_dirs=False, category='assets')
+                    if parent is None or not is_safe_regular_file(parent, filename, category='assets'):
+                        download(entry['url'], models_dir, entry['path'], entry.get('md5'))
+                        changed = True
+            lock[item['name']] = prior
+        else:
+            lock[item['name']] = resolve(item, cache_dir, prior, catalogs, force=False)
+            changed = True
+    if changed or not is_safe_regular_file(cache_dir, 'models.lock.json', category='assets'):
+        write_text_in_dir(cache_dir, 'models.lock.json', json.dumps(lock, indent=1, ensure_ascii=False), category='assets')
+    write_credits(cache_dir, lock)
+    return cache_dir
+
+
+def generate(path, force=False, explicit_out=None):
+    owner_kind, _ = _owner_of_spec(ROOT, path)
+    is_scan_spec = owner_kind == 'engine' and explicit_out is None and _same_entity(os.path.abspath(path), SCANS_SPEC)
+    if is_scan_spec:
+        project_root, allow_engine = os.path.realpath(ROOT), True
+    else:
+        project_root, out_root = resolve_assets_output(ROOT, path, explicit_out=explicit_out)
+        allow_engine = is_engine_project(ROOT, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(path))
     try:
-        spec = json.load(open(path))
+        with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            spec = json.load(f)
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
-    folder = os.path.join(OUT, spec['slug'])
-    lock_path = os.path.join(os.path.dirname(os.path.abspath(path)), 'models.lock.json')
-    prior = json.load(open(lock_path)) if os.path.exists(lock_path) else {}
+    if is_scan_spec:
+        folder = ensure_safe_cache_dir(ROOT, spec['slug'])
+        guard_engine, guard_project = None, None
+    else:
+        folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'], category='assets')
+        folder = ensure_safe_dir(ROOT, project_root, folder, category='assets')
+        guard_engine, guard_project = ROOT, project_root
+    prior = {}
+    if is_safe_regular_file(spec_dir, 'models.lock.json', reject_hardlinks=False):
+        with open_in_dir(spec_dir, 'models.lock.json', 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            prior = json.load(f)
     lock, catalogs = {}, {}
     for item in spec['items']:
         try:
-            lock[item['name']] = resolve(item, folder, prior.get(item['name']), catalogs, force)
+            lock[item['name']] = resolve(
+                item, folder, prior.get(item['name']), catalogs, force,
+                engine=guard_engine, project_root=guard_project, allow_engine=allow_engine,
+            )
         except (urllib.error.URLError, OSError, ValueError, LookupError) as error:
             fail(path, f"{item['name']}: {error}" if not isinstance(error, LookupError) else str(error))
-    with open(lock_path, 'w') as f:
-        json.dump(lock, f, indent=1, ensure_ascii=False)
-    write_credits(folder, lock)
+    write_text_in_dir(spec_dir, 'models.lock.json', json.dumps(lock, indent=1, ensure_ascii=False), reject_hardlinks=False)
+    write_credits(folder, lock, engine=guard_engine, allow_engine=allow_engine)
     print(json.dumps({'slug': spec['slug'], 'items': {name: r['file'] for name, r in lock.items()}, 'ids': {name: r['id'] for name, r in lock.items()}}, ensure_ascii=False))
 
 
@@ -187,7 +282,8 @@ def self_check():
     assert pick(catalog, {'query': 'vase'}) == 'brass_vase_02' and pick(catalog, {'query': 'zebra'}) is None and pick(catalog, {'id': 'nope'}) is None
     API = base
     with tempfile.TemporaryDirectory() as folder:
-        OUT = os.path.join(folder, 'generated')
+        open(os.path.join(folder, 'frameforge.json'), 'w').write(json.dumps({'engine': ROOT, 'films': 'films'}))
+        OUT = os.path.join(folder, 'public', 'assets', 'generated')
         spec = os.path.join(folder, 'models.json')
         json.dump({'slug': 'fixture', 'items': [{'name': 'vase', 'query': 'ceramic vase'}, {'name': 'sky', 'kind': 'hdri', 'id': 'studio_small_09'}]}, open(spec, 'w'))
         import io, contextlib

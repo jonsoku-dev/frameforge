@@ -31,7 +31,7 @@ npm run geo -- examples/samples/<slug>/geo.json --force  # 다시 받기
 python3 scripts/assets/geo.py --self-check               # 로컬 HTTP 서버로 자체 검사
 ```
 
-결과는 `public/assets/generated/<slug>/geo/<name>.geojson`(gitignore 대상)에 쓰고, 같은 폴더의 `geo.lock.json`에 URL, 받은 파일의 sha256, 라이선스(public domain, Natural Earth), 지형 수를 고정합니다. 속성은 `name`, `name_long`, `name_ko`, `iso_a3`, `adm0_a3`, `iso_a2`, `continent`, `subregion`, `featurecla`, `scalerank`와 `filter`에 쓴 키만 소문자로 남습니다. 네트워크가 없으면 `cannot reach ...`로, 없는 레이어나 축척은 검증 오류로 끝나며 종료 코드는 1입니다. 원본은 https://github.com/nvkelso/natural-earth-vector 의 `geojson/ne_<scale>_<layer>.geojson`입니다(`NATURAL_EARTH_BASE`로 바꿀 수 있음).
+결과는 엔진 샘플의 경우 엔진의 `public/assets/generated/<slug>/geo/<name>.geojson`, 외부 프로젝트의 경우 `<프로젝트>/public/assets/generated/<slug>/geo/<name>.geojson`(gitignore 대상)에 쓰고, 사양 옆의 `geo.lock.json`에 URL, 받은 파일의 sha256, 라이선스(public domain, Natural Earth), 지형 수를 고정합니다. 속성은 `name`, `name_long`, `name_ko`, `iso_a3`, `adm0_a3`, `iso_a2`, `continent`, `subregion`, `featurecla`, `scalerank`와 `filter`에 쓴 키만 소문자로 남습니다. 네트워크가 없으면 `cannot reach ...`로, 없는 레이어나 축척은 검증 오류로 끝나며 종료 코드는 1입니다. 원본은 https://github.com/nvkelso/natural-earth-vector 의 `geojson/ne_<scale>_<layer>.geojson`입니다(`NATURAL_EARTH_BASE`로 바꿀 수 있음).
 
 ## 공통 계약
 

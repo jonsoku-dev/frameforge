@@ -21,6 +21,14 @@ falls through to the next and the manifest says why.
 import colorsys, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from audio_guard import (  # noqa: E402
+    _is_within_entity, assert_safe_entry, ensure_safe_dir, ensure_safe_subdir,
+    is_engine_project, is_safe_regular_file, open_in_dir, remove_in_dir,
+    resolve_assets_output, safe_generated_folder, safe_subdir,
+    write_bytes_in_dir, write_text_in_dir,
+)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'public', 'assets', 'generated')
 OPENVERSE_URL = os.environ.get('OPENVERSE_URL', 'https://api.openverse.org/v1/images/')
@@ -179,29 +187,43 @@ def sha(path):
         return hashlib.sha256(f.read()).hexdigest()[:16]
 
 
+def sha_in_dir(folder, name, engine=None, allow_engine=True):
+    with open_in_dir(folder, name, 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
 def raster_size(path):
     probe = subprocess.run([FFPROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path], capture_output=True, text=True)
     width, height = (int(n) for n in probe.stdout.strip().split(',')[:2])
     return width, height
 
 
-def host_file(entry, folder, prior):
+def host_file(entry, folder, prior, base=ROOT, engine=None, project_root=None, allow_engine=True):
     """The file a host agent handed over for this entry, or None: the entry's `file`, else <name>.svg|png|webp in the output
     folder that this resolver did not write (its hash differs from the manifest's record of our own output)."""
     if entry.get('file'):
-        path = entry['file'] if os.path.isabs(entry['file']) else os.path.join(ROOT, entry['file'])
+        path = entry['file'] if os.path.isabs(entry['file']) else os.path.join(base, entry['file'])
+        if _is_within_entity(folder, path):
+            parent, fname = os.path.split(os.path.abspath(path))
+            if os.path.lexists(parent) and not os.path.islink(parent):
+                assert_safe_entry(parent, fname, engine=engine, allow_engine=allow_engine, category='assets')
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in HOST_TYPES:
             raise ValueError(f"{entry['name']}: file {entry['file']} is missing or not one of {', '.join(HOST_TYPES)}")
         return path
+    folder_real = os.path.realpath(folder)
     for ext in HOST_TYPES:
-        path = os.path.join(folder, entry['name'] + ext)
-        if not os.path.isfile(path):
+        fname = entry['name'] + ext
+        if not is_safe_regular_file(folder_real, fname, engine=engine, allow_engine=allow_engine, category='assets'):
             continue
-        recorded = bool(prior) and (prior.get('file') or '').endswith('/' + entry['name'] + ext) and prior.get('sha256') == sha(path)
+        recorded = bool(prior) and (prior.get('file') or '').endswith('/' + fname) and prior.get('sha256') == sha_in_dir(folder_real, fname, engine=engine, allow_engine=allow_engine)
         if recorded and prior.get('provider') != 'host':
             continue  # our own earlier output
         # A host SVG already conditioned in place: its original was preserved under .host/.
-        return os.path.join(folder, '.host', entry['name'] + ext) if recorded and ext == '.svg' else path
+        if recorded and ext == '.svg':
+            host_dir = safe_subdir(folder_real, '.host', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+            assert_safe_entry(host_dir, fname, engine=engine, allow_engine=allow_engine, category='assets')
+            return os.path.join(host_dir, fname)
+        return os.path.join(folder_real, fname)
     return None
 
 
@@ -250,31 +272,42 @@ def vectorize(png):
     return None
 
 
-def resolve(entry, palette, folder, manifest, catalog):
+def resolve(entry, palette, folder, manifest, catalog, base=ROOT, engine=None, project_root=None, allow_engine=True):
     """Write <folder>/<name>.svg (or .png for a raster) for one entry, or pick a kit component, and return its manifest record."""
     name, intent, source = entry['name'], entry.get('intent') or entry['name'], entry.get('source', 'auto')
     key = hashlib.sha256((json.dumps(entry, sort_keys=True) + json.dumps(palette, sort_keys=True) + GENERATION).encode()).hexdigest()[:16]
     prior = manifest.get(name)
-    host = host_file(entry, folder, prior) if source in ('auto', 'host') else None
+    folder_real = os.path.realpath(folder)
+    host = host_file(entry, folder_real, prior, base=base, engine=engine, project_root=project_root, allow_engine=allow_engine) if source in ('auto', 'host') else None
     if host is None and prior and prior.get('hash') == key and prior.get('provider') != 'host':
-        mine = os.path.join(folder, os.path.basename(prior.get('file') or ''))
-        if prior.get('provider') == 'kit' or (os.path.isfile(mine) and sha(mine) == prior.get('sha256')):
+        prior_name = os.path.basename(prior.get('file') or '')
+        if prior.get('provider') == 'kit' or (prior_name and is_safe_regular_file(folder_real, prior_name, engine=engine, allow_engine=allow_engine, category='assets') and sha_in_dir(folder_real, prior_name, engine=engine, allow_engine=allow_engine) == prior.get('sha256')):
             return prior
-    if host and prior and prior.get('provider') == 'host' and prior.get('hash') == key and prior['source'].get('sha256') == sha(host):
-        return prior
+    if host and prior and prior.get('provider') == 'host' and prior.get('hash') == key:
+        host_sha = sha_in_dir(os.path.dirname(host), os.path.basename(host), engine=engine, allow_engine=allow_engine) if _is_within_entity(folder_real, host) else sha(host)
+        if prior['source'].get('sha256') == host_sha:
+            return prior
     record = {'hash': key, 'intent': intent, 'provider': None, 'fallback': None}
     note = lambda message: record.update(fallback='; '.join(filter(None, [record['fallback'], message])))
     picked = None  # (svg text or None, raster path or None, source record, provider)
     if host:
         if host.endswith('.svg'):
             original = host
-            if os.path.dirname(host) == folder:  # conditioning rewrites <name>.svg in place, so keep the host's bytes first
-                original = os.path.join(folder, '.host', name + '.svg')
-                os.makedirs(os.path.dirname(original), exist_ok=True)
-                shutil.copyfile(host, original)
-            picked = (sanitize(open(original).read()), None, {'path': os.path.relpath(original, ROOT), 'sha256': sha(original)}, 'host')
+            if os.path.dirname(os.path.realpath(host)) == folder_real:  # conditioning rewrites <name>.svg in place, so keep the host's bytes first
+                with open_in_dir(folder_real, os.path.basename(host), 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+                    raw_bytes = f.read()
+                host_dir = ensure_safe_subdir(folder_real, '.host', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+                original = write_bytes_in_dir(host_dir, name + '.svg', raw_bytes, engine=engine, allow_engine=allow_engine, category='assets')
+            elif _is_within_entity(folder_real, original):
+                with open_in_dir(os.path.dirname(original), os.path.basename(original), 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+                    raw_bytes = f.read()
+            else:
+                with open(original, 'rb') as f:
+                    raw_bytes = f.read()
+            picked = (sanitize(raw_bytes.decode('utf-8')), None, {'path': os.path.relpath(original, base), 'sha256': hashlib.sha256(raw_bytes).hexdigest()[:16]}, 'host')
         else:
-            picked = (None, host, {'path': os.path.relpath(host, ROOT), 'sha256': sha(host)}, 'host')
+            host_sha = sha_in_dir(os.path.dirname(host), os.path.basename(host), engine=engine, allow_engine=allow_engine) if _is_within_entity(folder_real, host) else sha(host)
+            picked = (None, host, {'path': os.path.relpath(host, base), 'sha256': host_sha}, 'host')
     with tempfile.TemporaryDirectory() as tmp:
         if picked is None and source in ('auto', 'image-command') and os.environ.get('FRAMEFORGE_IMAGE_COMMAND'):
             try:
@@ -301,15 +334,15 @@ def resolve(entry, palette, folder, manifest, catalog):
             except (urllib.error.URLError, ValueError, OSError) as error:
                 note(f'library unavailable: {error}')
         if picked and picked[1] and picked[3] != 'host':  # move the raster out of tmp before it is deleted
-            final = os.path.join(folder, name + '.png')
-            os.makedirs(folder, exist_ok=True)
-            shutil.copyfile(picked[1], final + '.tmp')
-            os.replace(final + '.tmp', final)
+            with open(picked[1], 'rb') as f:
+                raster_bytes = f.read()
+            final = write_bytes_in_dir(folder_real, name + '.png', raster_bytes, engine=engine, allow_engine=allow_engine, category='assets')
             picked = (None, final, *picked[2:])
-    target = None if picked is None else picked[1] or os.path.join(folder, name + '.svg')
-    stale = prior and prior.get('provider') not in (None, 'host', 'kit') and os.path.join(folder, os.path.basename(prior.get('file') or ''))
-    if stale and stale != target and os.path.isfile(stale) and sha(stale) == prior.get('sha256'):
-        os.remove(stale)  # our own earlier output that this pick no longer uses
+    target = None if picked is None else picked[1] or os.path.join(folder_real, name + '.svg')
+    stale_name = os.path.basename(prior.get('file') or '') if prior and prior.get('provider') not in (None, 'host', 'kit') else None
+    stale = os.path.join(folder_real, stale_name) if stale_name else None
+    if stale and stale != target and is_safe_regular_file(folder_real, stale_name, engine=engine, allow_engine=allow_engine, category='assets') and sha_in_dir(folder_real, stale_name, engine=engine, allow_engine=allow_engine) == prior.get('sha256'):
+        remove_in_dir(folder_real, stale_name, engine=engine, allow_engine=allow_engine, category='assets')  # our own earlier output that this pick no longer uses
     if picked is None:
         component = kit_match(entry, catalog)
         record.update(provider='kit', component=component,
@@ -319,34 +352,35 @@ def resolve(entry, palette, folder, manifest, catalog):
     if svg is not None:
         if entry.get('recolor', True):
             svg = recolor(svg, palette)
-        final = os.path.join(folder, name + '.svg')
-        os.makedirs(folder, exist_ok=True)
-        with open(final + '.tmp', 'w') as f:
-            f.write(svg)
-        os.replace(final + '.tmp', final)  # rename into place so the dev server never serves half a file
-        record.update(file=f'/assets/generated/{os.path.basename(folder)}/{name}.svg', sha256=sha(final))
+        write_text_in_dir(folder_real, name + '.svg', svg, engine=engine, allow_engine=allow_engine, category='assets')  # rename into place so the dev server never serves half a file
+        record.update(file=f'/assets/generated/{os.path.basename(folder_real)}/{name}.svg', sha256=sha_in_dir(folder_real, name + '.svg', engine=engine, allow_engine=allow_engine))
     else:
         width, height = raster_size(raster)
-        public = os.path.join(ROOT, 'public')
-        inside = os.path.realpath(raster).startswith(os.path.realpath(public) + os.sep)
-        url = f'/assets/generated/{os.path.basename(folder)}/{os.path.basename(raster)}' if os.path.dirname(raster) == folder else '/' + os.path.relpath(raster, public).replace(os.sep, '/') if inside else None
-        record.update(file=url, raster=True, width=width, height=height, sha256=sha(raster))
+        public = os.path.join(base, 'public')
+        inside = _is_within_entity(public, raster)
+        in_folder = os.path.dirname(os.path.realpath(raster)) == folder_real
+        url = f'/assets/generated/{os.path.basename(folder_real)}/{os.path.basename(raster)}' if in_folder else '/' + os.path.relpath(os.path.realpath(raster), os.path.realpath(public)).replace(os.sep, '/') if inside else None
+        raster_sha = sha_in_dir(folder_real, os.path.basename(raster), engine=engine, allow_engine=allow_engine) if in_folder else sha(raster)
+        record.update(file=url, raster=True, width=width, height=height, sha256=raster_sha)
         if url is None:
             note('raster lies outside public/; copy it under public/ to show it')
     record.update(provider=provider, source=src)
     return record
 
 
-def write_credits(folder, manifest):
+def write_credits(folder, manifest, engine=None, allow_engine=True):
     """CC0 art needs no credit; anything else must be credited wherever the video is published."""
     lines = [f"- `{name}.svg`: {r['source'].get('attribution') or r['source'].get('title')} ({r['source'].get('landing')})"
              for name, r in sorted(manifest.items()) if r.get('provider') == 'library' and r['source'].get('license') != 'cc0']
-    path = os.path.join(folder, 'CREDITS.md')
+    folder_real = os.path.realpath(folder)
     if lines:
-        with open(path, 'w') as f:
-            f.write('# Illustration credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n')
-    elif os.path.exists(path):
-        os.remove(path)
+        write_text_in_dir(
+            folder_real, 'CREDITS.md',
+            '# Illustration credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n',
+            engine=engine, allow_engine=allow_engine, category='assets',
+        )
+    elif os.path.lexists(os.path.join(folder_real, 'CREDITS.md')):
+        remove_in_dir(folder_real, 'CREDITS.md', engine=engine, allow_engine=allow_engine, category='assets')
 
 
 def validate(spec, path):
@@ -364,23 +398,28 @@ def validate(spec, path):
 
 
 def generate(path):
+    project_root, out_root = resolve_assets_output(ROOT, path)
+    allow_engine = is_engine_project(ROOT, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(path))
     try:
-        spec = json.load(open(path))
+        with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            spec = json.load(f)
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
-    folder = os.path.join(OUT, spec['slug'])
-    os.makedirs(folder, exist_ok=True)
-    manifest_path = os.path.join(folder, 'assets.json')
-    manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
+    folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'], category='assets')
+    folder = ensure_safe_dir(ROOT, project_root, folder, category='assets')
+    manifest = {}
+    if is_safe_regular_file(folder, 'assets.json', engine=ROOT, allow_engine=allow_engine, category='assets'):
+        with open_in_dir(folder, 'assets.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine, category='assets') as f:
+            manifest = json.load(f)
     catalog = None
     out = {}
     for entry in spec['assets']:
         catalog = catalog or kit_catalog()
-        out[entry['name']] = resolve(entry, spec['palette'], folder, manifest, catalog)
-    with open(manifest_path, 'w') as f:
-        json.dump(out, f, indent=1, ensure_ascii=False)
-    write_credits(folder, out)
+        out[entry['name']] = resolve(entry, spec['palette'], folder, manifest, catalog, base=project_root or ROOT, engine=ROOT, project_root=project_root, allow_engine=allow_engine)
+    write_text_in_dir(folder, 'assets.json', json.dumps(out, indent=1, ensure_ascii=False), engine=ROOT, allow_engine=allow_engine, category='assets')
+    write_credits(folder, out, engine=ROOT, allow_engine=allow_engine)
     fallbacks = {name: r['fallback'] for name, r in out.items() if r.get('fallback')}
     summary = {'slug': spec['slug'], 'assets': {name: r.get('component') or r.get('file') for name, r in out.items()},
                'providers': {name: r['provider'] for name, r in out.items()}}

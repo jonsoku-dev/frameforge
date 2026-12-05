@@ -1,6 +1,6 @@
 # 3D 파이프라인
 
-Frameforge의 3D는 소켓도 서버도 없는 파일 파이프라인이다. 작품 옆의 사양 파일을 스크립트가 읽어 `public/assets/generated/<slug>/` 아래에 결과를 쓰고, 컴포넌트가 그 파일을 프레임 함수로 재생한다. 세 가지 입구가 있다.
+Frameforge의 3D는 소켓도 서버도 없는 파일 파이프라인이다. 작품 옆의 사양 파일을 스크립트가 읽어 `<프로젝트>/public/assets/generated/<slug>/`(엔진 샘플은 엔진의 `public/assets/generated/<slug>/`) 아래에 결과를 쓰고, 컴포넌트가 그 파일을 프레임 함수로 재생한다. 세 가지 입구가 있다.
 
 | 필요 | 사양 | 명령 | 결과 | 컴포넌트 |
 | --- | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ Blender 4.x의 EEVEE 식별자(`BLENDER_EEVEE_NEXT`)와 이후 버전의 식별�
 
 ### 피사체
 
-- `builtin`: 히어로 메시. `head`는 기본이 CC0 스캔 고전 흉상이다. `blender.py`가 처음 쓸 때 `scripts/assets/scans/models.json`으로 한 번 받아 `public/assets/generated/frameforge-scans/`에 두고 모든 작품이 함께 쓴다(`scans/models.lock.json`이 id와 md5를 고정한다). 어떤 룩을 입혀도 스캔의 노멀 맵을 유지한다. 오프라인이거나 `subject.scan: false`면 조각한 흉상(눈꺼풀·조각한 홍채·입술, 피부에서 자라나는 짧은 곱슬머리, 돌림판 받침)이 대신 나오고 `manifest.json`의 `subject`가 `scan`인지 `builtin`인지 적는다. 나머지는 `bottle`(금색 캡의 세럼 병. 바깥 벽을 올라가 입구를 넘어 안쪽으로 내려오는 속이 빈 유리 껍질이고 바닥은 벽 세 배 두께다. `subject.liquid: {"fill": 0..1, "colour": "#rrggbb"}`가 안에 액체를 채운다), `gem`(라운드 브릴리언트 컷), `knot`(둥근 삼각 단면이 세 번 비틀리는 (2, 3) 토러스 매듭), `plush`(귀와 검은 광택 눈이 있는 말랑한 마스코트). head와 plush는 numpy로 적은 부호 거리장(smooth min으로 덩어리를 섞는다)을 복셀 격자에 샘플해 OpenVDB로 쓰고 Blender의 Volume to Mesh로 메시화한 뒤 다듬고 서브디비전한다. `subject.detail`(64–512, 기본 256)이 긴 변의 복셀 수다. 난수가 없어 같은 사양은 같은 메시다. 부품마다 역할이 있어 `body`는 룩을, `trim`(캡)은 `material.trim` 금속을, `eye`는 검은 광택을, `plinth`(받침)은 검은 석재를 받는다. 룩이 없으면 `glossy`다.
+- `builtin`: 히어로 메시. `head`는 기본이 CC0 스캔 고전 흉상이다. `blender.py`가 처음 쓸 때 `scripts/assets/scans/models.json`과 `scripts/assets/scans/models.lock.json`을 읽기 전용으로 참조해 엔진의 gitignore된 공용 캐시(`.cache/frameforge-scans/`)에 한 번 내려받아 모든 작품이 함께 쓴다(추적 파일 `scripts/assets/scans/models.lock.json`은 외부 실행에서 바꾸지 않는다. 엔진 저장소에서 개발자가 `npm run models -- scripts/assets/scans/models.json`을 직접 실행할 때만 잠금을 갱신한다). 어떤 룩을 입혀도 스캔의 노멀 맵을 유지한다. 오프라인이거나 `subject.scan: false`면 조각한 흉상(눈꺼풀·조각한 홍채·입술, 피부에서 자라나는 짧은 곱슬머리, 돌림판 받침)이 대신 나오고 `manifest.json`의 `subject`가 `scan`인지 `builtin`인지 적는다. 나머지는 `bottle`(금색 캡의 세럼 병. 바깥 벽을 올라가 입구를 넘어 안쪽으로 내려오는 속이 빈 유리 껍질이고 바닥은 벽 세 배 두께다. `subject.liquid: {"fill": 0..1, "colour": "#rrggbb"}`가 안에 액체를 채운다), `gem`(라운드 브릴리언트 컷), `knot`(둥근 삼각 단면이 세 번 비틀리는 (2, 3) 토러스 매듭), `plush`(귀와 검은 광택 눈이 있는 말랑한 마스코트). head와 plush는 numpy로 적은 부호 거리장(smooth min으로 덩어리를 섞는다)을 복셀 격자에 샘플해 OpenVDB로 쓰고 Blender의 Volume to Mesh로 메시화한 뒤 다듬고 서브디비전한다. `subject.detail`(64–512, 기본 256)이 긴 변의 복셀 수다. 난수가 없어 같은 사양은 같은 메시다. 부품마다 역할이 있어 `body`는 룩을, `trim`(캡)은 `material.trim` 금속을, `eye`는 검은 광택을, `plinth`(받침)은 검은 석재를 받는다. 룩이 없으면 `glossy`다.
 - `primitive`: `cube` `sphere` `torus` `monkey` `cylinder`. cube 말고는 부드럽게 셰이딩하고, monkey에는 서브디비전 2단, cylinder는 30° 기준 각도 스무딩이라 테두리가 산다.
 - `glb`: `bpy.ops.import_scene.gltf`로 읽는다(.gltf+사이드카, .glb 모두). 가장 긴 변이 2 × `scale`이 되게 맞추고 중심을 원점에 둔다.
 - `script`: 3d.json 옆의 파이썬 파일. Blender 안에서 실행되며 `build(scene, shot)`을 호출한다. `shot`은 기본값이 채워진 샷 사양이다. 피사체 오브젝트(하나 또는 리스트)를 돌려주면 그림자 판과 카메라 기준이 그 경계 상자를 따른다. `None`을 돌려주면 장면의 모든 메시를 피사체로 본다.

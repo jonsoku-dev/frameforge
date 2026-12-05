@@ -1,4 +1,4 @@
-"""Resolve and isolate generated audio output paths between the engine and external projects.
+"""Resolve and isolate generated audio and asset output paths between the engine and external projects.
 
 All containment and identity checks use real filesystem entities ((st_dev, st_ino) ancestor walks)
 rather than string path matching, matching scripts/audio-guard.mjs in Node.
@@ -12,6 +12,11 @@ import tempfile
 import unicodedata
 
 SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+GENERATED_SUBPATHS = {
+    'audio': ('public', 'audio', 'generated'),
+    'assets': ('public', 'assets', 'generated'),
+}
+SHARED_ASSET_CACHE_SLUGS = ('frameforge-scans',)
 MAX_SYMLINK_HOPS = 40
 _NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 _CI_CACHE = {}
@@ -240,15 +245,85 @@ def _same_owner(a, b):
     return False
 
 
+def _engine_generated_root(engine, category='audio'):
+    if category not in GENERATED_SUBPATHS:
+        raise ValueError(f'Unknown generated output category: {category!r}')
+    return os.path.join(os.path.realpath(engine), *GENERATED_SUBPATHS[category])
+
+
+def is_shared_asset_cache_slug(slug):
+    return str(slug) in SHARED_ASSET_CACHE_SLUGS
+
+
+def shared_cache_dir(engine, name):
+    """Return the validated engine-level shared cache directory `<engine>/.cache/<name>` without creating it."""
+    if not is_shared_asset_cache_slug(name):
+        raise SystemExit(f'Unknown shared asset cache name: {name!r}')
+    engine_root = os.path.realpath(engine)
+    cache_root = os.path.join(engine_root, '.cache')
+    if os.path.islink(cache_root):
+        raise SystemExit(f'Refusing to use symlinked shared cache root: {cache_root}')
+    if os.path.lexists(cache_root) and not os.path.isdir(cache_root):
+        raise SystemExit(f'Expected directory for shared cache root: {cache_root}')
+    target = os.path.join(cache_root, name)
+    if os.path.islink(target):
+        raise SystemExit(f'Refusing to use symlinked shared cache directory: {target}')
+    if os.path.lexists(target) and not os.path.isdir(target):
+        raise SystemExit(f'Expected directory for shared cache: {target}')
+    if not _is_within_entity(engine_root, target):
+        raise SystemExit(f'Shared cache directory escapes engine root: {target}')
+    return target
+
+
+def ensure_safe_cache_dir(engine, name):
+    """Create `<engine>/.cache/<name>` step-by-step without following symlinks and return its real path."""
+    target = shared_cache_dir(engine, name)
+    cache_root = os.path.dirname(target)
+    for folder in (cache_root, target):
+        if os.path.islink(folder):
+            raise SystemExit(f'Refusing to use symlinked shared cache directory: {folder}')
+        if not os.path.lexists(folder):
+            try:
+                os.mkdir(folder)
+            except FileExistsError:
+                pass
+        if os.path.islink(folder) or not os.path.isdir(folder):
+            raise SystemExit(f'Expected non-symlink directory for shared cache: {folder}')
+    return os.path.realpath(shared_cache_dir(engine, name))
+
+
+def shared_scan_gltf(engine):
+    """Canonical path to the cached CC0 scanned bust glTF under `<engine>/.cache/frameforge-scans/`."""
+    return os.path.join(shared_cache_dir(engine, 'frameforge-scans'), 'models', 'head', 'head.gltf')
+
+
+def has_safe_shared_scan(engine):
+    """True iff the shared CC0 scan glTF exists under `<engine>/.cache/frameforge-scans/` with no symlinks or hard links."""
+    cache = shared_cache_dir(engine, 'frameforge-scans')
+    if not os.path.isdir(cache):
+        return False
+    cur = os.path.realpath(cache)
+    for part in ('models', 'head'):
+        nxt = os.path.join(cur, part)
+        if os.path.islink(nxt) or not os.path.isdir(nxt):
+            return False
+        cur = os.path.realpath(nxt)
+    return is_safe_regular_file(cur, 'head.gltf')
+
+
 def _validate_filename(name):
     if not isinstance(name, str) or not name or name in ('.', '..') or '/' in name or '\\' in name or '\0' in name:
-        raise SystemExit(f'Invalid generated audio filename: {name!r}')
+        raise SystemExit(f'Invalid generated filename: {name!r}')
 
 
-def _check_not_engine_output(engine, path):
-    engine_out = os.path.join(os.path.realpath(engine), 'public', 'audio', 'generated')
-    if _is_within_entity(engine_out, path):
+def _check_not_engine_output(engine, path, category='audio'):
+    engine_audio = _engine_generated_root(engine, 'audio')
+    if _is_within_entity(engine_audio, path):
         raise SystemExit('External project generated audio cannot target the engine shared output.')
+    if category == 'assets':
+        engine_assets = _engine_generated_root(engine, 'assets')
+        if _is_within_entity(engine_assets, path):
+            raise SystemExit('External project generated assets cannot target the engine shared output.')
 
 
 def is_engine_project(engine, project_root):
@@ -324,31 +399,35 @@ def _owner_of_spec(engine, spec):
     return 'orphan', None
 
 
-def authorize_destination(engine, project_root, target_dir):
-    """Single policy authority for whether `target_dir` is an allowed generated-audio directory.
+def authorize_destination(engine, project_root, target_dir, category='audio'):
+    """Single policy authority for whether `target_dir` is an allowed generated output directory.
 
     Rules:
-    - Engine sample (project_root == engine): may write to <engine>/public/audio/generated or a non-symlink
+    - Engine sample (project_root == engine): may write to <engine>/public/<category>/generated or a non-symlink
       --out directory that does not target a separate Frameforge project.
     - Frameforge project (external or nested inside engine): target_dir must stay inside project_root without
-      symlinks, outside <engine>/public/audio/generated, and not inside a child nested project.
+      symlinks, outside <engine>/public/<category>/generated, and not inside a child nested project.
     - Orphan spec (project_root is None, --out only): target_dir must not be symlinked, must not lie inside
       the engine, and must not lie inside ANY Frameforge project.
     """
+    label = 'generated audio' if category == 'audio' else 'generated assets'
     engine_root = os.path.realpath(engine)
-    engine_out = os.path.join(engine_root, 'public', 'audio', 'generated')
+    engine_out = _engine_generated_root(engine_root, category)
+    engine_audio_out = _engine_generated_root(engine_root, 'audio')
     target_abs = os.path.abspath(target_dir)
 
     if _deepest_existing_info(target_abs)[2]:
-        raise SystemExit('Generated audio destination contains a symlink loop or excessive symlink chain.')
+        raise SystemExit(f'Generated {category} destination contains a symlink loop or excessive symlink chain.')
 
     if is_engine_project(engine_root, project_root):
         if os.path.islink(target_abs):
-            raise SystemExit('Refusing to use symlinked generated audio directory.')
+            raise SystemExit(f'Refusing to use symlinked {label} directory.')
+        if _is_within_entity(engine_root, target_abs) and _has_symlink_between(engine_root, target_abs):
+            raise SystemExit(f'Refusing to use symlinked {label} directory.')
         if not _is_within_entity(engine_out, target_abs):
             other_project = _find_project_at_or_above(target_abs, stop_at=engine_root, include_self=True)
             if other_project is not None:
-                raise SystemExit('Generated audio output cannot target another Frameforge project.')
+                raise SystemExit(f'Generated {category} output cannot target another Frameforge project.')
         return target_abs
 
     if project_root is not None:
@@ -361,133 +440,207 @@ def authorize_destination(engine, project_root, target_dir):
             or not _same_entity(real[1], proj_real)
             or _has_symlink_between(proj_real, target_abs)
         ):
-            raise SystemExit('Project generated audio path must stay within the project and contain no symlinks.')
-        if _is_within_entity(engine_out, target_abs):
-            raise SystemExit('External project generated audio cannot target the engine shared output.')
+            raise SystemExit(f'Project {label} path must stay within the project and contain no symlinks.')
+        if _is_within_entity(engine_out, target_abs) or _is_within_entity(engine_audio_out, target_abs):
+            raise SystemExit(f'External project {label} cannot target the engine shared output.')
         if _find_project_at_or_above(target_abs, stop_at=proj_real, include_self=True) is not None:
-            raise SystemExit('Project generated audio path cannot target a nested child project.')
+            raise SystemExit(f'Project {label} path cannot target a nested child project.')
         return target_abs
 
     # Orphan spec (--out only): must not be a symlink, must not enter engine, and must not enter any project.
     if os.path.islink(target_abs):
-        raise SystemExit('External project generated audio output cannot be a symlink.')
-    if _is_within_entity(engine_root, target_abs) or _is_within_entity(engine_out, target_abs):
-        raise SystemExit('External project generated audio cannot target the engine output.')
+        raise SystemExit(f'External project {label} output cannot be a symlink.')
+    if _is_within_entity(engine_root, target_abs) or _is_within_entity(engine_out, target_abs) or _is_within_entity(engine_audio_out, target_abs):
+        raise SystemExit(f'External project {label} cannot target the engine output.')
     if _find_project_at_or_above(target_abs, include_self=True) is not None:
-        raise SystemExit('External project generated audio --out cannot target another Frameforge project.')
+        raise SystemExit(f'External project {label} --out cannot target another Frameforge project.')
     return target_abs
+
+
+def resolve_generated_output(engine, spec, category='audio', explicit_out=None):
+    """Return (project_root, out_root) for generating audio or assets from `spec` using the single destination policy."""
+    owner_kind, owner_root = _owner_of_spec(engine, spec)
+    engine_out = _engine_generated_root(engine, category)
+
+    if explicit_out is not None:
+        out_abs = authorize_destination(engine, owner_root, explicit_out, category=category)
+        return owner_root, out_abs
+
+    if owner_kind == 'engine':
+        return owner_root, authorize_destination(engine, owner_root, engine_out, category=category)
+    if owner_kind == 'project':
+        default_out = os.path.join(owner_root, *GENERATED_SUBPATHS[category])
+        return owner_root, authorize_destination(engine, owner_root, default_out, category=category)
+
+    label = 'generated audio' if category == 'audio' else 'generated assets'
+    raise SystemExit(
+        f'External project {label} requires a Frameforge project (frameforge.json); refusing to write to the engine shared output.'
+    )
 
 
 def resolve_audio_output(engine, spec, explicit_out=None):
     """Return (project_root, out_root) for generating audio from `spec` using the single destination policy."""
-    owner_kind, owner_root = _owner_of_spec(engine, spec)
-    engine_out = os.path.join(os.path.realpath(engine), 'public', 'audio', 'generated')
-
-    if explicit_out is not None:
-        out_abs = authorize_destination(engine, owner_root, explicit_out)
-        return owner_root, out_abs
-
-    if owner_kind == 'engine':
-        return owner_root, authorize_destination(engine, owner_root, engine_out)
-    if owner_kind == 'project':
-        default_out = os.path.join(owner_root, 'public', 'audio', 'generated')
-        return owner_root, authorize_destination(engine, owner_root, default_out)
-
-    raise SystemExit(
-        'External project generated audio requires a Frameforge project (frameforge.json); refusing to write to the engine shared output.'
-    )
+    return resolve_generated_output(engine, spec, category='audio', explicit_out=explicit_out)
 
 
-def safe_generated_folder(engine, project_root, out_root, slug):
+def resolve_assets_output(engine, spec, explicit_out=None):
+    """Return (project_root, out_root) for generating assets from `spec` using the single destination policy."""
+    return resolve_generated_output(engine, spec, category='assets', explicit_out=explicit_out)
+
+
+def safe_generated_folder(engine, project_root, out_root, slug, category='audio'):
     """Validate and return `<out_root>/<slug>` through the same single destination policy."""
     if not SLUG_RE.fullmatch(str(slug)):
-        raise SystemExit(f'Invalid generated audio slug: {slug!r}')
-    authorize_destination(engine, project_root, out_root)
+        raise SystemExit(f'Invalid generated {category} slug: {slug!r}')
+    if category == 'assets' and is_shared_asset_cache_slug(slug):
+        raise SystemExit(f'Slug {slug!r} is reserved for the shared asset cache.')
+    authorize_destination(engine, project_root, out_root, category=category)
     target = os.path.join(os.path.abspath(out_root), slug)
-    return authorize_destination(engine, project_root, target)
+    return authorize_destination(engine, project_root, target, category=category)
 
 
-def safe_subdir(parent, name, engine=None, project_root=None, allow_engine=True):
+def ensure_safe_dir(engine, project_root, target_dir, category='audio'):
+    """Authorize and create `target_dir` step-by-step without following symlinks."""
+    target_abs = authorize_destination(engine, project_root, target_dir, category=category)
+    existing, tail, symlink_err = _deepest_existing_info(target_abs)
+    if symlink_err:
+        raise SystemExit(f'Generated {category} destination contains a symlink loop or excessive symlink chain.')
+    cur = existing
+    for part in tail:
+        _validate_filename(part)
+        nxt = os.path.join(cur, part)
+        if os.path.islink(nxt):
+            raise SystemExit(f'Refusing to follow symlinked generated {category} directory: {part}')
+        if not os.path.lexists(nxt):
+            try:
+                os.mkdir(nxt)
+            except FileExistsError:
+                pass
+        if os.path.islink(nxt) or not os.path.isdir(nxt):
+            raise SystemExit(f'Expected directory inside generated {category} path: {part}')
+        cur = os.path.realpath(nxt)
+    authorize_destination(engine, project_root, cur, category=category)
+    return cur
+
+
+def safe_subdir(parent, name, engine=None, project_root=None, allow_engine=True, category='audio'):
     """Validate and return a direct child directory `parent/name` without following symlinks."""
     _validate_filename(name)
     if os.path.islink(parent):
-        raise SystemExit(f'Refusing to use symlinked audio directory: {parent}')
+        raise SystemExit(f'Refusing to use symlinked {category} directory: {parent}')
     parent_real = os.path.realpath(parent)
     if engine is not None and not allow_engine:
-        _check_not_engine_output(engine, parent_real)
+        _check_not_engine_output(engine, parent_real, category=category)
     child = os.path.join(parent_real, name)
     if os.path.islink(child):
-        raise SystemExit(f'Refusing to follow symlinked audio subdirectory: {name}')
+        raise SystemExit(f'Refusing to follow symlinked {category} subdirectory: {name}')
     if os.path.lexists(child) and not os.path.isdir(child):
-        raise SystemExit(f'Expected directory inside generated audio folder: {name}')
+        raise SystemExit(f'Expected directory inside generated {category} folder: {name}')
     if not _is_within_entity(parent_real, child):
-        raise SystemExit(f'Audio subdirectory escapes generated audio folder: {name}')
+        raise SystemExit(f'Subdirectory escapes generated {category} folder: {name}')
     if engine is not None and not allow_engine:
-        _check_not_engine_output(engine, child)
+        _check_not_engine_output(engine, child, category=category)
     if engine is not None:
-        authorize_destination(engine, project_root, parent)
-        authorize_destination(engine, project_root, child)
+        authorize_destination(engine, project_root, parent, category=category)
+        authorize_destination(engine, project_root, child, category=category)
     return child
 
 
-def assert_safe_entry(folder, name, engine=None, allow_engine=True, reject_hardlinks=True):
+def ensure_safe_subdir(parent, name, engine=None, project_root=None, allow_engine=True, category='audio'):
+    """Validate and create a direct child directory `parent/name` without following symlinks."""
+    child = safe_subdir(parent, name, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
+    if not os.path.lexists(child):
+        try:
+            os.mkdir(child)
+        except FileExistsError:
+            pass
+    return safe_subdir(parent, name, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
+
+
+def safe_nested_file(root_dir, rel_path, engine=None, project_root=None, allow_engine=True, create_dirs=False, reject_hardlinks=True, category='assets'):
+    """Validate a POSIX relative file path inside `root_dir`, walking every segment without following symlinks.
+
+    Returns (parent_dir, filename, target_path). When `create_dirs` is False and an intermediate directory does not
+    exist yet, returns (None, filename, None) without creating anything (still rejecting any existing symlink along the prefix).
+    """
+    if not isinstance(rel_path, str) or not rel_path or rel_path.startswith('/') or '\\' in rel_path or '\0' in rel_path:
+        raise SystemExit(f'Invalid relative path inside generated {category} folder: {rel_path!r}')
+    parts = rel_path.split('/')
+    if any(not p or p in ('.', '..') for p in parts):
+        raise SystemExit(f'Invalid relative path inside generated {category} folder: {rel_path!r}')
+    if os.path.islink(root_dir):
+        raise SystemExit(f'Refusing to use symlinked {category} directory: {root_dir}')
+    cur = os.path.realpath(root_dir)
+    for part in parts[:-1]:
+        if create_dirs:
+            cur = ensure_safe_subdir(cur, part, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
+        else:
+            cur = safe_subdir(cur, part, engine=engine, project_root=project_root, allow_engine=allow_engine, category=category)
+            if not os.path.lexists(cur):
+                return None, parts[-1], None
+    filename = parts[-1]
+    target = assert_safe_entry(cur, filename, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
+    return cur, filename, target
+
+
+def assert_safe_entry(folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Ensure `folder/name` is not a symlink (valid or broken), is a regular file if present (optionally nlink==1), and stays within `folder`."""
     _validate_filename(name)
     if os.path.islink(folder):
-        raise SystemExit(f'Refusing to access symlinked audio directory: {folder}')
+        raise SystemExit(f'Refusing to access symlinked {category} directory: {folder}')
     folder_real = os.path.realpath(folder)
     if engine is not None and not allow_engine:
-        _check_not_engine_output(engine, folder_real)
+        _check_not_engine_output(engine, folder_real, category=category)
     target = os.path.join(folder_real, name)
     if os.path.islink(target):
-        raise SystemExit(f'Refusing to follow symlink inside generated audio directory: {name}')
+        raise SystemExit(f'Refusing to follow symlink inside generated {category} directory: {name}')
     if os.path.lexists(target):
         st = os.lstat(target)
         if not stat.S_ISREG(st.st_mode):
-            raise SystemExit(f'Expected regular file inside generated audio directory: {name}')
+            raise SystemExit(f'Expected regular file inside generated {category} directory: {name}')
         if reject_hardlinks and st.st_nlink > 1:
-            raise SystemExit(f'Refusing to access hard-linked file inside generated audio directory: {name}')
+            raise SystemExit(f'Refusing to access hard-linked file inside generated {category} directory: {name}')
         if not _is_within_entity(folder_real, target):
-            raise SystemExit(f'Generated audio file escapes its directory: {name}')
+            raise SystemExit(f'Generated {category} file escapes its directory: {name}')
     return target
 
 
-def is_safe_regular_file(folder, name, engine=None, allow_engine=True, reject_hardlinks=True):
+def is_safe_regular_file(folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Validate `folder/name` (rejecting symlinks and optionally hard links) and return True iff it exists as a regular file."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     return os.path.lexists(target)
 
 
-def open_in_dir(folder, name, mode='rb', encoding=None, engine=None, allow_engine=True, reject_hardlinks=True):
+def open_in_dir(folder, name, mode='rb', encoding=None, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Open an existing regular file inside `folder` without following symlinks (O_NOFOLLOW)."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     flags = os.O_RDONLY | _NOFOLLOW
     try:
         fd = os.open(target, flags)
     except OSError as error:
         if error.errno == errno.ELOOP:
-            raise SystemExit(f'Refusing to follow symlink inside generated audio directory: {name}')
+            raise SystemExit(f'Refusing to follow symlink inside generated {category} directory: {name}')
         raise
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            raise SystemExit(f'Expected regular file inside generated audio directory: {name}')
+            raise SystemExit(f'Expected regular file inside generated {category} directory: {name}')
         if reject_hardlinks and st.st_nlink > 1:
-            raise SystemExit(f'Refusing to access hard-linked file inside generated audio directory: {name}')
+            raise SystemExit(f'Refusing to access hard-linked file inside generated {category} directory: {name}')
     except BaseException:
         os.close(fd)
         raise
     return os.fdopen(fd, mode, encoding=encoding)
 
 
-def write_text_in_dir(folder, name, content, engine=None, allow_engine=True, reject_hardlinks=True):
+def write_text_in_dir(folder, name, content, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Atomically write UTF-8 text to `folder/name`, refusing symlinks (valid or broken) at `folder/name`."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     fd, tmp_path = tempfile.mkstemp(dir=os.path.realpath(folder), prefix=f'.{name}.tmp-')
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(content)
-        assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+        assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
         os.replace(tmp_path, target)
     except BaseException:
         try:
@@ -498,18 +651,36 @@ def write_text_in_dir(folder, name, content, engine=None, allow_engine=True, rej
     return target
 
 
-def replace_in_dir(src_tmp, folder, name, engine=None, allow_engine=True, reject_hardlinks=True):
+def write_bytes_in_dir(folder, name, content, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
+    """Atomically write raw bytes to `folder/name`, refusing symlinks (valid or broken) at `folder/name`."""
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.realpath(folder), prefix=f'.{name}.tmp-')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(content)
+        assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
+        os.replace(tmp_path, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return target
+
+
+def replace_in_dir(src_tmp, folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Atomically move `src_tmp` to `folder/name`, refusing pre-existing symlinks (or hard links) at `folder/name`."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     if os.path.islink(src_tmp):
         raise SystemExit(f'Refusing to publish symlink temporary file: {src_tmp}')
     os.replace(src_tmp, target)
     return target
 
 
-def remove_in_dir(folder, name, engine=None, allow_engine=True, reject_hardlinks=True):
+def remove_in_dir(folder, name, engine=None, allow_engine=True, reject_hardlinks=True, category='audio'):
     """Remove `folder/name` if it exists as a regular file, refusing symlinks (valid or broken)."""
-    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks)
+    target = assert_safe_entry(folder, name, engine=engine, allow_engine=allow_engine, reject_hardlinks=reject_hardlinks, category=category)
     if os.path.lexists(target):
         os.unlink(target)
 

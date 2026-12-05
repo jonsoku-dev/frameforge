@@ -221,10 +221,10 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 | `film_files` | `films/<slug>/` 안의 파일 목록·읽기·쓰기·단일 파일 삭제. 절대 경로, `..`, 심볼릭 링크, 폴더 삭제는 거부 |
 | `brief_check`, `lint` | 브리프 검사, 결정성 린트 |
 | `score` | `audio.json`으로 `<프로젝트>/public/audio/generated/<slug>/`(엔진 샘플은 엔진 경로)에 음악과 효과음 생성 |
-| `art` | `assets.json`으로 그림 에셋 해결(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
+| `art` | `assets.json`으로 `<프로젝트>/public/assets/generated/<slug>/`(엔진 샘플은 엔진 경로)에 그림 에셋 해결 |
 | `voice` | `narration.json`으로 `<프로젝트>/public/audio/generated/<slug>/`(엔진 샘플은 엔진 경로)에 나레이션 음성과 `narration.timing.json` 생성 |
-| `blender` | `3d.json`의 샷을 헤드리스 Blender로 PNG 시퀀스 렌더(`frames`로 `a-b` 구간 지정 가능, 생성물은 엔진 공용 `public/assets/generated/<slug>/3d/`에 기록) |
-| `models` | `models.json`의 Poly Haven CC0 모델·HDRI·텍스처 내려받기와 `models.lock.json` 고정(생성물은 엔진 공용 `public/assets/generated/<slug>/`에 기록) |
+| `blender` | `3d.json`의 샷을 헤드리스 Blender로 `<프로젝트>/public/assets/generated/<slug>/3d/`(엔진 샘플은 엔진 경로)에 PNG 시퀀스 렌더(`frames`로 `a-b` 구간 지정 가능, 기본 흉상 CC0 스캔은 엔진 `.cache/frameforge-scans/` 공유) |
+| `models` | `models.json`의 Poly Haven CC0 모델·HDRI·텍스처를 `<프로젝트>/public/assets/generated/<slug>/`(엔진 샘플은 엔진 경로)에 내려받고 사양 옆 `models.lock.json`에 고정 |
 | `audio_snapshot_prepare` | 지정된 프로젝트 WAV 전체를 읽어 명시한 새 매니페스트를 만듦(POSIX 전용, 출처와 현재 소스 일치는 미검증) |
 | `render` | 전체나 프레임 구간을 `<프로젝트>/renders/`의 MP4로. 경로와 렌더러 JSON 요약을 돌려주고 진행 알림을 보냄. 기본 60분 뒤 중단 |
 | `contact_sheet`, `still` | 여러 프레임 시트, 한 프레임(기본 0.5배)을 PNG 이미지로 돌려줌 |

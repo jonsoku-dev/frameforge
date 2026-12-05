@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process';
 import {existsSync, statSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {downloadRemote} from '../../scripts/video-frames.mjs';
-import {isWithinEntity, projectPublicMedia, rejectSharedAudio} from '../../scripts/audio-guard.mjs';
+import {externalProject, isWithinEntity, parseGeneratedAssetPath, projectPublicMedia, rejectSharedAudio, sharedGeneratedAsset} from '../../scripts/audio-guard.mjs';
 import type {Plugin} from 'vite';
 
 type Probe = {streams?: {codec_type?: string; width?: number; height?: number; duration?: string; tags?: {rotate?: string}; side_data_list?: {rotation?: number}[]}[]; format?: {duration?: string}};
@@ -19,13 +19,22 @@ export async function readMediaMetadata(publicDirectory: string, src: string): P
     try { path = decodeURIComponent(src.split(/[?#]/)[0]!); } catch { return {error: `malformed src ${src}`, status: 400}; }
     try {
       const engineRoot = dirname(resolve(publicDirectory));
-      const projectFile = projectPublicMedia(engineRoot, src);
-      if (projectFile) {
-        target = projectFile;
+      const parsedGen = parseGeneratedAssetPath(engineRoot, src);
+      if (parsedGen?.isShared) {
+        const shared = sharedGeneratedAsset(engineRoot, src);
+        if (!shared) return {error: `no file public${path}`, status: 404};
+        target = shared.file;
       } else {
-        target = resolve(publicDirectory, '.' + path);
-        rejectSharedAudio(engineRoot, target);
-        if (!isWithinEntity(publicDirectory, target)) return {error: `src ${src} escapes public/`, status: 400};
+        const projectFile = projectPublicMedia(engineRoot, src);
+        if (projectFile) {
+          target = projectFile;
+        } else if (parsedGen && externalProject(engineRoot)) {
+          return {error: `no file public${path}`, status: 404};
+        } else {
+          target = resolve(publicDirectory, '.' + path);
+          rejectSharedAudio(engineRoot, target);
+          if (!isWithinEntity(publicDirectory, target)) return {error: `src ${src} escapes public/`, status: 400};
+        }
       }
     } catch (error) { return {error: String(error instanceof Error ? error.message : error), status: 403}; }
     if (!existsSync(target) || !statSync(target).isFile()) return {error: `no file public${path}`, status: 404};

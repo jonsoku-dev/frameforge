@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 변경
+
+- **외부 프로젝트별 생성 이미지·벡터·3D·지도 격리** 외부 프로젝트에서 `art`, `blender`(`blender_scene.py`, `blender_studio.py` 포함), `models`, `geo`와 일반 렌더의 `assets.json` 자동 해결이 엔진 공용 경로 대신 `<project>/public/assets/generated/<slug>/`에 쓰고(잠금 파일 `models.lock.json`, `geo.lock.json`은 사양 옆 유지), 스튜디오와 렌더의 `/assets/generated/<slug>/...` 주소도 그 프로젝트 경로에서만 읽도록 고칩니다. 소유자 판정, 대상 허용, 심볼릭 링크·하드 링크 거부는 음향과 같은 공통 가드(`scripts/assets/audio_guard.py`, `scripts/audio-guard.mjs`)를 함께 씁니다. 생성물에 필요한 형식(정리된 SVG, glTF/GLB와 부속 파일, HDR/EXR, GeoJSON, 매니페스트 JSON)은 `assets/generated/` 아래에 한해 허용하며 프로젝트 `public/` 일반 경로의 임의 HTML·스크립트·SVG 제한은 유지합니다. 공용 CC0 스캔 흉상 캐시(`frameforge-scans`)는 엔진의 gitignore된 `.cache/frameforge-scans/`에 저장하고 `blender.py` 실행이 추적 파일 `scripts/assets/scans/models.lock.json`을 덮어쓰지 않도록 분리했습니다(엔진에서 `models.py scripts/assets/scans/models.json`을 직접 실행하는 잠금 갱신 흐름은 유지).
+
 ## [0.2.0] - 2026-12-05
 
 ### 추가
