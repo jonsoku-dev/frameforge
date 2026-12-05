@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 // @ts-expect-error the renderer is plain ESM without types
-import {AUDIO, encodeArgs, outputFormat, videoArgs} from '../scripts/render.mjs';
+import {AUDIO, encodeArgs, outputFormat, renderMedia, videoArgs} from '../scripts/render.mjs';
 // @ts-expect-error plain ESM without types
 import {parseLoudnorm, parseSilences, silenceReport} from '../scripts/silence-detect.mjs';
 import {checkTable, ENGINE, summarize} from '../bin/frameforge.mjs';
@@ -48,6 +48,20 @@ test('render --frames rejects PNG sequence paths before starting the render', ()
     assert.equal(run.status, 1);
     assert.match(run.stderr, /--frames requires a single \.png contact sheet path/);
   }
+});
+
+test('existing PNG outputs tell the caller how to retry and preserve the file', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'frameforge-png-output-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const png = join(folder, '00030.png');
+  writeFileSync(png, 'previous');
+  const input = {serveUrl: 'http://127.0.0.1:1/', composition: 'Unused'};
+  await assert.rejects(renderMedia({...input, outputLocation: png, frames: [30]}), /Choose a new PNG path or frame folder/);
+  await assert.rejects(renderMedia({...input, outputLocation: folder + '/', frameRange: [30, 30]}), /Choose a new PNG path or frame folder/);
+  assert.equal(readFileSync(png, 'utf8'), 'previous');
+  const mp4 = join(folder, 'saved.mp4');
+  writeFileSync(mp4, 'previous video');
+  await assert.rejects(renderMedia({...input, outputLocation: mp4}), {message: `Output already exists: ${mp4}`});
 });
 
 test('ffmpeg video arguments per codec: h264 unchanged, vp9 and prores carry alpha pixel formats, gif runs palettegen then paletteuse', () => {

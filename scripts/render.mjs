@@ -37,6 +37,7 @@ const CODECS = {
 };
 export const AUDIO = {aac: ['-c:a', 'aac', '-b:a', '192k'], opus: ['-c:a', 'libopus', '-b:a', '160k'], pcm: ['-c:a', 'pcm_s16le'], none: []};
 const isPngSequence = output => output.endsWith('/') || /%0\d+d/.test(basename(output));
+const imageOutputExists = file => new Error(`Output already exists: ${file}. Choose a new PNG path or frame folder, or move the existing PNG before retrying.`);
 
 function requireContactSheetFile(output) {
   if (!/\.png$/i.test(output) || isPngSequence(output)) {
@@ -435,7 +436,10 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
   // A sequence writes <folder>/<frame>.png (or the given %0Nd pattern) and refuses to overwrite the first frame.
   const sequencePattern = format?.sequence ? (outputLocation.endsWith('/') ? join(outputLocation, '%05d.png') : outputLocation) : null;
   const sequenceFile = frame => sequencePattern.replace(/%0(\d+)d/, (_, width) => String(frame).padStart(Number(width), '0'));
-  if (existsSync(resolve(sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation))) throw new Error(`Output already exists: ${sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation}`);
+  const firstOutput = sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation;
+  if (existsSync(resolve(firstOutput))) {
+    throw frames || sequencePattern ? imageOutputExists(firstOutput) : new Error(`Output already exists: ${firstOutput}`);
+  }
   const url = new URL(serveUrl);
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('The local renderer accepts loopback serveUrl only.');
   const chrome = process.env.CHROME_PATH || [
@@ -463,6 +467,10 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       ? {status: 'NOT_VERIFIED', reason: 'Partial render does not analyze frames outside the selected range.'}
       : undefined;
     const wanted = frames ?? Array.from({length: to - from + 1}, (_, index) => from + index);
+    if (sequencePattern) {
+      const existing = wanted.find(frame => existsSync(resolve(sequenceFile(frame))));
+      if (existing !== undefined) throw imageOutputExists(sequenceFile(existing));
+    }
     const wantedSet = idempotentFrames && new Set(wanted);
     if (idempotentFrames?.some(frame => !wantedSet.has(frame))) throw new Error('idempotentFrames must be included in the rendered frames.');
     const probe = checkIdempotent ? [...new Set(idempotentFrames ?? [wanted[0], wanted[Math.floor(wanted.length / 2)], wanted.at(-1)])] : undefined;
@@ -582,6 +590,9 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       if (audioSnapshot && snapshotDigest(audioSnapshot.fd) !== audioSnapshot.sha256) throw new Error('Audio snapshot changed during encoding.');
       // Same-filesystem hard links publish complete files atomically and refuse overwrite; HLS segments land before the playlist that names them.
       if (!sequencePattern) for (const file of (await readdir(staging)).sort((a, b) => Number(a === basename(staged)) - Number(b === basename(staged)))) await link(join(staging, file), join(outDir, file));
+    } catch (error) {
+      if ((frames || sequencePattern) && error.code === 'EEXIST') throw imageOutputExists(error.dest ?? firstOutput);
+      throw error;
     } finally { await rm(staging, {recursive: true, force: true}); }
     const identicalFrames = results.reduce((sum, item) => sum + item.identical, 0);
     return {outputLocation: resolve(sequencePattern ?? outputLocation), composition: selected, frames: wanted.length, chunks: chunks.length, identicalFrames, identicalShare: Math.round(identicalFrames / wanted.length * 1000) / 1000, ...(format ? {format: {container: format.container, codec: format.codec, pixFmt: format.pixFmt, audio: format.audio, width: size.width, height: size.height}} : {}), auditFindings: findings.length, ...(audioContext ? {audioContext} : {}), ...(audioMaster ? {audioMaster} : {}), ...(checkIdempotent ? {idempotent: true, idempotentFrames: probe} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, composition: audioSnapshot.composition, fps: audioSnapshot.fps, durationInFrames: audioSnapshot.durationInFrames, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})};
