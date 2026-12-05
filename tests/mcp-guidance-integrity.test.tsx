@@ -1,6 +1,7 @@
-// Checks: read_skill names, docs/* MCP preamble, explicit MCP-tool slots (table column, MCP tool/도구, prefix, on-MCP-host, prompt steps), and clone-only markers per clause/fence/row.
-// Does not check: generic prose verbs/identifiers outside explicit MCP-tool slots, unmarked clone-only commands joined by a comma after a clone-only marker in the same clause,
-// or bogus tool names hidden inside parenthetical notes of an MCP tool table column.
+// Checks backticked snake_case identifiers against live MCP tool names, input argument names, and the allowlist below.
+// Checks single-word tool names in explicit MCP slots, plus read_skill names, docs/* preambles, and clone-only markers.
+// Limits: single-word tools outside those slots (including parenthetical notes in MCP tool table cells)
+// and unmarked clone-only commands joined by a comma after a clone-only marker in the same clause escape detection.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync} from 'node:fs';
@@ -21,6 +22,30 @@ const NON_SKILL_FRAMEFORGE_IDS = new Set([
   'frameforge-maker',
   'frameforge-reviewer',
   'frameforge-mcp',
+]);
+const MCP_TOOL_PREFIX = 'mcp__plugin_frameforge_frameforge__';
+const NON_TOOL_IDENTIFIERS = new Set([
+  // MCP workflow prompt IDs and a Codex MCP config key.
+  'make_explainer', 'make_motion_film', 'tool_timeout_sec',
+  // Engine dependency directory.
+  'node_modules',
+  // Map data properties and example Poly Haven asset IDs.
+  'adm0_a3', 'iso_a2', 'iso_a3', 'name_ko', 'name_long',
+  'ceramic_vase_01', 'horse_statue_01', 'marble_bust_01', 'rubber_duck_toy', 'vintage_pocket_watch',
+  // Blender helpers and properties referenced by the 3D guide.
+  'camera_pose', 'subject_pose', 'sweep_level', 'material_index', 'taa_render_samples',
+  // GLSL uniforms in the generative recipes and shader API.
+  'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
+  'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
+  'u_seed', 'u_shape', 'u_slices', 'u_soft', 'u_speed', 'u_spin', 'u_style', 'u_tilt', 'u_time', 'u_zoom',
+  // Fields printed by score-report.py.
+  'crest_db', 'dip_db', 'loudest_second', 'over_before_db', 'over_rest_db', 'peak_db', 'peak_dbfs',
+  'pre_gap_ms', 'rms_db', 'rms_follows_energy', 'rms_per_second', 'transient_db',
+  // Finding codes reported by caption/render, seam, and narration checks.
+  'contrast_low', 'corner_hud', 'element_cropped', 'subject_overlaps_text', 'text_overlap',
+  'seam_axis_swap', 'seam_dead_beat', 'seam_mirrored_vector', 'seam_no_motion_data', 'seam_pingpong',
+  'seam_speed_mismatch', 'seam_unmeasured',
+  'embed_adjacent', 'line_empty', 'line_overlap', 'line_past_end', 'line_too_fast', 'scene_inside_line', 'voice_missing',
 ]);
 const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bnpx\s+tsc\b/g, label: 'npx tsc'},
@@ -88,18 +113,33 @@ function extractBacktickedTools(fragment: string): string[] {
 /** Validates skills, references, prompts, agents, and commands against live `read_skill` names and MCP `tools/list`. */
 export function validateGuidanceTexts(
   entries: GuidanceEntry[],
-  {skillNames, toolNames, promptNames = new Set<string>()}: {skillNames: ReadonlySet<string>; toolNames: ReadonlySet<string>; promptNames?: ReadonlySet<string>},
+  {skillNames, toolNames, argumentNames = new Set<string>(), promptNames = new Set<string>()}: {
+    skillNames: ReadonlySet<string>;
+    toolNames: ReadonlySet<string>;
+    argumentNames?: ReadonlySet<string>;
+    promptNames?: ReadonlySet<string>;
+  },
 ): string[] {
   const errors: string[] = [];
   for (const {source, text} of entries) {
+    for (const [index, line] of text.split('\n').entries()) {
+      for (const [, , name] of line.matchAll(/(?<!`)(`+)[ \t]*([a-z][a-z0-9]*_[a-z0-9_]+)[ \t]*\1(?!`)/g)) {
+        if (name.startsWith(MCP_TOOL_PREFIX)) {
+          const tool = name.slice(MCP_TOOL_PREFIX.length);
+          if (!toolNames.has(tool)) errors.push(`${source}:${index + 1}: MCP tool "${tool}" is not in tools/list`);
+        } else if (!toolNames.has(name) && !argumentNames.has(name) && !NON_TOOL_IDENTIFIERS.has(name)) {
+          errors.push(`${source}:${index + 1}: unknown snake_case identifier "${name}" (not an MCP tool, argument, or allowlisted term)`);
+        }
+      }
+    }
     // Strip YAML frontmatter when checking body lines, while still checking frontmatter `tools:` separately.
     const fm = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
     if (fm) {
       const toolsLine = /^tools:\s*(.+)$/m.exec(fm[1]);
       if (toolsLine) {
         for (const raw of toolsLine[1].split(',').map(item => item.trim()).filter(Boolean)) {
-          if (raw.startsWith('mcp__plugin_frameforge_frameforge__')) {
-            const tool = raw.slice('mcp__plugin_frameforge_frameforge__'.length);
+          if (raw.startsWith(MCP_TOOL_PREFIX)) {
+            const tool = raw.slice(MCP_TOOL_PREFIX.length);
             if (!toolNames.has(tool)) errors.push(`${source}: frontmatter MCP tool "${tool}" not in tools/list`);
           }
         }
@@ -134,42 +174,7 @@ export function validateGuidanceTexts(
         mcpToolColIndex = -1;
       }
 
-      // 1. Disallow relative/file-path references and markdown file links to skills or repo docs.
-      for (const m of line.matchAll(/\.\.\/[a-zA-Z0-9_./-]+\.md/g)) {
-        errors.push(`${loc}: relative markdown path "${m[0]}" must use a read_skill name`);
-      }
-      for (const m of line.matchAll(/\breferences\/[a-zA-Z0-9_.-]+\.md/g)) {
-        errors.push(`${loc}: relative reference path "${m[0]}" must use a read_skill name`);
-      }
-      for (const m of line.matchAll(/\bdocs\/[a-zA-Z0-9_./-]+\.md\b/g)) {
-        errors.push(`${loc}: repository doc path "${m[0]}" must use a read_skill docs/<name> id`);
-      }
-      for (const m of line.matchAll(/\bskills\/frameforge-[a-z0-9_./-]+/g)) {
-        if (m[0] === 'skills/frameforge-*' || m[0] === 'skills/frameforge-*/') continue;
-        errors.push(`${loc}: repository skill path "${m[0]}" must use a read_skill name`);
-      }
-      for (const m of line.matchAll(/\]\(([^)]+\.md)\)/g)) {
-        errors.push(`${loc}: markdown file link "${m[1]}" must use a read_skill name`);
-      }
-      for (const m of line.matchAll(/\b([a-zA-Z0-9_-]+\.md)\b/g)) {
-        if (!FILM_LOCAL_MD.has(m[1])) {
-          errors.push(`${loc}: bare markdown filename "${m[1]}" must use a read_skill name`);
-        }
-      }
-
-      // 2. Every read_skill id (explicit or backticked) must resolve in `skillNames`.
-      for (const m of line.matchAll(/\bread_skill\s+(?:with\s+`?name:\s*"?)?([a-z0-9-]+(?:\/[a-z0-9-]+)?)/g)) {
-        const ref = m[1]!;
-        if (ref === 'with' || ref === 'name' || ref === 'by') continue;
-        if (!skillNames.has(ref)) errors.push(`${loc}: read_skill target "${ref}" is not in read_skill list`);
-      }
-      for (const m of line.matchAll(/`((?:frameforge-[a-z0-9-]+|docs)(?:\/[a-z0-9-]+)?)`/g)) {
-        const ref = m[1]!;
-        if (NON_SKILL_FRAMEFORGE_IDS.has(ref)) continue;
-        if (!skillNames.has(ref)) errors.push(`${loc}: referenced guidance "${ref}" is not in read_skill list`);
-      }
-
-      // 3. Every explicitly marked MCP tool (prefix, MCP tool/도구 label, on-MCP-host slot, table column, or prompt step) must exist in `tools/list`.
+      // Every explicitly marked MCP tool (prefix, MCP tool/도구 label, on-MCP-host slot, table column, or prompt step) must exist in `tools/list`.
       if (!inFence) {
         const checkTool = (name: string, kind: string) => {
           if (!toolNames.has(name) && !promptNames.has(name)) {
@@ -179,7 +184,7 @@ export function validateGuidanceTexts(
         for (const m of line.matchAll(/mcp__plugin_frameforge_frameforge__([a-z0-9_]+)/g)) {
           if (!toolNames.has(m[1]!)) errors.push(`${loc}: MCP tool "${m[1]}" is not in tools/list`);
         }
-        for (const m of line.matchAll(/\bMCP(?:\s+(?:tools?|도구)|:)\s+((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
+        for (const m of line.matchAll(/\bMCP(?:\s+(?:tools?|도구(?:로|인)?)(?:\s+|:\s*)|:\s*)((?:`[a-z][a-z0-9_]*`(?:\s*(?:,|\/|\band\b|\bor\b)\s*)?)+)/g)) {
           for (const name of extractBacktickedTools(m[1]!)) checkTool(name, 'MCP tool');
         }
         // Catch "`tool` MCP tool" / "`tool` MCP 도구" (excluding explicit negations like "no MCP `geo` tool" and "`frameforge` MCP tool `read_skill`").
@@ -188,7 +193,7 @@ export function validateGuidanceTexts(
           const before = line.slice(Math.max(0, at - 24), at);
           const after = line.slice(at + m[0].length);
           if (/\b(?:no|not\s+an?|without\s+(?:an?\s+)?)\s*(?:MCP\s+)?$/i.test(before)) continue;
-          if (/^\s+`[a-z][a-z0-9_]*`/.test(after)) continue;
+          if (/^(?:로|인)?(?:\s+|:\s*)`[a-z][a-z0-9_]*`/.test(after)) continue;
           checkTool(m[1]!, 'MCP tool');
         }
         // Catch "`tool` ... on MCP hosts" (single or slash/comma-separated tools; skip sub-action arg like "`film_files` `delete` on MCP hosts").
@@ -218,7 +223,45 @@ export function validateGuidanceTexts(
         }
       }
 
-      // 4. Every clone-only CLI command or flag must carry a clone-only marker on its own command/clause (not merely earlier on the same line).
+      // The MCP preamble covers repository paths and clone-only commands in served engine docs.
+      if (source.startsWith('docs/')) continue;
+
+      // Disallow relative/file-path references and markdown file links to skills or repo docs.
+      for (const m of line.matchAll(/\.\.\/[a-zA-Z0-9_./-]+\.md/g)) {
+        errors.push(`${loc}: relative markdown path "${m[0]}" must use a read_skill name`);
+      }
+      for (const m of line.matchAll(/\breferences\/[a-zA-Z0-9_.-]+\.md/g)) {
+        errors.push(`${loc}: relative reference path "${m[0]}" must use a read_skill name`);
+      }
+      for (const m of line.matchAll(/\bdocs\/[a-zA-Z0-9_./-]+\.md\b/g)) {
+        errors.push(`${loc}: repository doc path "${m[0]}" must use a read_skill docs/<name> id`);
+      }
+      for (const m of line.matchAll(/\bskills\/frameforge-[a-z0-9_./-]+/g)) {
+        if (m[0] === 'skills/frameforge-*' || m[0] === 'skills/frameforge-*/') continue;
+        errors.push(`${loc}: repository skill path "${m[0]}" must use a read_skill name`);
+      }
+      for (const m of line.matchAll(/\]\(([^)]+\.md)\)/g)) {
+        errors.push(`${loc}: markdown file link "${m[1]}" must use a read_skill name`);
+      }
+      for (const m of line.matchAll(/\b([a-zA-Z0-9_-]+\.md)\b/g)) {
+        if (!FILM_LOCAL_MD.has(m[1])) {
+          errors.push(`${loc}: bare markdown filename "${m[1]}" must use a read_skill name`);
+        }
+      }
+
+      // Every read_skill id (explicit or backticked) must resolve in `skillNames`.
+      for (const m of line.matchAll(/\bread_skill\s+(?:with\s+`?name:\s*"?)?([a-z0-9-]+(?:\/[a-z0-9-]+)?)/g)) {
+        const ref = m[1]!;
+        if (ref === 'with' || ref === 'name' || ref === 'by') continue;
+        if (!skillNames.has(ref)) errors.push(`${loc}: read_skill target "${ref}" is not in read_skill list`);
+      }
+      for (const m of line.matchAll(/`((?:frameforge-[a-z0-9-]+|docs)(?:\/[a-z0-9-]+)?)`/g)) {
+        const ref = m[1]!;
+        if (NON_SKILL_FRAMEFORGE_IDS.has(ref)) continue;
+        if (!skillNames.has(ref)) errors.push(`${loc}: referenced guidance "${ref}" is not in read_skill list`);
+      }
+
+      // Every clone-only CLI command or flag must carry a clone-only marker on its own command/clause (not merely earlier on the same line).
       if (inFence) {
         for (const {pattern, label, flag} of CLONE_ONLY_COMMANDS) {
           pattern.lastIndex = 0;
@@ -287,18 +330,21 @@ test('all skill, reference, prompt, agent, and command references resolve via re
 
     const toolList = (await client.listTools()).tools;
     const toolNames = new Set(toolList.map(tool => tool.name));
+    const argumentNames = new Set(toolList.flatMap(tool => Object.keys(tool.inputSchema.properties ?? {})));
     const skillList = JSON.parse(body(await call('read_skill'))) as string[];
     const skillNames = new Set(skillList);
 
     // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
     const docNames = skillList.filter(name => name.startsWith('docs/'));
     assert.ok(docNames.length >= 13, `expected at least 13 docs/* entries, got ${docNames.length}`);
+    const entries: GuidanceEntry[] = [];
     for (const name of skillList) {
       const res = await call('read_skill', {name});
       assert.equal(res.isError, false, `read_skill(${name}) failed: ${body(res)}`);
       const text = body(res);
       assert.ok(text.trim().length > 0, `read_skill(${name}) returned empty content`);
       if (name.startsWith('docs/')) {
+        entries.push({source: name, text});
         assert.match(text, /^> \*\*Note for MCP-only hosts:\*\*/);
         assert.match(text.split('\n')[0]!, /repository-clone/i);
         assert.match(text.split('\n')[0]!, /frameforge-best-practices/);
@@ -309,7 +355,6 @@ test('all skill, reference, prompt, agent, and command references resolve via re
       }
     }
 
-    const entries: GuidanceEntry[] = [];
     for (const dir of ['skills', 'agents', 'commands']) {
       for (const file of walkMarkdown(join(ENGINE, dir))) {
         entries.push({source: relative(ENGINE, file), text: readFileSync(file, 'utf8')});
@@ -323,7 +368,7 @@ test('all skill, reference, prompt, agent, and command references resolve via re
       entries.push({source: `prompt:${prompt.name}`, text});
     }
 
-    const errors = validateGuidanceTexts(entries, {skillNames, toolNames, promptNames});
+    const errors = validateGuidanceTexts(entries, {skillNames, toolNames, argumentNames, promptNames});
     assert.deepEqual(errors, [], `guidance integrity failures:\n${errors.join('\n')}`);
 
     // Verify font guidance unification and factual accuracy against engine behavior.
@@ -405,19 +450,32 @@ test('guidance validator fails on unresolved refs, nonexistent single-word or sn
   const labelAndPromptErrors = validateGuidanceTexts(
     [
       {source: 'synthetic/ko.md', text: 'MCP 도구 `bogus_ko` 또는 `ghost_ko` MCP 도구를 호출한다.'},
+      {source: 'synthetic/labels.md', text: 'MCP tools: `fakecolon`\nMCP 도구로 `fakeparticle`를 실행하고 MCP 도구인 `fakepredicate`를 호출한다.'},
       {source: 'prompt:sample', text: '1. Run bogus_step and call ghostcmd.\n'},
     ],
     {skillNames, toolNames},
   );
   assert.ok(labelAndPromptErrors.some(e => e.includes('bogus_ko')), `expected Korean MCP 도구 error, got: ${labelAndPromptErrors.join('; ')}`);
   assert.ok(labelAndPromptErrors.some(e => e.includes('ghost_ko')), `expected trailing Korean MCP 도구 error, got: ${labelAndPromptErrors.join('; ')}`);
+  for (const name of ['fakecolon', 'fakeparticle', 'fakepredicate']) {
+    assert.ok(labelAndPromptErrors.some(e => e.includes(`MCP tool "${name}"`)), `expected explicit label error for ${name}`);
+  }
   assert.ok(labelAndPromptErrors.some(e => e.includes('bogus_step')), `expected prompt step snake_case error, got: ${labelAndPromptErrors.join('; ')}`);
   assert.ok(labelAndPromptErrors.some(e => e.includes('ghostcmd')), `expected prompt step verb error, got: ${labelAndPromptErrors.join('; ')}`);
+
+  const identifierErrors = validateGuidanceTexts(
+    [{source: 'docs/synthetic', text: 'The `video_frames` tool takes `sample_arg`. Reports use `line_overlap`.\nInspect with ``missing_frames``.'}],
+    {skillNames, toolNames, argumentNames: new Set(['sample_arg'])},
+  );
+  assert.deepEqual(identifierErrors, [
+    'docs/synthetic:2: unknown snake_case identifier "missing_frames" (not an MCP tool, argument, or allowlisted term)',
+  ]);
 
   // Normal prose citing engine JS helpers or CLI binaries must pass (no false positives).
   const proseErrors = validateGuidanceTexts(
     [
       {source: 'synthetic/prose.md', text: 'Call `interpolate` or `spring` with the current frame.\nOn a repository clone, run `ffmpeg` to inspect streams.\n'},
+      {source: 'synthetic/labels.md', text: 'Use the `frameforge` MCP tool: `check`. `frameforge` MCP 도구인 `check`를 실행한다.'},
     ],
     {skillNames, toolNames},
   );
