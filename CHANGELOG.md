@@ -7,12 +7,16 @@
 ### 추가
 
 - 스타일 카탈로그와 `frameforge-styles` 스킬을 추가했습니다(스킬 18개). CLI `frameforge style list|get|search`와 MCP `style_list`, `style_get`으로 조회할 수 있습니다. `style get`과 `style_get`은 키트 조각의 설명, 타입, 기본값을 보여 줍니다.
-- `/frameforge:make [style] <subject>`와 MCP 제작 프롬프트에서 스타일 이름이나 번호를 지정할 수 있습니다. CLI `frameforge new <slug> --style <id>`와 MCP `film_new`의 `style`은 키트와 기본 길이가 설정된 작품을 만듭니다.
+- `/frameforge:make [style] <subject>`와 MCP 제작 프롬프트에서 스타일 이름이나 번호를 지정할 수 있습니다. CLI `frameforge new <slug> --style <id>`와 MCP `film_new`의 `style`은 키트, 기본 길이, 스타일에 맞는 `audio.json`과 재생 코드를 만듭니다.
 - `springTokens`에 gentle, quick, bouncy, slow 스프링을 제공합니다.
 
 ### 변경
 
-- 필수 제작 지침을 `frameforge-create`에 모았습니다. 전체 렌더의 `--concurrency 4` 사용, 글리프가 모두 있는 글꼴 선택, `audio.json`의 무드와 효과음 합성 프리셋을 안내합니다.
+- 필수 제작 경로의 진입점 6개를 합쳐 8,000자 이내로 유지합니다. `frameforge-create`에서 외부 프로젝트 명령, 시작 음악, 대표 스틸, 저장 MP4 검사를 안내합니다.
+- 페이퍼 컷아웃에 하늘 팔레트 네 가지와 세로 시차 설정을 추가했습니다. 글로우 스케치의 배경 그라디언트와 벤토 막대 차트의 뷰박스·글자 크기를 조절할 수 있습니다.
+- `style get`과 `style_get`은 열거형 인자의 실제 입력값을 표시하며, 벤토 카드의 잘못된 `tone` 오류도 허용값을 알려 줍니다.
+- 글자 잘림 오류는 의도한 입퇴장에 쓰는 `data-clip="allow"`를 안내합니다. 스틸이나 프레임 PNG가 이미 있으면 새 출력 경로로 재시도하는 방법을 알려 줍니다.
+- `score`와 MCP `doctor`는 NumPy를 가져오지 못한 Python과 `PATH`로 다른 환경을 선택하는 방법을 표시합니다.
 - 세 스타일에 8초 장면의 등장, 변화, 맺음을 안내합니다. 글로우 스케치 키트와 기준 장면에 공간 이동, 도착 조명, 표면 반사를 추가했습니다.
 - 최종 렌더 믹스는 −16 LUFS를 목표로 고정 이득을 적용합니다. 트루 피크 여유 때문에 목표에 필요한 이득을 낮추면 렌더 결과에 `PEAK_LIMITED`를 표시합니다. Studio는 저장 MP4의 통합 음량과 트루 피크를 검사합니다. 효과음 검색은 의도와 제목이 맞는 후보를 고르고, 결과에 선택한 제목·출처와 합성 폴백 이유를 표시합니다.
 - 새 작품의 `brief.md` 템플릿을 요청 원문과 빈틈만 적는 메모로 줄였습니다.
