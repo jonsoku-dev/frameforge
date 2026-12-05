@@ -481,7 +481,7 @@ export function buildServer(state) {
     return text(Object.hasOwn(SKILL_DOCS, name) ? `${DOCS_MCP_PREAMBLE}${raw}` : raw);
   });
 
-  for (const [name, title] of Object.entries(WORKFLOW)) server.registerPrompt(name, {title, description: `${title} with the Frameforge tools, end to end`, argsSchema: {request: z.string().describe('What the user asked for, verbatim')}}, ({request}) => ({
+  for (const [name, title] of Object.entries(WORKFLOW)) server.registerPrompt(name, {title, description: `${title} with the Frameforge tools, end to end`, argsSchema: {request: z.string().describe('The request verbatim, including a style if given (e.g. paper-cutout 구름 위를 나는 고래)')}}, ({request}) => ({
     messages: [{role: 'user', content: {type: 'text', text: `Make this film with Frameforge. Use read_skill frameforge-create for the workflow. The request, verbatim:\n\n${request}`}}],
   }));
   return server;

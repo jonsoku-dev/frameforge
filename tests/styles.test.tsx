@@ -24,7 +24,7 @@ const schema = z.object({
   referenceScene: label,
 });
 
-test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', () => {
+test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', async () => {
   const root = join(ENGINE, 'styles');
   const cli = (...args: string[]) => execFileSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'style', ...args], {encoding: 'utf8'});
   const entries = readdirSync(root, {withFileTypes: true}).filter(entry => entry.isDirectory());
@@ -47,6 +47,10 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
     assert.deepEqual(found.style, style);
     assert.equal(found.guide, guide);
     assert.equal(found.kit.importPath, `frameforge/styles/${name}/kit`);
+    assert.ok(found.kit.example.includes(found.kit.importPath));
+    const kit = await import(join(dir, 'kit.tsx'));
+    const exports = z.record(label, label).parse(found.kit.exports);
+    assert.deepEqual(Object.keys(exports).sort(), Object.keys(kit).sort());
     assert.ok(JSON.parse(cli('search', style.name)).some((result: {id: string}) => result.id === name));
   }
   assert.deepEqual(listed.map((style: {number: number}) => style.number), [...numbers].sort((a, b) => a - b));

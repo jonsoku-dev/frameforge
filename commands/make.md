@@ -1,7 +1,9 @@
 ---
 description: Make and review a Frameforge film from a request
-argument-hint: <what the film should be>
+argument-hint: "[style] <subject>"
 ---
+
+Accept a one-line subject with an optional style, such as `/frameforge:make paper-cutout 구름 위를 나는 고래`.
 
 Make this film with Frameforge. The request, verbatim: $ARGUMENTS
 

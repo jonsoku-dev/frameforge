@@ -24,7 +24,7 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
-    for (const [name, request] of [['make_motion_film', '10초 아이덴트'], ['make_explainer', '무음 제품 사용법']] as const) {
+    for (const [name, request] of [['make_motion_film', 'paper-cutout 구름 위를 나는 고래'], ['make_explainer', '무음 제품 사용법']] as const) {
       const prompt = JSON.stringify((await client.getPrompt({name, arguments: {request}})).messages);
       assert.ok(prompt.includes(request));
       assert.match(prompt, /read_skill frameforge-create/);

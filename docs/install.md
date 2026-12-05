@@ -232,6 +232,8 @@ npm run skill:uninstall -- --dry-run       # 지울 링크 목록만 출력, 아
 | `media_info` | 프로젝트의 저장된 MP4에서 스트림 정보(코덱, 해상도, 프레임 수, 길이, 오디오 채널·샘플레이트)와 오디오 음량·무음 구간, 원본 SHA-256을 반환(POSIX 전용, 소리 유무와 크기만 확인하며 분위기·리듬·청취는 아님) |
 | `check` | `frameforge check --json`의 표(나레이션이 없는 작품은 `narration-check`가 SKIP이라 `pass`가 `false`로 유지되므로 `noFailures`와 각 행을 확인) |
 | `studio_start`, `studio_stop` | 스튜디오를 127.0.0.1에 띄우고 URL을 돌려줌, 시작 중에도 끄기. 시작 요청을 취소하면 시작 중인 스튜디오를 끔. 포트가 사용 중이거나 이미 다른 프로젝트·포트의 스튜디오가 있으면 실패함 |
+| `style_list` | 카탈로그 번호순으로 스타일 ID, 이름, 분류, 요약 조회 |
+| `style_get` | ID나 번호로 스타일 가이드, 키트 import 경로와 예시, export 설명, 샘플 경로 조회 |
 | `read_skill` | 스킬·참조 문서·엔진 참고 문서(`frameforge-motion`, `frameforge-best-practices/bespoke`, `frameforge-check/review`, `docs/audio-score` 등)를 이름으로 읽기. 이름 없이 부르면 목록 |
 
 프롬프트 `make_motion_film`, `make_explainer`는 요청 원문을 받아 브리프 → 콘셉트 → `film_files`로 직접 쓴 코드 → `score` → `contact_sheet` → 두 번째 손질 → `render` → `check` 순서를 모델에 줍니다.

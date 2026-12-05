@@ -7,7 +7,7 @@ description: 'Find a named Frameforge look and apply its reusable kit to a new v
 
 1. Find a look with MCP `style_list` or CLI `frameforge style list`. CLI `frameforge style search <word>` searches the name, look, reference scene and examples. Resolve the ID or catalog number with MCP `style_get` (`id`) or CLI `frameforge style get <id|number>`.
 2. Read the returned style definition and guide. Keep the palette, material, composition rules and motion character. Replace the subject, copy and data with the user's. Use the start, move and end fields to storyboard the shot. Treat `duration` (seconds) and `intensity` (motion multiplier) as ranges for the composition you author.
-3. Import the kit using the returned `kit.importPath` in a Frameforge composition. The import works in this engine and in projects created with `frameforge init`. Open the kit for the rest of its exports. The returned `sample.entry` and `sample.poster` are relative to the engine checkout.
+3. Use `kit.importPath`, `kit.example` and `kit.exports` to add pieces to your Frameforge composition. The import works in this engine and in projects created with `frameforge init`. The returned `sample.entry` and `sample.poster` are relative to the engine checkout.
 4. Read `frameforge-check` for the review workflow. Look at a full-size representative frame, then the key movement and the final rendered video. Check subject recognition, collisions, cropping, legibility and the start and end compositions. Use two renders of the same frame to check determinism.
 
 On a repository clone, run `npm run score -- styles/<id>/sample/style-<id>.audio.json` before rendering the sample entry. The score uses a unique name so each style writes its own music.
