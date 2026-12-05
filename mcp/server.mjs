@@ -357,7 +357,7 @@ export function buildServer(state) {
     }
   };
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
-  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. Normal renders generate audio from audio.json or narration.json into <project>/public/audio/generated/<slug>/ and resolve illustrations from assets.json into <project>/public/assets/generated/<slug>/ when those specs exist. An explicitly selected snapshot skips generation preflight. Returns the path and renderer summary.', {
+  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When audio.json, narration.json, or assets.json exists, normal renders generate audio into <project>/public/audio/generated/<slug>/ and assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
     slug: slugArg, frame_range: z.array(z.number().int().min(0)).length(2).optional().describe('[from, to] inclusive'),
     name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem; default <slug>'), concurrency: z.number().int().min(1).max(8).optional(),
     idempotent_frames: z.array(z.number().int().min(0)).min(1).optional().describe('Output frame numbers to render twice and compare; the summary reports the frames checked'),
