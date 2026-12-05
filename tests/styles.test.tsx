@@ -25,12 +25,6 @@ const schema = z.object({
   look: z.array(label).min(2),
   motion: z.object({start: label, move: label, end: label}),
   params: z.object({duration: range.refine(value => value.min > 0), intensity: range.refine(value => value.min >= 0)}),
-  music: z.object({
-    mood: z.enum(['upbeat', 'calm', 'dramatic', 'minimal', 'tech', 'warm', 'corporate', 'lofi', 'house', 'hiphop', 'cinematic', 'ambient', 'chiptune']),
-    bpm: z.number().min(60).max(180),
-    key: z.string().regex(/^(?:[A-G]|[ACDFG]#) (?:major|minor)$/),
-    energy: z.number().min(0).max(1),
-  }).strict(),
   springs: z.array(z.enum(Object.keys(springTokens))).min(1),
   examples: z.array(label).min(2).max(3),
   referenceScene: label,
