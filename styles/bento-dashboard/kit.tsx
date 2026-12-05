@@ -1,0 +1,129 @@
+import {Fragment, type CSSProperties, type ReactNode} from 'react';
+import {cancelRender, spring, springTokens, staticFile} from 'frameforge';
+import {loadFont} from '@/packages/fonts';
+
+export const bento = {
+  background: '#f2f3eb', card: '#fcfdf8', tinted: '#e8eddf', line: '#d8dfd2',
+  ink: '#19372d', muted: '#52675c', deep: '#11382f', onDark: '#eaf4de',
+  lime: '#d4ee8b', green: '#38846b', sage: '#8fb4a1',
+};
+
+const family = 'Frameforge Bento';
+if (typeof document !== 'undefined') {
+  for (const [weight, file] of [['400', 'Rg'], ['700', 'Bd']]) {
+    void loadFont({family, url: staticFile('fonts/line-seed/kr/LINESeedKR-' + file + '.woff2'), weight})
+      .catch(cancelRender);
+  }
+}
+
+export function StyleCanvas({children}: {children?: ReactNode}) {
+  return <div style={{
+    position: 'absolute', inset: 0, padding: '76px 106px 44px', background: bento.background, color: bento.ink,
+    fontFamily: '"' + family + '", "Apple SD Gothic Neo", sans-serif', boxSizing: 'border-box', fontVariantNumeric: 'tabular-nums',
+  }}>{children}</div>;
+}
+
+export function ReportHeader({title, subtitle, period}: {title: string; subtitle: string; period: string}) {
+  return <header style={{display: 'flex', justifyContent: 'space-between', alignItems: 'end', marginBottom: 27}}>
+    <div>
+      <h1 style={{fontSize: 78, lineHeight: 1.04, margin: '0 0 14px', letterSpacing: '-.055em'}}>{title}</h1>
+      <div style={{fontSize: 38, color: bento.muted}}>{subtitle}</div>
+    </div>
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 15, fontWeight: 700, fontSize: 38, color: bento.ink,
+      background: bento.card, padding: '12px 19px', border: '1px solid ' + bento.line, borderRadius: 12,
+    }}>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <rect x="3" y="5" width="18" height="16" rx="3" />
+        <path d="M7 2v6m10 -6v6M3 10h18" />
+      </svg>
+      <span>{period}</span>
+    </div>
+  </header>;
+}
+
+const tones = {
+  plain: {background: bento.card, color: bento.ink, border: bento.line},
+  hero: {background: bento.deep, color: bento.onDark, border: bento.deep},
+  sage: {background: bento.tinted, color: bento.ink, border: '#d5dfd3'},
+};
+
+export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, children, style}: {
+  title: string; tone?: keyof typeof tones; progress?: number; offset?: number; children: ReactNode; style?: CSSProperties;
+}) {
+  const {background, color, border} = tones[tone];
+  return <section style={{
+    minWidth: 0, padding: '30px 34px', borderRadius: 25, boxSizing: 'border-box',
+    background, color, border: '1px solid ' + border, boxShadow: '0 4px 10px #12342b09',
+    ...style, opacity: progress, transform: 'translateY(' + offset + 'px)',
+  }}>
+    <h2 style={{margin: 0, fontWeight: 700, fontSize: 38, lineHeight: 1.17, letterSpacing: '-.025em'}}>{title}</h2>
+    {children}
+  </section>;
+}
+
+export function bentoCue({frame, fps, delay = 0, intensity = 1}: {frame: number; fps: number; delay?: number; intensity?: number}) {
+  const enter = spring({frame, fps, delay, config: springTokens.quick});
+  const fill = spring({frame, fps, delay, config: springTokens.gentle});
+  return {enter, fill, offset: 29 * (1 - enter) * intensity};
+}
+
+export function BentoBars({bars, progress, max, unit, dark = true}: {
+  bars: readonly {label: string; value: number; highlight?: boolean}[];
+  progress: readonly number[];
+  max: number;
+  unit: string;
+  dark?: boolean;
+}) {
+  const field = {x: 72, y: 38, height: 250, width: 804};
+  const floor = field.y + field.height;
+  const step = field.width / bars.length;
+  const barWidth = step * .55;
+  const labelInk = dark ? '#c2dacf' : bento.muted;
+  const highlight = dark ? bento.lime : bento.green;
+  return <svg viewBox="0 0 900 342" width="100%" role="img" aria-label={unit + ', ' + bars.map(bar => bar.label + ' ' + bar.value).join(', ')}
+    style={{display: 'block', overflow: 'visible'}}>
+    <text x="0" y="15" fill={labelInk} fontSize="19">{unit}</text>
+    {[0, 1, 2, 3].map(tick => {
+      const y = floor - field.height * tick / 3;
+      return <g key={tick}>
+        <path d={['M', field.x, y, 'h', field.width].join(' ')} stroke={dark ? '#426458' : bento.line} strokeWidth="1.5" />
+        <text x="58" y={y + 7} textAnchor="end" fill={labelInk} fontSize="19">{Math.round(max * tick / 3).toLocaleString('ko-KR')}</text>
+      </g>;
+    })}
+    {bars.map(({label, value, highlight: selected}, i) => {
+      const center = field.x + step * (i + .5);
+      const height = field.height * (value / max) * (progress[i] ?? 1);
+      return <g key={label}>
+        <rect x={center - barWidth / 2} y={floor - height} width={barWidth} height={height}
+          rx="7" fill={selected ? highlight : dark ? '#548879' : bento.sage} />
+        <text x={center} y={floor + 35} textAnchor="middle" fill={selected ? highlight : labelInk} fontSize="24" fontWeight={selected ? 700 : 400}>{label}</text>
+        {selected && <text x={center} y={floor - height - 11} textAnchor="middle" fill={highlight} fontSize="25" fontWeight="700"
+          opacity={progress[i] ?? 1} paintOrder="stroke" stroke={dark ? bento.deep : bento.card} strokeWidth="5"
+          strokeLinejoin="round">{value.toLocaleString('ko-KR')}</text>}
+      </g>;
+    })}
+  </svg>;
+}
+
+export function BentoShares({items, progress}: {
+  items: readonly {name: string; share: number}[];
+  progress: readonly number[];
+}) {
+  return <div style={{
+    display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr) minmax(82px, max-content)',
+    alignItems: 'center', gap: '29px 18px', fontSize: 38, marginTop: 37,
+  }}>
+    {items.map(({name, share}, i) => {
+      const value = share * (progress[i] ?? 1);
+      return <Fragment key={name}>
+        <span>{name}</span>
+        <span aria-hidden style={{height: 11, borderRadius: 6, background: '#e3eae1'}}>
+          <span style={{display: 'block', height: '100%', width: value + '%', borderRadius: 6,
+            background: i === 0 ? bento.green : bento.sage}} />
+        </span>
+        <strong style={{textAlign: 'right'}}>{Math.round(value)}%</strong>
+      </Fragment>;
+    })}
+  </div>;
+}
