@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import test from 'node:test';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -764,4 +764,222 @@ test('docs align on 22 MCP tools, Chrome executionChecked note, and no automatic
   const install = readFileSync(join(ENGINE, 'docs/install.md'), 'utf8');
   assert.match(install, /executionChecked/);
   assert.match(install, /chrome\.ok/);
+});
+
+test('doc counts and inventories match live skills, MCP tools, prompts, agents and commands', async () => {
+  const actualSkills = readdirSync(join(ENGINE, 'skills'), {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && existsSync(join(ENGINE, 'skills', entry.name, 'SKILL.md')))
+    .map(entry => entry.name)
+    .sort();
+  const actualAgents = readdirSync(join(ENGINE, 'agents'), {withFileTypes: true})
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .map(entry => entry.name.slice(0, -3))
+    .sort();
+  const actualCommands = readdirSync(join(ENGINE, 'commands'), {withFileTypes: true})
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .map(entry => entry.name.slice(0, -3))
+    .sort();
+
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-doc-inventory-')));
+  const client = new Client({name: 'doc-inventory-test', version: '0'});
+  let actualTools: string[] = [];
+  let actualPrompts: string[] = [];
+  try {
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp'],
+      cwd: scratch,
+      stderr: 'pipe',
+    }));
+    actualTools = (await client.listTools()).tools.map(tool => tool.name).sort();
+    actualPrompts = (await client.listPrompts()).prompts.map(prompt => prompt.name).sort();
+  } finally {
+    await client.close();
+    rmSync(scratch, {recursive: true, force: true});
+  }
+
+  const enWords = new Map<string, number>([
+    ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5],
+    ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
+    ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15],
+    ['sixteen', 16], ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20],
+    ['twenty-one', 21], ['twenty-two', 22], ['twenty-three', 23], ['twenty-four', 24], ['twenty-five', 25],
+    ['twenty-six', 26], ['twenty-seven', 27], ['twenty-eight', 28], ['twenty-nine', 29], ['thirty', 30],
+  ]);
+  const koWords = new Map<string, number>([
+    ['한', 1], ['하나', 1], ['두', 2], ['둘', 2], ['세', 3], ['셋', 3], ['네', 4], ['넷', 4],
+    ['다섯', 5], ['여섯', 6], ['일곱', 7], ['여덟', 8], ['아홉', 9], ['열', 10],
+    ['열한', 11], ['열하나', 11], ['열두', 12], ['열둘', 12], ['열세', 13], ['열셋', 13],
+    ['열네', 14], ['열넷', 14], ['열다섯', 15], ['열여섯', 16], ['열일곱', 17], ['열여덟', 18], ['열아홉', 19],
+    ['스무', 20], ['스물', 20], ['스물한', 21], ['스물두', 22], ['스물세', 23], ['스물네', 24],
+    ['스물다섯', 25], ['스물여섯', 26], ['스물일곱', 27], ['스물여덟', 28], ['스물아홉', 29], ['서른', 30],
+  ]);
+  const parseCount = (raw: string): number | null => {
+    const en = raw.trim().toLowerCase().replace(/\s+/g, '-');
+    if (/^\d+$/.test(en)) return Number(en);
+    if (enWords.has(en)) return enWords.get(en)!;
+    const ko = raw.trim().replace(/\s+/g, '');
+    return koWords.get(ko) ?? null;
+  };
+
+  const enNum = [...enWords.keys()].sort((a, b) => b.length - a.length).map(w => w.replace('-', '[- ]')).join('|');
+  const koNum = [...koWords.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/^(열|스물|서른)(.+)$/, '$1\\s*$2')).join('|');
+  const numKo = `(?:\\d+|${koNum})`;
+  const numEn = `(?:\\d+|${enNum})`;
+
+  const rules: {kind: string; expected: number; patterns: RegExp[]}[] = [
+    {
+      kind: 'skills',
+      expected: actualSkills.length,
+      patterns: [
+        new RegExp(`(?:스킬|skills\\/frameforge-\\*\\x60?|frameforge-\\*\\s*폴더)\\s*(?:총\\s*)?(${numKo})\\s*개`, 'gi'),
+        new RegExp(`(?<![\\d가-힣])(${numKo})\\s*개의?\\s*스킬`, 'gi'),
+        new RegExp(`(?<![A-Za-z0-9_])(${numEn})\\s+(?:\\x60?skills\\/frameforge-\\*\\/?\\x60?|(?:frameforge\\s+)?skills\\b)`, 'gi'),
+      ],
+    },
+    {
+      kind: 'tools',
+      expected: actualTools.length,
+      patterns: [
+        new RegExp(`(?:MCP\\s*)?도구\\s*(?:총\\s*)?(${numKo})\\s*개`, 'gi'),
+        new RegExp(`(?<![\\d가-힣])(${numKo})\\s*개의?\\s*(?:MCP\\s*)?도구`, 'gi'),
+        new RegExp(`(?<![A-Za-z0-9_])(${numEn})\\s+(?:MCP\\s+)?tools\\b`, 'gi'),
+      ],
+    },
+    {
+      kind: 'agents',
+      expected: actualAgents.length,
+      patterns: [
+        new RegExp(`(?:서브에이전트|에이전트)\\s*(?:총\\s*)?(${numKo})\\s*(?:개|명)`, 'gi'),
+        new RegExp(`(?<![\\d가-힣])(${numKo})\\s*(?:개|명)의?\\s*(?:서브에이전트|에이전트)`, 'gi'),
+        new RegExp(`(?<![A-Za-z0-9_])(${numEn})\\s+(?:Frameforge\\s+)?sub-?agents\\b`, 'gi'),
+      ],
+    },
+    {
+      kind: 'commands',
+      expected: actualCommands.length,
+      patterns: [
+        new RegExp(`(?:(?:슬래시\\s*)?명령어?|커맨드)\\s*(?:총\\s*)?(${numKo})\\s*개`, 'gi'),
+        new RegExp(`(?<![\\d가-힣])(${numKo})\\s*개의?\\s*(?:(?:슬래시\\s*)?명령어?|커맨드)`, 'gi'),
+        new RegExp(`(?<![A-Za-z0-9_])(${numEn})\\s+(?:slash\\s+)?commands\\b`, 'gi'),
+      ],
+    },
+    {
+      kind: 'prompts',
+      expected: actualPrompts.length,
+      patterns: [
+        new RegExp(`프롬프트\\s*(?:총\\s*)?(${numKo})\\s*개`, 'gi'),
+        new RegExp(`(?<![\\d가-힣])(${numKo})\\s*개의?\\s*프롬프트`, 'gi'),
+        new RegExp(`(?<![A-Za-z0-9_])(${numEn})\\s+(?:MCP\\s+)?prompts\\b`, 'gi'),
+      ],
+    },
+  ];
+
+  const walk = (dir: string, exts: string[]): string[] => {
+    if (!existsSync(dir)) return [];
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, {withFileTypes: true})) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full, exts));
+      else if (exts.some(ext => entry.name.endsWith(ext))) out.push(full);
+    }
+    return out.sort();
+  };
+
+  const docFiles = [
+    ...['README.md', 'AGENTS.md', 'CLAUDE.md', 'plugin.json', 'mcp.json', 'mcpb/manifest.json']
+      .map(rel => join(ENGINE, rel))
+      .filter(existsSync),
+    ...readdirSync(join(ENGINE, 'docs')).filter(name => name.endsWith('.md')).sort().map(name => join(ENGINE, 'docs', name)),
+    ...walk(join(ENGINE, 'skills'), ['.md']),
+    ...walk(join(ENGINE, 'commands'), ['.md']),
+    ...walk(join(ENGINE, 'agents'), ['.md']),
+    ...walk(join(ENGINE, '.claude-plugin'), ['.json']),
+    ...walk(join(ENGINE, '.codex-plugin'), ['.json']),
+    ...walk(join(ENGINE, '.agents/plugins'), ['.json']),
+  ];
+
+  const mismatches: string[] = [];
+  const hitCounts = new Map<string, number>();
+  for (const file of docFiles) {
+    const rel = relative(ENGINE, file);
+    const lines = readFileSync(file, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      for (const rule of rules) {
+        for (const pattern of rule.patterns) {
+          pattern.lastIndex = 0;
+          let match: RegExpExecArray | null;
+          while ((match = pattern.exec(lines[i])) !== null) {
+            hitCounts.set(rule.kind, (hitCounts.get(rule.kind) ?? 0) + 1);
+            const found = parseCount(match[1]);
+            if (found !== rule.expected) {
+              mismatches.push(`${rel}:${i + 1} [${rule.kind}] "${match[0]}" says ${found}, actual is ${rule.expected}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok((hitCounts.get('skills') ?? 0) >= 5, 'expected skill count statements across docs');
+  assert.ok((hitCounts.get('tools') ?? 0) >= 2, 'expected MCP tool count statements across docs');
+  assert.deepEqual(mismatches, [], `doc count mismatches:\n${mismatches.join('\n')}`);
+
+  // Inventory lists match live skills, MCP tools, prompts, agents and commands
+  const readme = readFileSync(join(ENGINE, 'README.md'), 'utf8');
+  const readmeSkillListMatch = readme.match(/스킬\s+\d+개\(([^)]+)\)/);
+  assert.ok(readmeSkillListMatch, 'README.md must list skills in parentheses after the count');
+  const readmeSkills = [...readmeSkillListMatch[1].matchAll(/`([^`]+)`/g)]
+    .map(m => (m[1].startsWith('-') ? `frameforge${m[1]}` : m[1]))
+    .sort();
+  assert.deepEqual(readmeSkills, actualSkills, 'README.md skill list must match skills/*/SKILL.md');
+
+  const pluginMd = readFileSync(join(ENGINE, 'docs/plugin.md'), 'utf8');
+  const pluginSkills = [...pluginMd.matchAll(/^\|\s*`(frameforge-[a-z0-9-]+)`\s*\|/gm)].map(m => m[1]).sort();
+  assert.deepEqual(pluginSkills, actualSkills, 'docs/plugin.md skill table must match skills/*/SKILL.md');
+
+  const pluginAgents = [...new Set([...pluginMd.matchAll(/`agents\/([a-z0-9-]+)\.md`/g)].map(m => m[1]))].sort();
+  assert.deepEqual(pluginAgents, actualAgents, 'docs/plugin.md agent rows must match agents/*.md');
+
+  const pluginCommandRow = pluginMd.split('\n').find(line => line.includes('`commands/'));
+  assert.ok(pluginCommandRow, 'docs/plugin.md must list commands/*.md');
+  const pluginCommands = [...pluginCommandRow.matchAll(/`\/frameforge:([a-z0-9-]+)`/g)].map(m => m[1]).sort();
+  assert.deepEqual(pluginCommands, actualCommands, 'docs/plugin.md command row must match commands/*.md');
+
+  const installMd = readFileSync(join(ENGINE, 'docs/install.md'), 'utf8');
+  const installLines = installMd.split('\n');
+  const toolTableStart = installLines.findIndex(line => line.startsWith('| 도구 | 하는 일 |'));
+  assert.ok(toolTableStart >= 0, 'docs/install.md must have an MCP tools table');
+  const installTools: string[] = [];
+  for (let i = toolTableStart + 2; i < installLines.length && installLines[i].startsWith('|'); i++) {
+    const firstCell = installLines[i].split('|')[1] ?? '';
+    for (const m of firstCell.matchAll(/`([a-z0-9_]+)`/g)) installTools.push(m[1]);
+  }
+  assert.deepEqual(installTools.sort(), actualTools, 'docs/install.md MCP tools table must match tools/list');
+
+  const readmeCommands = [...new Set([...readme.matchAll(/`\/frameforge:(?!frameforge-)([a-z0-9-]+)`/g)].map(m => m[1]))].sort();
+  assert.deepEqual(readmeCommands, actualCommands, 'README.md slash commands must match commands/*.md');
+  for (const agent of actualAgents) {
+    assert.ok(readme.includes(`\`${agent}\``), `README.md must name agent ${agent}`);
+    assert.ok(installMd.includes(`\`${agent}\``), `docs/install.md must name agent ${agent}`);
+  }
+  const installCommands = [...new Set([...installMd.matchAll(/^- `\/frameforge:(?!frameforge-)([a-z0-9-]+)\b/gm)].map(m => m[1]))].sort();
+  assert.deepEqual(installCommands, actualCommands, 'docs/install.md Claude Code commands must match commands/*.md');
+
+  const mcpb = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {
+    tools: {name: string}[];
+    prompts: {name: string}[];
+  };
+  assert.deepEqual(mcpb.tools.map(tool => tool.name).sort(), actualTools, 'mcpb/manifest.json tools must match tools/list');
+  assert.deepEqual(mcpb.prompts.map(prompt => prompt.name).sort(), actualPrompts, 'mcpb/manifest.json prompts must match prompts/list');
+
+  const makerRaw = readFileSync(join(ENGINE, 'agents/frameforge-maker.md'), 'utf8');
+  const makerToolsLine = makerRaw.match(/^tools:\s*(.+)$/m);
+  assert.ok(makerToolsLine, 'agents/frameforge-maker.md must declare tools frontmatter');
+  const makerMcpTools = makerToolsLine[1]
+    .split(',')
+    .map(item => item.trim())
+    .filter(item => item.startsWith('mcp__plugin_frameforge_frameforge__'))
+    .map(item => item.slice('mcp__plugin_frameforge_frameforge__'.length))
+    .sort();
+  assert.deepEqual(makerMcpTools, actualTools, 'agents/frameforge-maker.md MCP tools must match tools/list');
 });
