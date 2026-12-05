@@ -5,7 +5,7 @@ description: Generative backgrounds, WebGL shader textures, post effects, colour
 
 # Frameforge generative
 
-Everything here is a pure function of the frame and a seed. Same frame and seed, same pixels; nothing accumulates across frames. Reference: `docs/reference/generative.md` and `docs/reference/effects.md` (Korean). Worked example: `examples/samples/generative-ident/`.
+Everything here is a pure function of the frame and a seed. Same frame and seed, same pixels; nothing accumulates across frames. Reference (read via `read_skill`): `docs/generative` and `docs/effects` (Korean). Worked example (repository clone): `examples/samples/generative-ident/`.
 
 ## Workflow
 
@@ -17,7 +17,7 @@ Everything here is a pure function of the frame and a seed. Same frame and seed,
 4. **Expose variables.** Declare `export const variables` in the Spot with the seed (`type: 'string'`) and two parameters spread from the system's own `schema` (each entry already has `type, default, min, max, step`; rename the key and add a `group`). Pass `variables={variables}` in the entry's `<Composition>` and read them as Spot props with defaults. The studio tune tab then changes the background live.
 5. **Effects.** Add `effects` to `Solid`, `CanvasImage`, `AnimatedImage`, `HtmlInCanvas` or `Generative`. Over text or DOM, put a transparent `<Solid width height effects={[...]} />` on top: `lightLeakEffect({seed, progress})` for a seam (nothing at progress 0 and 1), `vignetteEffect` and `grainEffect({seed, frame})` over the whole film; the grain keeps the final lockup alive. `colorCorrectionEffect` defaults are identity; `lutEffect` takes `parseCubeLut(text)`.
 6. **Annotations are drawn, not pasted.** `<Highlight>`, `<Encircle>`, `<Underline>`, `<StrikeThrough>`, `<Box>`, `<Bracket side>` wrap the text and draw by `progress` (0..1) with seeded `roughness`. Animate `progress` with the film's easing; report it with `<MotionProbe family="text" axis="progress" />` so the appear sound lands on the stroke. One annotation per headline line; never a hand-placed SVG scribble.
-7. **Check.** The common checks (`skills/frameforge-check`), plus: `npx tsx --test tests/generative.test.tsx tests/effects.test.tsx`; a contact sheet where the background reads as one idea across scenes; text legible on every frame with a background; the final lockup still moving (a glow pulse, drift or grain).
+7. **Check.** The common checks (`frameforge-check`), plus a contact sheet (`contact_sheet`) where the background reads as one idea across scenes, text legible on every frame with a background, and the final lockup still moving (a glow pulse, drift or grain). Engine unit tests (`npx tsx --test tests/generative.test.tsx tests/effects.test.tsx`) are repository-clone-only: skip on MCP-only hosts and report as skipped.
 
 ## Rules
 

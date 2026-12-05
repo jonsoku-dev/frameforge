@@ -61,6 +61,8 @@ Each seam function returns `{axis, direction, cut, exit, entry}`; `exit` and `en
 
 ## The check
 
+On MCP hosts, `check` runs `seam-check` automatically on `<output>.motion.json` using the film's `prompt.md`. On a repository clone (where custom `--scenes`, `--window`, or `--json` flags are repository-clone-only):
+
 ```
 npm run seam-check -- renders/samples/<slug>.mp4.motion.json --prompt examples/samples/<slug>/prompt.md
 npm run seam-check -- renders/x.mp4.motion.json --scenes 90,240,390 [--window 12] [--json]

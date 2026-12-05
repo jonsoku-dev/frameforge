@@ -1,10 +1,10 @@
 # Captions
 
-Captions carry the voice into the picture. They are written from the spoken lines, never the other way round, and they sit on top of a finished composition. API and generator: `docs/reference/voice.md`; workflow: `skills/frameforge-voice/SKILL.md`.
+Captions carry the voice into the picture. They are written from the spoken lines, never the other way round, and they sit on top of a finished composition. API and generator: `docs/voice` (read via `read_skill`); workflow: `frameforge-voice`.
 
 ## Authoring order
 
-Lines → voice → timing → scenes. Write `narration.json`, run `npm run voice`, read `narration.timing.json`, then build the Spot on `useNarration`. A scene starts on a line start (`n.at('id')`) or holds; `narration-check` fails a scene that starts inside a line.
+Lines → voice → timing → scenes. Write `narration.json`, run `voice` on MCP hosts (CLI: `npm run voice`), read `narration.timing.json`, then build the Spot on `useNarration`. A scene starts on a line start (`n.at('id')`) or holds; `narration-check` (included in `check`) fails a scene that starts inside a line.
 
 ## Every spoken phrase is one of three things
 
@@ -38,6 +38,6 @@ Pick embed only for the word the film is about. If two candidates compete in one
 
 ## Checks
 
-- `npm run narration-check -- examples/samples/<slug> --prompt prompt.md` → `PASS`.
+- Run `check` with the MP4 path and slug on MCP hosts (CLI: `npm run narration-check -- examples/samples/<slug> --prompt prompt.md`) → `PASS`.
 - The contact sheet shows every line's rail legible on its scene and the embed behind, not over, the subject.
 - The layout audit in the render log reports no `text_overlap` between a rail word and scene text, and no `contrast_low` on emphasis words.

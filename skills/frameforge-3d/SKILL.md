@@ -5,9 +5,9 @@ description: "Add rendered 3D to a Frameforge film: a 3d.json shot spec rendered
 
 # Frameforge 3D
 
-The bundled Blender route uses a spec file next to the Spot and an idempotent script. A separately authored local scene is also supported as a production choice; its provenance and verification must be recorded separately. Neither route needs a live Blender socket or server. Full reference: `docs/reference/three-d.md`.
+The bundled Blender route uses a spec file next to the Spot and an idempotent script. A separately authored local scene is also supported as a production choice; its provenance and verification must be recorded separately. Neither route needs a live Blender socket or server. Full reference (read via `read_skill`): `docs/three-d`.
 
-For the craft of a shot, open the 3D skills: `frameforge-3d-modeling` (subject, ops, framing), `frameforge-3d-materials` (looks, glass, view), `frameforge-3d-lighting` (rigs, ratios, soft-box world), `frameforge-3d-animation` (camera, keys, motion blur, scatter) and `frameforge-3d-review` (`--inspect`, `--review`, visual and technical review).
+For the craft of a shot, open the 3D skills: `frameforge-3d-modeling` (subject, ops, framing), `frameforge-3d-materials` (looks, glass, view), `frameforge-3d-lighting` (rigs, ratios, soft-box world), `frameforge-3d-animation` (camera, keys, motion blur, scatter) and `frameforge-3d-review` (`--inspect` and `--review` are repository-clone-only; visual and technical review).
 
 ## Choose the subject and rendering route for the shot
 
@@ -63,8 +63,8 @@ Choose material, light and camera together for the picture; a stationary camera 
    `background` (#rrggbb or `transparent`), `shadowCatcher`.
    Hex colours come out as written (Standard view transform). A primitive is 2 units across; a glTF is normalised to 2 × `scale`.
    Frame the subject with `radius` and `fov`: at radius 13 and fov 40 a 2.3-unit torus fills about 58 % of the frame height.
-2. Quick look: `npm run blender -- examples/samples/<slug>/3d.json --frames 0-1`, then Read `public/assets/generated/<slug>/3d/<shot>/0000.png`. Adjust the spec, repeat (`--force` when only the renderer changed).
-3. Full render: `npm run blender -- examples/samples/<slug>/3d.json` (EEVEE 1080p: about one second per frame; a 150-frame hero in 2–3 minutes, speed details above). The folder gets `manifest.json` (`frames`, `fps`, `width`, `height`, `specHash`, `blender`, `seconds`). A second run with the same spec skips.
+2. Quick look: `blender` with `frames: "0-1"` on MCP hosts (CLI: `npm run blender -- examples/samples/<slug>/3d.json --frames 0-1`), then inspect `public/assets/generated/<slug>/3d/<shot>/0000.png` (or via `still` once wired into the Spot). Adjust the spec, repeat (`--force` is repository-clone-only when only the renderer changed).
+3. Full render: `blender` on MCP hosts (CLI: `npm run blender -- examples/samples/<slug>/3d.json`; EEVEE 1080p: about one second per frame; a 150-frame hero in 2–3 minutes, speed details above). The folder gets `manifest.json` (`frames`, `fps`, `width`, `height`, `specHash`, `blender`, `seconds`). A second run with the same spec skips.
 4. Play it: `<Sequence from={at} layout="none"><ImageSequence src="/assets/generated/<slug>/3d/<shot>" frames={150} fps={30} /></Sequence>`. Pass `frames` and `fps` from the manifest; the render never fetches it. Past the end the last image holds (`loop` wraps). A transparent shot composites over the film's paper colour; put kit motifs and glyph titles around it as in any scene.
 5. Choose the ending and reading time for the edit. An `<ImageSequence>` holds after its last frame; a `<Turntable>` keeps turning. Use `<Freeze frame={hold - 1} active={frame >= hold}>` only for an intended hold, and report any diagnostic conflict without changing its status.
 
@@ -73,7 +73,7 @@ Determinism: one Blender process per shot, factory settings, camera and subject 
 ## CC0 models and HDRIs
 
 1. Write `examples/samples/<slug>/models.json`: `{"slug", "items": [{"name": "vase", "kind": "model" | "hdri" | "texture", "query": "ceramic vase", "id"?: "ceramic_vase_01", "resolution": "1k"}]}`. Poly Haven has no search; the script picks the first catalogue id holding every query word, then name/tags. Give `id` (the last part of the asset's page URL) when you know what you want.
-2. `npm run models -- examples/samples/<slug>/models.json` writes `public/assets/generated/<slug>/models/vase/vase.gltf` (plus `.bin` and `textures/`; Poly Haven serves no `.glb`), or `models/<name>.hdr`, and pins the pick in `models.lock.json` next to the spec (id, authors, CC0, every file's url and md5). Commit the lock, never the files. Offline or no match: exit 1 with the item name.
+2. `models` on MCP hosts (CLI: `npm run models -- examples/samples/<slug>/models.json`) writes `public/assets/generated/<slug>/models/vase/vase.gltf` (plus `.bin` and `textures/`; Poly Haven serves no `.glb`), or `models/<name>.hdr`, and pins the pick in `models.lock.json` next to the spec (id, authors, CC0, every file's url and md5). Commit the lock, never the files. Offline or no match: exit 1 with the item name.
 3. Use it: `<Model src="/assets/generated/<slug>/models/vase/vase.gltf" scale={6} />` inside `<ThreeCanvas>` (with `<StudioLights />` and `<Turntable speed={0.12}>`), or in 3d.json as `"subject": {"kind": "glb", "src": "models/vase/vase.gltf"}` and `"light": {"preset": "hdri", "hdri": "models/sky.hdr"}`.
 
 Poly Haven is CC0, so no credit line is needed; `CREDITS.md` appears only if another licence ever enters the lock.
@@ -87,10 +87,10 @@ Poly Haven is CC0, so no credit line is needed; `CREDITS.md` appears only if ano
 
 ## When Blender is absent
 
-`npm run blender` stops with `Blender not found: install Blender 4.2+ or set BLENDER_PATH`. Then:
+`blender` / `npm run blender` stops with `Blender not found: install Blender 4.2+ or set BLENDER_PATH`. Then:
 - If the PNGs already exist (a teammate rendered them, or the spec is unchanged), nothing is needed; the renderer only reads files.
 - Otherwise choose an available authorized route that can serve the shot, such as live ThreeCanvas, authored illustration or a licensed asset. Inspect the actual substitute before using it; a preset is not automatically equivalent. Preserve the original spec, record the substitution and any unresolved gap. Do not present a still as a rendered motion sequence.
 
 ## Checks
 
-`python3 scripts/assets/blender.py --self-check`, `python3 scripts/assets/models.py --self-check`, `npx tsx --test tests/three-d.test.tsx`, then the usual contact sheet (`FRAMEFORGE_PORT=<port> npm run render -- <entry.tsx> <Id> <sheet.png> --frames …`), `npx tsc --noEmit`, `npm test`, `npm run lint:video -- <entry.tsx>`.
+On MCP hosts: inspect with `contact_sheet` / `still`, run `lint`, `render`, and `check`. The script self-checks (`python3 scripts/assets/blender.py --self-check`, `python3 scripts/assets/models.py --self-check`), unit tests (`npx tsx --test tests/three-d.test.tsx`, `npm test`), and type checking (`npx tsc --noEmit`) are repository-clone-only: skip them on MCP-only hosts and report them as skipped / `NOT VERIFIED`. On a repository clone, also run `FRAMEFORGE_PORT=<port> npm run render -- <entry.tsx> <Id> <sheet.png> --frames …` and `npm run lint:video -- <entry.tsx>`.

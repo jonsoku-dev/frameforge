@@ -5,7 +5,7 @@ description: "Make Frameforge Blender shots read as real materials: looks (gloss
 
 # Frameforge 3D materials
 
-A material only reads against something to reflect and refract. With a `look` and no HDRI, every shot gets the procedural soft-box studio (a dark room with a key box, a top box, two tall strips behind, a fill and a low glow behind the subject). Judge shape, material and light together (`frameforge-3d-modeling`); isolate a variable to diagnose a cause, and coordinate changes when the observed shot requires it. Field reference: `docs/reference/three-d.md`.
+A material only reads against something to reflect and refract. With a `look` and no HDRI, every shot gets the procedural soft-box studio (a dark room with a key box, a top box, two tall strips behind, a fill and a low glow behind the subject). Judge shape, material and light together (`frameforge-3d-modeling`); isolate a variable to diagnose a cause, and coordinate changes when the observed shot requires it. Field reference (read via `read_skill`): `docs/three-d`.
 
 ## When to use
 
@@ -15,7 +15,7 @@ A material only reads against something to reflect and refract. With a `look` an
 
 ## Steps
 
-1. For the spec route, `--inspect` shows `look`, `class` (organic, hard, metal, glass), `objects[].materials`, `normalMap`, `view`. A separately authored scene needs its own actual mesh/material diagnostics or an explicit NOT VERIFIED result.
+1. For the spec route on a repository clone, `--inspect` (repository-clone-only: skip on MCP-only hosts and report as skipped) shows `look`, `class` (organic, hard, metal, glass), `objects[].materials`, `normalMap`, `view`. A separately authored scene needs its own actual mesh/material diagnostics or an explicit NOT VERIFIED result.
 2. Choose the look from what the object is, not from what looks flashy: lacquer and ceramic → `glossy`; polished metal → `chrome`; fabric and toys → `plush`; transparent objects → `glass`. Stylised looks (`scanline`, `wireframe`, `toon`, `holographic`) can define the finished visual language or a transition; `sweep` is an optional change of state, not a requirement to finish realistically.
 3. Glass:
    - Use measured values: `material.ior` 1.45–1.52 for glass, 1.33 for water (the liquid uses it), about 2.4 for a diamond. `frost` 0 for clear, 0.1–0.3 for frosted.

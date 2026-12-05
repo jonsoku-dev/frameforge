@@ -136,12 +136,15 @@ test('frameforge-reviewer guidance enforces independent, read-only, evidence-bas
   for (const rule of requiredRules) {
     assert.ok(body.includes(rule), `reviewer body must contain exact rule sentence: ${rule}`);
   }
-  assert.match(body, /read_skill.*frameforge-check/);
+  assert.match(body, /read_skill.*frameforge-check\/review/);
   assert.match(body, /film_list[^\n.]*folder[^\n.]*Read/i);
   assert.match(body, /MET.*UNMET.*NOT VERIFIED/);
   assert.match(body, /do not edit files, render replacements, or write code fixes/i);
   assert.match(body, /never assign a score or overall grade/i);
   assert.match(body, /video_frames/);
+  assert.match(body, /media_info/);
+  assert.match(body, /Read `brief\.md` and `prompt\.md` only as intent and plan; treat any claims about results written there as claims to verify against the saved MP4, not as evidence\./);
+  assert.match(body, /use `media_info` only to check track presence and loudness; mark mood, rhythm, or synchronization `NOT VERIFIED` unless you actually listened\./);
   assert.match(body, /playback.*listening/i);
 });
 

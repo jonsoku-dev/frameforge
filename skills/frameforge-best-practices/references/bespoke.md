@@ -21,7 +21,7 @@ Not provided: uploading a canvas as a shader texture. Layer the canvas over the 
 - `rng(seed)`: a seeded stream; each call returns the next value in [0, 1). Make it once per seed (module level or `useMemo`) and draw from it in a fixed order, so particle `i` is the same particle on every frame and every render.
 - `random(seed)`: one value per seed (`random(\`star-${i}\`)`).
 - `noise2D(seed, x, y)`, `noise3D(seed, x, y, z)`, `noise4D(...)`: simplex noise in -1..1. Use time as an axis (`noise3D('drift', x, y, frame / 90)`) for motion that never repeats and never jumps.
-- Never `Math.random`, `Date.now`, `performance.now`, `requestAnimationFrame`, timers or CSS animations in a film: `npm run lint:video` fails them.
+- Never `Math.random`, `Date.now`, `performance.now`, `requestAnimationFrame`, timers or CSS animations in a film: determinism lint (`lint` on MCP hosts; `npm run lint:video` on a repository clone) fails them.
 - A particle system is a closed form of the frame (`position = start + velocity * t + noise`), or a simulation stepped from frame 0 up to the current frame inside `draw`. Never state carried between paints: the renderer jumps between frames and renders chunks in parallel.
 
 ## Time and the beat
@@ -29,11 +29,11 @@ Not provided: uploading a canvas as a shader texture. Layer the canvas over the 
 - `useCurrentFrame()`, `useVideoConfig()` at the root; pass `frame` down.
 - `beatsFromSpec(spec, fps)` from the film's `audio.json`: `beatAt`, `nextBeat`, `barAt`, `bars(from, to)`, `phase(frame)` (0 to 1 across a beat) and `pulse(frame, decay)` (1 on the beat, falling to 0). Cuts on bar lines; accents on beats and on the spec's `hits`.
 - Easing: `interpolate(frame, [a, b], [x, y], {easing: Easing.bezier(...), extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})`, `spring({frame, fps, delay, durationInFrames})`, `springTrack` for a value retargeted on many beats. Your own curves are fine when they are pure functions of the frame.
-- Report the big moves with `<MotionProbe id value family axis />` at the root (outside any motion blur) so the engine derives the sound effects, and declare `<MotionSound role src quiet />` (`sound.md`).
+- Report the big moves with `<MotionProbe id value family axis />` at the root (outside any motion blur) so the engine derives the sound effects, and declare `<MotionSound role src quiet />` (`frameforge-best-practices/sound`).
 
 ## Fonts
 
-`const display = googleFont('Family Name', {weights: [800]})` at module level returns a CSS family string. Use it in DOM styles and in canvas: `ctx.font = \`800 ${px}px ${display}\``. The renderer waits for every requested Google Font before it captures a frame, and `<Canvas2D>` paints only after they load. Google Fonts can access the network; use them only when authorized. A licensed local font can avoid that request. A system face can differ per machine, so report variability or substitutions. Call `googleFont` at module level, not inside a component (a family first requested after the fonts settled is not awaited by the canvas).
+Choose authorized fonts suited to the brief and record their origin and rights. Prefer a reproducible licensed local font loaded via `loadFont({family, url, weight})` (from `public/fonts/<family>/` with `staticFile(...)`, holding render with `delayRender`) when available or when external network access is unavailable. Use `googleFont('Family Name', {weights: [800]})` only when external network access is authorized; always call `googleFont` at module level (not inside a component, because `<Canvas2D>` awaits requested Google Fonts before first paint and settles once) and pass the returned CSS family string to both DOM styles and canvas `ctx.font = \`800 ${px}px ${display}\``. System faces are not forbidden as a fallback, but they vary across machines—report any font substitution or system-font variability.
 
 ## Text the audit cannot see
 
@@ -48,4 +48,4 @@ Hold the frame while something loads with `const h = delayRender('why')` and `co
 ## The end and the poster
 
 - Choose an ending that serves the brief; a settled lockup, deliberate hold, or live motion can all work. Frame-check can flag low motion in its final 2 s; assess the interval against its purpose and report the actual result and any conflict. A loop may end where it began (`--hold 0`).
-- A poster or thumbnail can be a still render of one authorized frame (`npm run render -- <entry.tsx> <Id> poster.png --frames <n>`); a held end may also serve when it fits the brief.
+- A poster or thumbnail can be a still render of one authorized frame (`still` on MCP hosts; `npm run render -- <entry.tsx> <Id> poster.png --frames <n>` on a repository clone); a held end may also serve when it fits the brief.

@@ -5,7 +5,7 @@ description: "Choose and shape the subject of a Frameforge Blender shot (3d.json
 
 # Frameforge 3D modeling
 
-The subject is the first thing a viewer judges. Judge silhouette and construction together with the intended material, light and shot: surface polish cannot repair a pose that fails to communicate. Field reference: `docs/reference/three-d.md`. Rendering basics: `frameforge-3d`.
+The subject is the first thing a viewer judges. Judge silhouette and construction together with the intended material, light and shot: surface polish cannot repair a pose that fails to communicate. Field reference (read via `read_skill`): `docs/three-d`. Rendering basics: `frameforge-3d`.
 
 ## When to use
 
@@ -15,7 +15,7 @@ The subject is the first thing a viewer judges. Judge silhouette and constructio
 
 ## Steps
 
-1. **Inspect before you add.** For the spec route run `npm run blender -- <3d.json> --inspect --shot <name>`. For a separate authored scene, inspect its actual geometry, camera and saved output; these spec commands do not apply automatically. Read `source` (scan, builtin, glb, script, primitive), `bounds.size`, `objects[].faces`, `normalMap`, and `framing`. Use those values to diagnose technical problems; inspect the actual picture to judge shape and staging.
+1. **Inspect before you add.** For the spec route on a repository clone, run `npm run blender -- <3d.json> --inspect --shot <name>` (`--inspect` is repository-clone-only: skip on MCP-only hosts, report as skipped, and inspect a rendered frame via `blender` with `frames: "0"` plus `still`). For a separate authored scene, inspect its actual geometry, camera and saved output; these spec commands do not apply automatically. Read `source` (scan, builtin, glb, script, primitive), `bounds.size`, `objects[].faces`, `normalMap`, and `framing`. Use those values to diagnose technical problems; inspect the actual picture to judge shape and staging.
 2. **Choose a source for the intended subject, without a mandatory order.**
    - A head: `subject: {kind: builtin, builtin: head}` is the CC0 scanned bust, fetched once by `blender.py` (pinned in `scripts/assets/scans/models.lock.json`) and shared by every film. Offline, or with `scan: false`, the sculpted head renders instead; the manifest's `subject` says which one you got. Write the fallback in `prompt.md` when it happens.
    - Another builtin (`bottle`, `gem`, `knot`, `plush`) when it fits the brief.
@@ -33,7 +33,7 @@ The subject is the first thing a viewer judges. Judge silhouette and constructio
 
 ## Self-review loop
 
-Render one frame (`--frames 0`), Read the PNG, name the dominant problem, choose a focused correction (coordinating shape and staging when necessary), render again and compare. If a change does not improve the observed weakness, reassess its cause or the direction; an iteration count is not evidence that the shot is finished. Inspect the angles actually used in the film. The spec route offers `--review`; an authored scene needs equivalent authorized saved-frame evidence or an explicit NOT VERIFIED result.
+Render one frame (`blender` with `frames: "0"` on MCP hosts, or CLI `--frames 0`), inspect the PNG (via `still` on MCP hosts or `Read` on a clone), name the dominant problem, choose a focused correction (coordinating shape and staging when necessary), render again and compare. If a change does not improve the observed weakness, reassess its cause or the direction; an iteration count is not evidence that the shot is finished. Inspect the angles actually used in the film. The spec route offers `--review` (repository-clone-only: skip on MCP-only hosts and report as skipped); an authored scene needs equivalent authorized saved-frame evidence or an explicit NOT VERIFIED result.
 
 ## Constraints
 

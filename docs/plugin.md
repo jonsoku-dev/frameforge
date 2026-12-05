@@ -50,7 +50,7 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 
 | 파일 | 호스트 | 하는 일 |
 | --- | --- | --- |
-| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 22개(`doctor`, `setup` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
+| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 23개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `check.md`, `studio.md` | Claude Code | `/frameforge:make`, `/frameforge:check`, `/frameforge:studio` |
 | `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |
@@ -84,11 +84,11 @@ POSIX 환경의 부분 렌더에서 사용자가 선택한 프로젝트 상대�
 
 MCP `render`에 구간을 지정하면 결과의 `requestedFrameRange`에 요청한 composition 프레임 범위가 포함된다. `video_frames`의 번호는 저장된 MP4 내부에서 0부터 시작한다. 예를 들어 `[300, 359]`를 렌더했다면 저장 영상 0번은 composition 300번이다. 범위를 모르면 추측하지 않는다. 서로 fps가 다른 영상은 프레임 번호가 아니라 사건이나 시간으로 대응시킨다.
 
-MCP `video_frames`는 프로젝트 안의 기존 MP4에서 최대 8개 프레임을 0부터 시작하는 번호로 추출한다. 중복 번호를 제거하고 오름차순으로 반환한다. 원본 경로·SHA-256과 각 프레임의 실제 presentation timestamp(알 수 없으면 `null`)를 이미지와 함께 반환한다. `still`과 `contact_sheet`는 현재 코드를 다시 렌더하므로, 코드 수정 전 이미 저장된 영상을 확인할 때는 `video_frames`를 사용한다. 추출물은 정상 속도 재생이나 청취가 아니다. 원본과 경로의 심볼릭 링크는 허용하지 않는다. Python 3, FFmpeg, ffprobe와 POSIX `openat` 및 `/dev/fd`가 필요하며 Windows는 지원하지 않는다.
+MCP `video_frames`는 프로젝트 안의 기존 MP4에서 최대 8개 프레임을 0부터 시작하는 번호로 추출한다. 중복 번호를 제거하고 오름차순으로 반환한다. 원본 경로·SHA-256과 각 프레임의 실제 presentation timestamp(알 수 없으면 `null`)를 이미지와 함께 반환한다. `still`과 `contact_sheet`는 현재 코드를 다시 렌더하므로, 코드 수정 전 이미 저장된 영상을 확인할 때는 `video_frames`를 사용한다. 같은 경로 보호(`openat`, `O_NOFOLLOW`, `..`·심볼릭 링크 거부, SHA-256)를 공유하는 `media_info`는 저장된 MP4의 스트림 정보(코덱, 해상도, 프레임 수, 길이, 오디오 채널·샘플레이트)와 오디오 음량(평균·최대 dB, 무음 구간)을 반환한다. `media_info`는 소리 유무와 크기만 알려 주며 음악의 분위기·리듬·동기화나 청취를 대신하지 않는다. 추출물과 측정값은 정상 속도 재생이나 청취가 아니다. Python 3, FFmpeg, ffprobe와 POSIX `openat` 및 `/dev/fd`가 필요하며 Windows는 지원하지 않는다.
 
 프로젝트 루트와 파일의 inode는 열 때와 결과 반환 직전에 확인한다. 두 검사 사이에 경로가 바뀌었다 복원되거나 반환 후 바뀌지 않았음까지 보증하지는 않으므로, SHA-256을 실제 관찰한 파일의 식별자로 사용한다. 경로에 `..` 구성요소가 있으면 정규화하지 않고 거부한다.
 
-MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailures`는 FAIL 없이 명령이 끝났는지를 나타내므로 WARN이나 SKIP이 있어도 `true`일 수 있다. 예를 들어 `Cuts: none`으로 이음새 검사를 의도적으로 건너뛴 경우 `noFailures: true`, `pass: false`이며 품질 실패를 뜻하지 않는다. WARN·SKIP은 정상 도구 응답이고 실제 FAIL은 도구 오류로 반환된다. 각 행과 관찰 범위를 함께 확인한다.
+MCP `check`의 `pass`는 모든 검사 행이 PASS일 때만 `true`다. `noFailures`는 FAIL 없이 명령이 끝났는지를 나타내므로 WARN이나 SKIP이 있어도 `true`일 수 있다. 예를 들어 나레이션이 없는 작품의 `narration-check` SKIP(해당 없음)이나 `Cuts: none`으로 이음새 검사를 의도적으로 건너뛴 경우 `noFailures: true`, `pass: false`이며 품질 실패를 뜻하지 않는다. WARN·SKIP은 정상 도구 응답이고 실제 FAIL은 도구 오류로 반환된다. 각 행과 관찰 범위를 함께 확인한다.
 
 ## 아직 아닌 것
 
