@@ -27,11 +27,8 @@
     "skill:install": "node scripts/skill-install.mjs",
     "skill:uninstall": "node scripts/skill-uninstall.mjs",
     "art": "python3 scripts/assets/art.py",
-    "voice": "python3 scripts/assets/voice.py",
     "seam-check": "node scripts/seam-check.mjs",
-    "narration-check": "node scripts/narration-check.mjs",
     "geo": "python3 scripts/assets/geo.py",
-    "transcribe": "node scripts/transcribe.mjs",
     "mcp": "node bin/frameforge.mjs mcp",
     "build:mcp": "node scripts/build-mcp.mjs",
     "pack:mcpb": "node scripts/pack-mcpb.mjs"

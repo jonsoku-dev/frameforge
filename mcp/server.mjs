@@ -149,7 +149,6 @@ export const SKILL_DOCS = {
   'docs/product-explainer': 'docs/guides/product-explainer.md',
   'docs/samples-rules': 'docs/samples/rules.md',
   'docs/seekable': 'docs/reference/seekable.md',
-  'docs/voice': 'docs/reference/voice.md',
 };
 
 /** Skill, reference and doc names served by `read_skill`: `<skill>`, `<skill>/<reference>`, and `docs/<doc>`. */
@@ -199,7 +198,7 @@ export function buildServer(state) {
     if (!deps.ok) throw new Error(`${name} requires engine node_modules in ${ENGINE} (${deps.detail}); call doctor to inspect requirements or setup to run npm ci.`);
   };
 
-  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional NumPy for narration, vtracer, kokoro) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, and python3 are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
+  tool('doctor', 'Check required and optional Frameforge prerequisites (engine node_modules verified against package-lock.json, Node >=24, Chrome/CHROME_PATH, ffmpeg, ffprobe, python3, optional vtracer) and the active default project (user project vs engine examples/samples). Read-only: installs or modifies nothing and returns structured status with fix commands and executionChecked/verification fields (ffmpeg, ffprobe, and python3 are verified by running their version commands; Chrome is only checked for an existing executable file without launching it, so chrome.ok does not guarantee Chrome launches cleanly).', {}, ro, async () => {
     return text(runDoctor({engine: ENGINE, project: state.project}));
   });
   tool('setup', 'Run `npm ci` in the Frameforge engine folder to delete and reinstall `<engine>/node_modules` when engine Node dependencies are missing or incomplete (returns immediately without running `npm ci` if already intact). Refuses while this server has a running or starting studio or an active render. Uses the network (npm registry) and writes only inside the engine folder. Does not install Chrome, ffmpeg, or Python packages; call doctor for their status and install commands.', {}, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, async (_args, extra) => {
@@ -287,12 +286,6 @@ export function buildServer(state) {
     if (!existsSync(spec)) throw new Error(`${slug} has no assets.json; write it with film_files first.`);
     return result(await cli(p, ['art', spec], {timeout: 15 * MINUTE, extra}));
   });
-  tool('voice', 'Generate narration audio into <project>/public/audio/generated/<slug>/ (or engine public/audio/generated/<slug>/ for engine samples) and films/<slug>/narration.timing.json from films/<slug>/narration.json (kokoro, macOS say or estimated silence).', {slug: slugArg, project: projectArg}, writes, async ({slug, project}, extra) => {
-    const p = pick(project);
-    const spec = join(filmFolder(p, slug), 'narration.json');
-    if (!existsSync(spec)) throw new Error(`${slug} has no narration.json; write it with film_files first.`);
-    return result(await cli(p, ['voice', spec], {timeout: 15 * MINUTE, extra}));
-  });
   tool('audio_snapshot_prepare', 'POSIX only: read the entire selected project-local WAV and create the explicitly named new project-local manifest without overwriting. The hash identifies bytes; supplied composition metadata and source provenance are not verified.', {
     snapshot: z.string().min(1).describe('Existing project-relative WAV path; the entire file is read'),
     manifest: z.string().min(1).describe('New project-relative .json path; existing files are not overwritten'),
@@ -317,7 +310,7 @@ export function buildServer(state) {
     }
   };
   const timeoutArg = z.number().int().min(1).max(180).default(60).describe('Minutes before the render is killed');
-  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When narration.json or assets.json exists, normal renders generate narration into <project>/public/audio/generated/<slug>/ and assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
+  tool('render', 'Render a film (or an inclusive frame range) to an MP4 under <project>/renders/. When assets.json exists, normal renders generate assets into <project>/public/assets/generated/<slug>/; an explicitly selected snapshot skips that preflight. Returns the path and renderer summary.', {
     slug: slugArg, frame_range: z.array(z.number().int().min(0)).length(2).optional().describe('[from, to] inclusive'),
     name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional().describe('Output file stem. Defaults to <slug> for a full render or <slug>-<from>-<to> with frame_range.'), concurrency: z.number().int().min(1).max(8).optional(),
     idempotent_frames: z.array(z.number().int().min(0)).min(1).optional().describe('Output frame numbers to render twice and compare; the summary reports the frames checked'),
@@ -376,11 +369,11 @@ export function buildServer(state) {
     const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
-  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. Reports recorded allowed text clips as INFO. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
+  tool('check', 'Run frame-check, flash-check, seam-check and expected audio on a rendered video. Reports recorded allowed text clips as INFO. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes. Video must be inside the project.', {
     video: z.string().describe(process.platform === 'win32'
       ? 'Path of the rendered video (absolute, or relative to the project)'
       : 'Existing project-local MP4 path (absolute or relative)'),
-    slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
+    slug: slugArg.optional().describe('The film, for the cut plan'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);
     let file;

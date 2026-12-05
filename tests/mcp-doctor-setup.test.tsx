@@ -114,23 +114,6 @@ test('scripts/build-mcp.mjs --check executes and detects drift even when invoked
   }
 });
 
-test('doctor explains how to select NumPy for optional narration', {
-  skip: process.platform === 'win32' ? 'POSIX PATH and shell stub are used' : false,
-}, t => {
-  const folder = mkdtempSync(join(tmpdir(), 'ff-voice-python-'));
-  t.after(() => rmSync(folder, {recursive: true, force: true}));
-  const probe = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], {encoding: 'utf8'});
-  assert.equal(probe.status, 0, probe.stderr);
-  const python = probe.stdout.trim();
-  writeFileSync(join(folder, 'python3'), '#!/bin/sh\nexec "$FF_TEST_PYTHON" -I -S "$@"\n', {mode: 0o755});
-  const env = {...process.env, PATH: folder + ':' + process.env.PATH, FF_TEST_PYTHON: python};
-  const report = runDoctor({engine: ENGINE, project: {root: ENGINE, films: join(ENGINE, 'examples/samples')}, env});
-  assert.equal(report.optional.numpy.ok, false);
-  assert.ok(report.optional.numpy.detail.includes(python), report.optional.numpy.detail);
-  assert.match(report.optional.numpy.fix ?? '', /frameforge voice/);
-  assert.equal(Object.hasOwn(report.required, 'numpy'), false);
-});
-
 test('runDoctor matches engine lookup rules for Chrome, ffprobe, never writes __pycache__, and never mutates workspace', {
   skip: process.platform === 'win32' ? 'POSIX execute bits and shell stubs are used' : false,
 }, () => {
@@ -337,7 +320,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 21, item.label);
+        assert.equal((await client.listTools()).tools.length, 20, item.label);
       } finally {
         await client.close();
       }
@@ -362,7 +345,7 @@ test('resolveMcpEntry prefers source when dependencies exist and bundle only whe
       const client = new Client({name: 'broken-entry-test', version: '0'});
       await client.connect(new StdioClientTransport({command: process.execPath, args: item.args, cwd: scratch, env: item.env, stderr: 'pipe'}));
       try {
-        assert.equal((await client.listTools()).tools.length, 21, item.label);
+        assert.equal((await client.listTools()).tools.length, 20, item.label);
         const doc = JSON.parse(body(await client.callTool({name: 'doctor', arguments: {}}) as Result)) as DoctorReport;
         assert.equal(doc.required.node_modules.ok, false);
         assert.equal(doc.required.node_modules.status, 'incomplete');
@@ -441,7 +424,7 @@ console.log('simulated npm ci ok in ' + cwd);
   try {
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 20);
     const setupTool = tools.find(t => t.name === 'setup');
     assert.deepEqual(setupTool?.inputSchema?.properties ?? {}, {}, 'setup keeps empty input schema {}');
     assert.match(setupTool?.description ?? '', /npm ci/);

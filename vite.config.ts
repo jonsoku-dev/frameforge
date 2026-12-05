@@ -8,7 +8,7 @@ import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
 import {mediaMetadata} from './src/packages/dev-server.ts';
-import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 /** A project outside this checkout (`frameforge init`), realpath'd because Vite compares real paths; its films folder comes from frameforge.json. */
@@ -175,51 +175,6 @@ function generatedAssets(): Plugin {
   };
 }
 
-/** Generates a composition’s narration from its narration spec the first time one of its files is requested. */
-function voiceOnDemand(): Plugin {
-  const noGenerate = process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE === '1';
-  return {
-    name: 'voice-on-demand',
-    configureServer(server) {
-      server.middlewares.use('/audio/generated', (req, res, next) => {
-        if (!['GET', 'HEAD'].includes(req.method ?? '')) return next();
-        const match = /^\/([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*\.wav)$/.exec((req.url ?? '').split('?')[0] ?? '');
-        if (!match) return next();
-        const [, slug = '', file = ''] = match;
-        const isExternal = externalProject(directory);
-        let target: string;
-        if (isExternal) {
-          if (!project) return next();
-          try {
-            const resolved = projectGeneratedAudioPath(directory, slug, file);
-            if (!resolved) return next();
-            target = resolved;
-          } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
-        } else {
-          target = resolve(directory, 'public/audio/generated', slug, file);
-        }
-        if (existsSync(target)) return next();
-        if (noGenerate) { res.statusCode = 404; res.end(`Snapshot render requires existing audio: ${slug}/${file}`); return; }
-        if (file !== 'voice.wav') return next();
-        const spec = resolve(films, slug, 'narration.json');
-        if (!existsSync(spec)) return next();
-        if (project && hasSymlinkEscape(project, spec)) { res.statusCode = 403; res.end('Project audio spec must stay within the project and contain no symlinks.'); return; }
-        const result = spawnSync('python3', [resolve(directory, 'scripts/assets/voice.py'), spec], {cwd: directory, env: {...process.env, ...(project ? {FRAMEFORGE_PROJECT: project} : {})}, encoding: 'utf8'});
-        console.log(`[voice] ${slug}: ${result.status === 0 ? result.stdout.trim() : `failed: ${(result.stderr || String(result.error)).trim().split('\n').pop()}`}`);
-        let served: string | null = null;
-        if (isExternal) {
-          try { served = projectPublicMedia(directory, `/audio/generated/${slug}/${file}`); } catch (error) { res.statusCode = 403; res.end(String(error instanceof Error ? error.message : error)); return; }
-        } else if (existsSync(target)) {
-          served = target;
-        }
-        if (!served) return next();
-        // Vite's public-file index predates this file, so serve it here instead of handing it on.
-        serveMediaFile(req, res, served, 'audio/wav');
-      });
-    },
-  };
-}
-
 /** Serves the public/ listing that getStaticFiles() and watchStaticFile() read, in the studio and during render. */
 function staticFiles(): Plugin {
   return {
@@ -306,7 +261,7 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), generatedAssets(), projectMedia(), voiceOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory)],
+  plugins: [tailwindcss(), generatedAssets(), projectMedia(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {'frameforge/styles': resolve(directory, 'styles'), frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},

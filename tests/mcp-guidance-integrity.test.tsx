@@ -55,11 +55,10 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'u_accent', 'u_beat', 'u_cell', 'u_cells', 'u_center', 'u_dilate', 'u_flare', 'u_flow',
   'u_frame', 'u_ink', 'u_light', 'u_mix', 'u_orbit', 'u_paper', 'u_resolution', 'u_rings',
   'u_seed', 'u_shape', 'u_slices', 'u_soft', 'u_speed', 'u_spin', 'u_style', 'u_tilt', 'u_time', 'u_zoom', 'u_c', 'u_x',
-  // Finding codes reported by caption/render, seam, and narration checks.
+  // Finding codes reported by render and seam checks.
   'contrast_low', 'corner_hud', 'element_cropped', 'subject_overlaps_text', 'text_overlap',
   'seam_axis_swap', 'seam_dead_beat', 'seam_mirrored_vector', 'seam_no_motion_data', 'seam_pingpong',
   'seam_speed_mismatch', 'seam_unmeasured',
-  'embed_adjacent', 'line_empty', 'line_overlap', 'line_past_end', 'line_too_fast', 'scene_inside_line', 'voice_missing',
 ]);
 const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bnpx\s+tsc\b/g, label: 'npx tsc'},
@@ -68,7 +67,6 @@ const CLONE_ONLY_COMMANDS: {pattern: RegExp; label: string; flag?: string}[] = [
   {pattern: /\bsnapshot-diff\.mjs\b/g, label: 'snapshot-diff.mjs'},
   {pattern: /\bnpm\s+run\s+geo\b/g, label: 'npm run geo'},
   {pattern: /\bgeo\.py\s+--self-check\b/g, label: 'geo.py --self-check'},
-  {pattern: /\bvoice\.py\s+--self-check\b/g, label: 'voice.py --self-check'},
   {pattern: /\bnpm\s+run\s+skill:install\b/g, label: 'npm run skill:install'},
   {pattern: /(?<![a-zA-Z0-9-])--inspect\b/g, label: '--inspect', flag: '--inspect'},
   {pattern: /(?<![a-zA-Z0-9-])--review\b/g, label: '--review', flag: '--review'},
@@ -349,7 +347,7 @@ test('all skill, reference, prompt, agent, and command references resolve via re
 
     // Every advertised read_skill name must return non-empty content; docs/* entries must carry the MCP-host preamble once, while skills/refs do not.
     const docNames = skillList.filter(name => name.startsWith('docs/'));
-    assert.equal(docNames.length, 11);
+    assert.equal(docNames.length, 10);
     const entries: GuidanceEntry[] = [];
     for (const name of skillList) {
       const res = await call('read_skill', {name});

@@ -2,7 +2,6 @@
 // Never installs packages, downloads files, writes bytecode caches, or mutates the workspace.
 import {spawnSync} from 'node:child_process';
 import {accessSync, constants, existsSync, lstatSync, readFileSync, statSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {hasValidProjectMarker, sameEntity} from '../scripts/audio-guard.mjs';
 
@@ -312,37 +311,6 @@ function checkPythonModule(pythonOk, moduleName, versionCode, env, {detailMissin
 }
 
 
-function checkKokoro(pythonOk, env) {
-  const purpose = 'Local neural narration TTS (en/ja) in the voice tool; macOS say and silent timing work without it';
-  const modelPath = env.KOKORO_MODEL || join(homedir(), '.cache/frameforge/kokoro/kokoro-v1.0.onnx');
-  const voicesPath = env.KOKORO_VOICES || join(homedir(), '.cache/frameforge/kokoro/voices-v1.0.bin');
-  const modelDir = dirname(modelPath);
-  const installFix = `python3 -m pip install --user kokoro-onnx (and download kokoro-v1.0.onnx and voices-v1.0.bin to ${modelDir} or set KOKORO_MODEL and KOKORO_VOICES)`;
-  const base = {optional: true, executionChecked: pythonOk, verification: 'python_import_and_files', purpose};
-  if (!pythonOk) {
-    return {ok: false, status: 'missing', ...base, detail: 'python3 is unavailable', fix: installFix};
-  }
-  const probe = probePython('import kokoro_onnx; print("installed")', env);
-  if (!probe.ok) {
-    return {ok: false, status: 'missing', ...base, detail: 'kokoro_onnx is not installed', fix: installFix};
-  }
-  const missingFiles = [
-    ...(!isFile(modelPath) ? [modelPath] : []),
-    ...(!isFile(voicesPath) ? [voicesPath] : []),
-  ];
-  if (missingFiles.length) {
-    return {
-      ok: false,
-      status: 'incomplete',
-      ...base,
-      detail: `kokoro_onnx is installed, but model files are missing: ${missingFiles.join(', ')}`,
-      fix: `Download kokoro-v1.0.onnx and voices-v1.0.bin from kokoro-onnx releases to ${modelDir} (or set KOKORO_MODEL and KOKORO_VOICES)`,
-    };
-  }
-  return {ok: true, status: 'ok', ...base, detail: 'kokoro_onnx and model files available', model: modelPath, voices: voicesPath};
-}
-
-/** Runs every read-only requirement check and reports the active default project status. */
 export function runDoctor({engine, project, env = process.env, nodeVersion = process.versions.node, chromeCandidates = CHROME_CANDIDATES}) {
   const nodeModules = checkNodeModules(engine);
   const node = checkNode(nodeVersion);
@@ -364,21 +332,6 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     env: {...env, PYTHONDONTWRITEBYTECODE: '1'},
     fix: 'Install Python 3 (`brew install python` on macOS, `sudo apt install python3` on Debian/Ubuntu)',
   });
-  const numpy = checkPythonModule(
-    python3.ok,
-    'numpy',
-    'import numpy; print(numpy.__version__)',
-    env,
-    {
-      detailMissing: 'NumPy could not be imported by python3',
-      fix: 'Use a Python environment with NumPy on PATH: PATH="/path/to/python-env/bin:$PATH" frameforge voice <slug>. Give the MCP server the same PATH before starting it.',
-    },
-  );
-  if (python3.ok && !numpy.ok) {
-    const executable = probePython('import sys; print(sys.executable)', env);
-    if (executable.ok) numpy.detail = `NumPy could not be imported by Python ${executable.output}`;
-  }
-
   const vtracer = checkPythonModule(
     python3.ok,
     'vtracer',
@@ -391,7 +344,6 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
       purpose: 'Vectorize PNGs from FRAMEFORGE_IMAGE_COMMAND in the art tool',
     },
   );
-  const kokoro = checkKokoro(python3.ok, env);
 
   const isEngine = sameEntity(project.root, engine);
   let projectInfo;
@@ -435,7 +387,7 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
   }
 
   const required = {node_modules: nodeModules, node, chrome, ffmpeg, ffprobe, python3};
-  const optional = {vtracer, kokoro, numpy};
+  const optional = {vtracer};
   const ready = Object.values(required).every(item => item.ok) && projectInfo.kind !== 'invalid_project';
   const next = [];
   if (!nodeModules.ok) next.push(`Call setup (runs \`npm ci\` in ${engine}) or run: ${nodeModules.fix}`);

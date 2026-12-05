@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'project_init', 'read_skill', 'render', 'setup', 'still', 'studio_start', 'studio_stop', 'style_get', 'style_list', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 21);
+      ['art', 'audio_snapshot_prepare', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'project_init', 'read_skill', 'render', 'setup', 'still', 'studio_start', 'studio_stop', 'style_get', 'style_list', 'video_frames']);
+    assert.equal(toolNames.length, 20);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -167,7 +167,7 @@ test('film_files delete removes only single files inside a film folder and refus
   } finally { await client.close(); }
 });
 
-test('MCP art and voice propagate missing-spec and script failures as tool errors', async () => {
+test('MCP art propagate missing-spec and script failures as tool errors', async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-prod-')));
   const project = join(scratch, 'project');
   const client = new Client({name: 'mcp-test-prod', version: '0'});
@@ -177,39 +177,14 @@ test('MCP art and voice propagate missing-spec and script failures as tool error
     assert.ok(!(await call('project_init', {dir: project})).isError);
     assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
 
-    for (const toolName of ['art', 'voice']) {
-      const missing = await call(toolName, {slug: 'demo-spot'});
-      assert.equal(missing.isError, true, `${toolName} errors when spec is missing`);
-    }
+    const missing = await call('art', {slug: 'demo-spot'});
+    assert.equal(missing.isError, true, 'art errors when spec is missing');
 
     await call('film_files', {slug: 'demo-spot', action: 'write', path: 'assets.json', content: '{"slug":"BadSlug","assets":[]}'});
     const badArt = await call('art', {slug: 'demo-spot'});
     assert.equal(badArt.isError, true);
     assert.match(body(badArt), /exit 1/);
     assert.match(body(badArt), /slug must be lowercase/);
-
-    await call('film_files', {slug: 'demo-spot', action: 'write', path: 'narration.json', content: '{"slug":"BadSlug","language":"en","lines":[]}'});
-    const badVoice = await call('voice', {slug: 'demo-spot'});
-    assert.equal(badVoice.isError, true);
-    assert.match(body(badVoice), /exit 1/);
-    assert.match(body(badVoice), /voice\.py/);
-    assert.match(body(badVoice), /slug must equal the folder name 'demo-spot'/);
-
-    const voiceSlug = `voice-ext-${process.pid}`;
-    const engineVoiceDir = join(ENGINE, 'public/audio/generated', voiceSlug);
-    assert.equal(existsSync(engineVoiceDir), false, 'engine generated audio folder starts absent');
-    assert.ok(!(await call('film_new', {slug: voiceSlug})).isError);
-    await call('film_files', {
-      slug: voiceSlug,
-      action: 'write',
-      path: 'narration.json',
-      content: JSON.stringify({slug: voiceSlug, language: 'en', voice: {provider: 'silent'}, lines: [{id: 'intro', text: 'External project voice test.'}]}),
-    });
-    const goodVoice = await call('voice', {slug: voiceSlug});
-    assert.ok(!goodVoice.isError, body(goodVoice));
-    assert.ok(existsSync(join(project, 'public/audio/generated', voiceSlug, 'voice.wav')), 'voice writes voice.wav into the external project');
-    assert.ok(existsSync(join(project, 'films', voiceSlug, 'narration.timing.json')), 'voice writes narration.timing.json into the external film folder');
-    assert.equal(existsSync(engineVoiceDir), false, 'voice does not write into engine public/audio/generated');
 
   } finally { await client.close(); }
 });

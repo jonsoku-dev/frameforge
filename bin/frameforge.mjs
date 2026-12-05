@@ -21,12 +21,10 @@ const USAGE = `frameforge <command>
   audio-snapshot-prepare <wav> <Id> <fps> <frames> --output <manifest.json>
                                    기존 전체 음향의 매니페스트를 새로 만든다
   art <slug>                       assets.json으로 에셋을 해결한다
-  voice <slug>                     narration.json으로 음성과 narration.timing.json을 만든다
   seam-check <video>.motion.json [--prompt prompt.md|--scenes a,b]
-  narration-check <slug> [--prompt prompt.md]
   lint <slug|entry.tsx>            결정성 린트
   check <video.mp4> [--fps N] [--film <slug|folder>] [--prompt prompt.md] [--json]
-                                   frame-check, flash-check, seam-check(<video>.motion.json이 있을 때), narration-check(narration.timing.json이 있을 때)를 한 표로
+                                   frame-check, flash-check, seam-check(<video>.motion.json이 있을 때), 예상 오디오를 한 표로
   mcp [--project <dir>] [--http --port 4319] [--allow-host <host>]
                                    MCP 서버(기본 stdio, --http는 127.0.0.1의 Streamable HTTP /mcp). 위 명령을 도구로 낸다`;
 
@@ -105,18 +103,16 @@ export function summarize(name, stdout, stderr) {
   return lines[0] ?? '';
 }
 
-/** frame-check, flash-check, seam-check and narration-check when their inputs exist; each row is {check, status, detail}. */
+/** frame-check, flash-check, seam-check, and expected audio; each row is {check, status, detail}. */
 export function runChecks(video, {fps, folder, prompt, project} = {}) {
   const script = name => join(ENGINE, 'scripts', `${name}.mjs`);
   const motion = `${video}.motion.json`;
   const brief = prompt ?? (folder && existsSync(join(folder, 'prompt.md')) ? join(folder, 'prompt.md') : undefined);
-  const timing = folder && join(folder, 'narration.timing.json');
   const optional = (name, input, missing) => !existsSync(script(name)) ? `scripts/${name}.mjs 없음` : !input ? missing : !existsSync(input) ? `${basename(input)} 없음` : null;
   const plan = [
     {check: 'frame-check', args: [script('frame-check'), video, ...(fps ? ['--fps', fps] : []), '--json']},
     {check: 'flash-check', args: [script('flash-check'), video, ...(fps ? [fps] : [])]},
     {check: 'seam-check', skip: optional('seam-check', motion, ''), args: [script('seam-check'), motion, ...(brief ? ['--prompt', brief] : []), '--json']},
-    {check: 'narration-check', skip: optional('narration-check', timing, '--film 없음'), args: [script('narration-check'), folder ?? '', ...(brief ? ['--prompt', resolve(brief)] : []), ...(fps ? ['--fps', fps] : [])]},
   ];
   let audioExpected = false;
   const rows = plan.map(({check, skip, args}) => {
@@ -153,12 +149,6 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
       }
     }
     const detail = result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '');
-    if (check === 'narration-check' && result.status === 1 && !result.stderr) {
-      const findings = result.stdout.split('\n').filter(line => /^FAIL \w+:/.test(line));
-      if (findings.length && findings.every(line => /^FAIL (line_too_fast|embed_adjacent|scene_inside_line):/.test(line))) {
-        return {check, status: 'INFO', detail: findings.map(line => line.slice(5)).join(' · ')};
-      }
-    }
     return {check, status: result.status === 0 ? 'PASS' : 'FAIL', detail};
   });
   if (!existsSync(motion)) {
@@ -356,9 +346,7 @@ export function main(argv) {
       return run('python3', [join(ENGINE, 'scripts/audio-snapshot.py'), 'prepare', project?.root ?? ENGINE, ...positional, ...flags], project);
     }
     case 'art': return run('python3', [join(ENGINE, 'scripts/assets/art.py'), filmFile(project, positional[0], 'assets.json')], project);
-    case 'voice': return run('python3', [join(ENGINE, 'scripts/assets/voice.py'), filmFile(project, positional[0], 'narration.json')], project);
     case 'seam-check': return run(node, [join(ENGINE, 'scripts/seam-check.mjs'), ...positional, ...flags], project);
-    case 'narration-check': return run(node, [join(ENGINE, 'scripts/narration-check.mjs'), dirname(filmFile(project, positional[0], 'narration.json')), ...flags], project);
     case 'lint': return run(node, [join(ENGINE, 'scripts/lint.mjs'), filmFile(project, positional[0], 'entry.tsx')], project);
     case 'check': {
       const video = positional[0] && resolve(cwd, positional[0]);

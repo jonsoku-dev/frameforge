@@ -108,8 +108,8 @@ registerRoot(() => <Composition id="SnapshotFilm" component={Film} durationInFra
     const manifestFile = join(project, 'snapshots', 'full.json');
     writeFileSync(manifestFile, JSON.stringify(manifest));
     // These invalid specs would fail or generate assets if snapshot mode invoked
-    // the ordinary audio, voice, or art preflight.
-    for (const name of ['narration.json', 'assets.json']) writeFileSync(join(project, name), 'not JSON');
+    // the ordinary asset preflight.
+    writeFileSync(join(project, 'assets.json'), 'not JSON');
 
     writeFileSync(ffmpegLog, '');
     const partial = join(project, 'partial.mov');

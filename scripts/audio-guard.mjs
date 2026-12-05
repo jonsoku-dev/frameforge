@@ -112,7 +112,6 @@ export function isWithinEntity(rootDir, candidate) {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
-const WAV = /^[a-z0-9][a-z0-9-]*\.wav$/;
 const SVG = /^[a-z0-9][a-z0-9-]*\.svg$/;
 export const viteFsPath = path => { const rest = path.slice('/@fs/'.length); return /^[A-Za-z]:\//.test(rest) ? rest : `/${rest}`; };
 export const PROJECT_MEDIA_TYPES = Object.freeze({'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.flac': 'audio/flac', '.aac': 'audio/aac', '.opus': 'audio/ogg', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif'});
@@ -460,22 +459,6 @@ export function projectGeneratedAssetPath(engine, slug, file, targetPath) {
 }
 
 /** Target path for generated audio (<project>/public/audio/generated/<slug>/<file>) with symlink checks; null when outside the engine without a valid project. */
-export function projectGeneratedAudioPath(engine, slug, file, targetPath) {
-  if (!SLUG.test(slug) || !WAV.test(file)) throw new Error('Invalid generated audio path.');
-  const project = projectRoot(engine, targetPath);
-  if (!project) return null;
-  let current = project;
-  for (const part of ['public', 'audio', 'generated', slug, file]) {
-    current = resolve(current, part);
-    const info = lstatOrNull(current);
-    if (!info) continue;
-    if (info.isSymbolicLink()) throw new Error('Project media path must stay within public/ and contain no symlinks.');
-  }
-  if (!isWithinEntity(project, current)) throw new Error('Project media path must stay within public/ and contain no symlinks.');
-  rejectSharedAudio(engine, current, project);
-  return current;
-}
-
 function rejectGeneratedRead(engine, file, targetPath, checkAssets) {
   if (!externalProject(engine, targetPath)) return;
   const {symlinkError} = deepestExisting(file);

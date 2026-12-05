@@ -117,7 +117,7 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     const delay = Math.round((first - offset) / fps * 1000);
     chains.push(`[${measure ? index : index + 1}:a]${atempoChain(rate)}volume=${clip.volume},adelay=${delay}|${delay}[a${index}]`);
   }
-  // Three stems: voice (the narration file), music (other clips mounted at frame 0) and effects. Music ducks under voice
+  // Three stems: voice (clips named voice.wav), music (other clips mounted at frame 0) and effects. Music ducks under voice
   // (slow release, so speech sits on top of the bed) and under the effects stem so each effect reads as an event, not a splice.
   const voice = segments.map((segment, index) => /\/voice\.wav$/i.test(segment.clip.src) ? index : -1).filter(index => index >= 0);
   const music = segments.map((segment, index) => segment.clip.startFrame === 0 && !voice.includes(index) ? index : -1).filter(index => index >= 0);
@@ -673,8 +673,6 @@ Render reports allowed text clipping and persistent layout findings as INFO in {
       audioSnapshot = prepareAudioSnapshot(process.env.FRAMEFORGE_PROJECT || process.cwd(), options['--audio-snapshot'], options['--audio-snapshot-manifest'], scratch, id, frameRange, scratchState);
       process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE = '1';
     } else {
-      const narration = [join(dirname(process.env.VIDEO_ENTRY), 'narration.json')].find(existsSync);
-      if (narration && spawnSync('python3', [join(project, 'scripts', 'assets', 'voice.py'), narration], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Voice generation failed for ${narration}`);
       const art = join(dirname(process.env.VIDEO_ENTRY), 'assets.json');
       if (existsSync(art) && spawnSync('python3', [join(project, 'scripts', 'assets', 'art.py'), art], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Asset resolution failed for ${art}`);
     }

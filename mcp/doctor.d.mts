@@ -46,8 +46,6 @@ export interface DoctorReport {
   };
   optional: {
     vtracer: CheckEntry;
-    kokoro: CheckEntry;
-    numpy: CheckEntry;
   };
   next: string[];
 }

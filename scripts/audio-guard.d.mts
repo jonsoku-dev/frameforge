@@ -8,7 +8,6 @@ export function hasSymlinkEscape(root: string, target: string): boolean;
 export function rejectSharedAudio(engine: string, file: string, targetPath?: string): void;
 export function rejectEngineGeneratedMedia(engine: string, file: string, targetPath?: string): void;
 export function projectPublicMedia(engine: string, src: string, explicitProject?: string): string | null;
-export function projectGeneratedAudioPath(engine: string, slug: string, file: string, targetPath?: string): string | null;
 export type ResolvedGeneratedAsset = {
   kind: 'project' | 'engine' | 'missing';
   file: string | null;

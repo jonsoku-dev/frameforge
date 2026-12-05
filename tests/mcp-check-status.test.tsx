@@ -24,7 +24,6 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
     mkdirSync(folder, {recursive: true});
     writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'films'}));
     writeFileSync(join(folder, 'entry.tsx'), readFileSync(join(ENGINE, 'tests/fixtures/brief/entry.tsx')));
-    writeFileSync(join(folder, 'narration.timing.json'), JSON.stringify({slug: 'check', lines: [], totalMs: 0}));
     const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30', '-t', '2', '-pix_fmt', 'yuv420p', '-y', video], {encoding: 'utf8'});
     assert.equal(encoded.status, 0, encoded.stderr);
     await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', project], stderr: 'pipe'}));
