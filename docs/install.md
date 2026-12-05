@@ -249,7 +249,7 @@ HTTP 모드는 127.0.0.1에만 열리고 `Host` 헤더가 `127.0.0.1:<포트>`�
 
 플러그인이 함께 싣는 것:
 
-- `/frameforge:make <요청>` 작품 하나를 끝까지 만들어 보고서를 돌려줌(서브에이전트 `frameforge-maker`에 맡김)
+- `/frameforge:make <요청>` 작품 하나를 끝까지 만들어 보고서를 돌려줌(제작은 `frameforge-maker`, 저장 MP4 검토는 읽기 전용 `frameforge-reviewer`에 맡김)
 - `/frameforge:check <video.mp4> [slug]` 검사 표와 실패마다 고칠 점
 - `/frameforge:studio [port|stop]` 스튜디오 URL
 

@@ -54,6 +54,7 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `check.md`, `studio.md` | Claude Code | `/frameforge:make`, `/frameforge:check`, `/frameforge:studio` |
 | `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |
+| `agents/frameforge-reviewer.md` | Claude Code | 저장된 MP4와 브리프를 `Read`와 읽기 전용 MCP 도구로 독립 검토해 결함 목록을 내는 서브에이전트 |
 | `mcpb/manifest.json`, `mcpb/server/index.mjs` | Claude Desktop | `npm run pack:mcpb` → `dist/frameforge.mcpb`. 설정 값은 엔진 폴더(필수), 프로젝트 폴더, Chrome 경로 |
 | `.codex-plugin/mcp.json` | Codex | 플러그인 폴더에서 `node ./bin/frameforge.mjs mcp`, `tool_timeout_sec` 900 |
 | `mcp.json` | agent-plugins.org 포터블 호스트 | `type: stdio`, `${PLUGIN_ROOT}` |
