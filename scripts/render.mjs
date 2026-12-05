@@ -94,6 +94,10 @@ function resolveRenderPublicMedia(src, label) {
   return engineFile;
 }
 
+// Lossy codecs can raise peaks after the limiter.
+const limiterCeiling = audio => audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 1 : 0);
+const maxLimiterReduction = 6;
+
 /** Build the same mix for either the loudness probe (null gain) or the final encode. */
 export function encodeArgs(video, encode, fps, count, segments, output, offset = 0, audio = AUDIO.aac, gainDb = 0) {
   if (!segments.length || !audio.length) return ['-n', ...video, ...encode, output];
@@ -136,7 +140,7 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + bounded;
   if (measure) return ['-hide_banner', '-nostats', ...inputs, '-filter_complex', mix + ',loudnorm=print_format=json[mix]', '-map', '[mix]', '-f', 'null', '-'];
   // Oversample to catch inter-sample peaks and compensate the limiter's lookahead.
-  const limit = 10 ** (audioTarget.TP / 20);
+  const limit = 10 ** (limiterCeiling(audio) / 20);
   const master = `,volume=${gainDb}dB,aresample=192000,alimiter=limit=${limit}:level=0:latency=1,aresample=48000,asetpts=N/SR/TB[mix]`;
   // The MOV/MP4 edit list otherwise rounds audio duration to whole milliseconds.
   const timescale = /\.(mp4|mov)$/i.test(output) ? ['-movie_timescale', '48000'] : [];
@@ -147,13 +151,11 @@ export async function encodeMixed(video, encode, fps, count, segments, output, o
   let gainDb = 0, audioMaster;
   if (segments.length && audio.length) {
     const {inputI, inputTp} = parseLoudnorm(await run(ffmpegPath(), encodeArgs([], [], fps, count, segments, output, offset, audio, null)));
-    // Below the loudness gate (including digital silence), keep unity gain if the peak allows it.
+    // Below the loudness gate (including digital silence), default to unity gain.
     const targetGain = Number.isFinite(inputI) ? audioTarget.I - inputI : 0;
-    // Lossy codecs can raise peaks after the limiter. Keep the existing 1 dB of encoding headroom.
-    const peakCeiling = audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 1 : 0);
-    const peakGain = Number.isFinite(inputTp) ? peakCeiling - inputTp : Infinity;
-    gainDb = Math.min(targetGain, peakGain);
-    if (peakGain < targetGain) audioMaster = {status: 'PEAK_LIMITED', targetLufs: audioTarget.I, inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: inputTp, gainDb: Number(gainDb.toFixed(2))};
+    const gainCap = Number.isFinite(inputTp) ? limiterCeiling(audio) - inputTp + maxLimiterReduction : Infinity;
+    gainDb = Math.min(targetGain, gainCap);
+    if (gainDb < targetGain) audioMaster = {status: 'PEAK_LIMITED', targetLufs: audioTarget.I, inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: inputTp, gainDb: Number(gainDb.toFixed(2))};
   }
   await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio, gainDb));
   return audioMaster;
@@ -162,7 +164,9 @@ export async function encodeMixed(video, encode, fps, count, segments, output, o
 export function noteFinding(audit, finding, frame) {
   const key = `${finding.code ?? 'clipped_text'}:${finding.text}`;
   const seen = audit.get(key);
-  if (seen) { seen.frames++; seen.at.push(frame); } else audit.set(key, {frame, frames: 1, at: [frame], ...finding});
+  if (seen) {
+    if (seen.at.at(-1) !== frame) { seen.frames++; seen.at.push(frame); }
+  } else audit.set(key, {frame, frames: 1, at: [frame], ...finding});
 }
 
 /** The longest run of consecutive frames in `at` (any order; parallel chunks note frames out of order). */
@@ -173,7 +177,7 @@ const longestRun = at => { let best = 0, run = 0, last = NaN; for (const f of [.
  * margin and passing it again later are not a fault; a corner readout counts only when it stays for more than half of the frames. */
 export function persistentFindings(audit, {fps, total, sheet}) {
   const persist = sheet ? 1 : Math.min(total, Math.ceil(fps * 0.3));
-  return [...audit.values()].filter(item => item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist)
+  return [...audit.values()].filter(item => item.code === 'moving_text_clipped' || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
     .map(({at, ...item}) => ({...item, status: 'INFO'}));
 }
 

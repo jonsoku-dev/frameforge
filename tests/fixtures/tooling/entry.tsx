@@ -1,4 +1,19 @@
-import {Composition, registerRoot} from 'frameforge';
+import {AbsoluteFill, Composition, registerRoot, useCurrentFrame} from 'frameforge';
 import {Translucent} from './Spot';
 
-registerRoot(() => <Composition id="Translucent" component={Translucent} durationInFrames={60} fps={30} width={640} height={360} />);
+function Clipping({mode = 'moving'}: {mode?: string}) {
+  const frame = useCurrentFrame();
+  const x = mode === 'moving' ? Math.min(12, 8 * frame - 28) : mode === 'stops' ? Math.min(-12, 8 * frame - 28) : -28;
+  return <AbsoluteFill style={{background: '#222'}}>
+    <div style={{position: 'absolute', inset: 48, overflow: 'hidden'}}>
+      <div data-clip={mode === 'unmarked' ? undefined : 'allow'} style={{position: 'absolute', left: mode === 'unmarked' ? x : 0, top: 28, transform: mode === 'unmarked' ? undefined : `translateX(${x}px)`, whiteSpace: 'nowrap', color: 'white', font: '32px sans-serif'}}>
+        CLIPPED TEXT
+      </div>
+    </div>
+  </AbsoluteFill>;
+}
+
+registerRoot(() => <>
+  <Composition id="Translucent" component={Translucent} durationInFrames={60} fps={30} width={640} height={360} />
+  <Composition id="Clipping" component={Clipping} durationInFrames={12} fps={30} width={400} height={240} />
+</>);

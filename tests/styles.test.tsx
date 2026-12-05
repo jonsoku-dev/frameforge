@@ -8,9 +8,9 @@ import {z} from 'zod';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
-import {neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
+import {NeonLight, neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
 import {BentoBars, BentoCard} from '../styles/bento-dashboard/kit';
-import {PaperLayer, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
+import {PaperLayer, PaperTerrain, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
 const label = z.string().trim().min(1);
@@ -103,10 +103,19 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'intensity'), {name: 'intensity', type: 'number', optional: true, default: '1'});
 });
 
-test('BentoCard reports the accepted tones for an invalid value', () => {
+test('style kits report the allowed values for each invalid enum', () => {
   // @ts-expect-error JavaScript callers can pass an invalid tone.
   assert.throws(() => BentoCard({title: 'Test', tone: 'toString', children: null}),
     /BentoCard tone "toString" is invalid\. Allowed values: plain, hero, sage\./);
+  // @ts-expect-error JavaScript callers can pass an invalid sky palette.
+  assert.throws(() => renderToStaticMarkup(<PaperCanvas skyPalette="rain" />),
+    /StyleCanvas skyPalette "rain" is invalid\. Allowed values: sunset, day, night, snow\./);
+  // @ts-expect-error JavaScript callers can pass an invalid terrain form.
+  assert.throws(() => renderToStaticMarkup(<PaperTerrain y={0} fill="white" edge="blue" form="mountain" />),
+    /PaperTerrain form "mountain" is invalid\. Allowed values: hill, dune, wave\./);
+  // @ts-expect-error JavaScript callers can pass an invalid light surface.
+  assert.throws(() => renderToStaticMarkup(<NeonLight x={0} y={0} rx={10} ry={10} color="white" surface="glass" />),
+    /NeonLight surface "glass" is invalid\. Allowed values: wash, reflection\./);
 });
 
 test('style catalog refuses symlinked entries and guides', {skip: process.platform === 'win32'}, t => {

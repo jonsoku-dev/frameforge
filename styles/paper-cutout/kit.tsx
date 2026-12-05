@@ -118,6 +118,9 @@ const terrain = {
 export function PaperTerrain({y, fill, edge, form = 'hill', depth = 6, height = 1, flip = false}: {
   y: number; fill: string; edge: string; form?: keyof typeof terrain; depth?: number; height?: number; flip?: boolean;
 }) {
+  if (!Object.hasOwn(terrain, form)) {
+    throw new Error(`PaperTerrain form "${form}" is invalid. Allowed values: ${Object.keys(terrain).join(', ')}.`);
+  }
   return <g transform={`translate(${flip ? 1440 : 0} ${y}) scale(${flip ? -1 : 1} ${height})`}>
     <PaperPiece d={terrain[form] + 'V1060H-360Z'} fill={fill} edge={edge} depth={depth} />
   </g>;

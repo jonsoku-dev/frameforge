@@ -2,7 +2,6 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {FrameProvider, RegistryContext, getRegisteredRoot, resolveCompositionMetadata, setInputProps, whenGoogleFontsSettled, whenRenderReady, getFrameforgeEnvironment, type CompositionDefinition, type ResolvedComposition} from '../core/index';
-import {clippedTextMessage, findClippedText} from './textGuard';
 
 export type Props = Record<string, unknown>;
 export type Info = {id: string; width: number; height: number; fps: number; durationInFrames: number};
@@ -89,6 +88,4 @@ export async function settle() {
   const displayedError = document.querySelector('[data-frame-error]');
   if (displayedError) throw new Error(displayedError.textContent || 'Frame rendering failed.');
   if (window.__FRAMEFORGE_ERROR__) throw new Error(window.__FRAMEFORGE_ERROR__);
-  const clipped = findClippedText(target);
-  if (clipped.length) throw new Error(clippedTextMessage(clipped));
 }

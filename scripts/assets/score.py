@@ -833,12 +833,10 @@ def score(spec):
 HIT_RING = 0.35  # seconds a hit sounds at full level before the closing fade may begin
 
 
-def fade_start(secs, dur, plan):
-    """Where the closing fade begins: the last section or the last 2 s, but never before the last hit has rung for
-    HIT_RING s, so a hit on the final lockup lands at full level (the fade then shortens, keeping at least 0.6 s)."""
-    start = min(secs[-1]['from'], dur - 2)
-    last = max((x['at'] for x in plan if x['at'] < dur), default=None)
-    return start if last is None or last + HIT_RING <= start else min(last + HIT_RING, dur - 0.6)
+def fade_start(dur, plan):
+    start = dur - 0.9
+    hit_tail = max((x['at'] + HIT_RING for x in plan if x['at'] < dur), default=start)
+    return min(max(start, hit_tail), dur - 0.6)
 
 
 def master(mix, m, curve, pad_gain, sc_role, dip, bed, dur, secs, beat, plan=()):
@@ -891,8 +889,8 @@ def master(mix, m, curve, pad_gain, sc_role, dip, bed, dur, secs, beat, plan=())
         ride = ride + 1.5 * err  # over-relaxed: a section often controls only part of its own level
         ride = np.clip(ride - ride.max(), -30, 0)  # a near-silent section must not ask for +200 dB
     t = np.arange(n) / SR
-    fade_from = fade_start(secs, dur, plan)
-    fade = np.where(t < fade_from, 1.0, np.clip((dur - t) / (dur - fade_from), 0, 1) ** 3)
+    fade_from = fade_start(dur, plan)
+    fade = np.clip((dur - t) / (dur - fade_from), 0, 1)
     return pre * fade, out * fade
 
 
@@ -967,9 +965,8 @@ def check(pre, final, spec):
     for x, accent in zip(spec['hits'], accents(final, spec['hits'], 0.2)):
         assert accent >= TRANSIENT_DB, f"hit {x['at']}: only {accent:.1f} dB over the 200 ms before it, under {TRANSIENT_DB} dB"
     win = max(rms_db(final[:, i:i + SR]) for i in range(0, final.shape[1] - SR, SR // 10))
-    # The closing stretch sits 20 dB under the loudest second: the last second, or the last quarter second when a hit on the
-    # final lockup shortened the fade.
-    tail_s = 1.0 if fade_start(spec['sections'], spec['durationSeconds'], spec['hits']) <= spec['durationSeconds'] - 2 else 0.25
+    # Check the tip of the short closing fade without asking the music to go quiet before it.
+    tail_s = 0.08
     assert win - rms_db(final[:, -int(SR * tail_s):]) >= 20, f'last {tail_s:g} s must sit 20 dB under the loudest second'
 
 
@@ -1039,7 +1036,7 @@ def generate(path, force):
         fail(path, f'not JSON: {error}')
     validate(spec, path)
     policy = sfx_sources.MATCH_POLICY if any(sfx_sources.searches_library(x) for x in spec['sfx']) else ''
-    digest = hashlib.sha256(raw + (GENERATION + policy).encode()).hexdigest()
+    digest = hashlib.sha256(raw + (GENERATION + policy + ':short-music-fade').encode()).hexdigest()
     folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'])
     files = ['music.wav'] + [x['name'] + '.wav' for x in spec['sfx']]
     manifest = {}
@@ -1115,7 +1112,7 @@ def self_check():
         assert mix.shape[1] == int(round(dur * SR)), f'{dur} s: {mix.shape[1]} samples'
         check(pre, mix, spec)
         if spec is lockup:
-            assert fade_start(spec['sections'], dur, spec['hits']) > 13.333, 'the closing fade must wait for the lockup hit'
+            assert fade_start(dur, spec['hits']) >= 13.333 + HIT_RING, 'the closing fade must wait for the lockup hit'
         if spec is reel:
             assert min(x['weight'] for x in spec['hits']) >= 0.4, f"dense hits fell under weight 0.4: {[x['weight'] for x in spec['hits']]}"
             peak = lambda a, b: np.abs(mix[:, max(0, int(a * SR)):int(b * SR)]).max(initial=1e-9)
@@ -1124,6 +1121,18 @@ def self_check():
             print(f'{dur} s at 120 bpm, a hit every bar: peak over the 0.5 s before ' + ', '.join(f'{a:.1f}' for a in over) + ' dB')
         print(f'{dur} s at {spec["bpm"]} bpm: hits accent ' + ', '.join(f'{a:.1f}' for a in accents(mix, spec['hits'])) + ' dB, transient over 200 ms '
               + ', '.join(f'{a:.1f}' for a in accents(mix, spec['hits'], 0.2)) + ' dB')
+    for dur in (6, 8):
+        for count in (1, 2):
+            spec = {**reel, 'durationSeconds': dur, 'hits': [], 'sections': [
+                {'from': i * dur / count, 'to': (i + 1) * dur / count, 'energy': 0.7} for i in range(count)]}
+            validate(spec, 'self-check.audio.json')
+            rng = np.random.default_rng(spec['seed'])
+            _, mix = score(spec)
+            window = SR // 50
+            levels = [rms_db(mix[:, i:i + window]) for i in range(0, mix.shape[1], window)]
+            silence = (1 + max(i for i, level in enumerate(levels) if level >= max(levels) - 35)) / 50
+            assert dur - 0.15 <= silence <= dur, f'{dur} s, {count} sections: closing silence at {silence:.2f} s'
+            print(f'{dur} s, {count} sections: closing silence at {silence:.2f} s (20 ms RMS, -35 dB relative)')
     print('score self-check ok')
 
 

@@ -141,6 +141,9 @@ export function NeonLight({x, y, rx, ry, color, opacity = .5, surface = 'wash'}:
   x: number; y: number; rx: number; ry: number; color: string; opacity?: number; surface?: 'wash' | 'reflection';
 }) {
   const light = useId();
+  if (surface !== 'wash' && surface !== 'reflection') {
+    throw new Error(`NeonLight surface "${surface}" is invalid. Allowed values: wash, reflection.`);
+  }
   return <g transform={`translate(${x} ${y})`} opacity={opacity}>
     <defs><radialGradient id={light}>
       <stop stopColor={color} stopOpacity=".8" />

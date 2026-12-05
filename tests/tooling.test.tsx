@@ -92,6 +92,7 @@ test('the render master preserves quiet sections, reports peak-limited gain, and
   const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], output, 0, AUDIO.aac);
   assert.equal(master?.status, 'PEAK_LIMITED');
   assert.ok(master.gainDb < master.targetLufs - master.inputLufs);
+  assert.ok(Math.abs(master.inputTruePeakDbtp + master.gainDb - 4) < 0.02);
   const pcm = ff('-i', output, '-map', '0:a', '-f', 'f32le', '-');
   const rms = (time: number) => {
     const start = time * 48000;
