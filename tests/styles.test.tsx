@@ -8,6 +8,7 @@ import {z} from 'zod';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
 import {neonJourney} from '../styles/glow-sketch/kit';
+import {BentoCard} from '../styles/bento-dashboard/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
 const label = z.string().trim().min(1);
@@ -62,6 +63,11 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
     const args = z.object({name: label, type: label, optional: z.boolean(), default: label.optional()});
     const exports = z.record(label, z.object({description: label, args: z.array(args), properties: z.array(label).optional()})).parse(found.kit.exports);
     assert.deepEqual(Object.keys(exports).sort(), Object.keys(kit).sort());
+    for (const [component, {args}] of Object.entries(exports)) {
+      for (const {name: arg, type} of args) {
+        assert.doesNotMatch(type, /\b(?:keyof|typeof)\b/, `${name}/${component}.${arg} has an unresolved type: ${type}`);
+      }
+    }
     assert.ok(JSON.parse(cli('search', style.name)).some((result: {id: string}) => result.id === name));
   }
   assert.deepEqual(listed.map((style: {number: number}) => style.number), [...numbers].sort((a, b) => a - b));
@@ -73,6 +79,12 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
   const glow = JSON.parse(cli('get', 'glow-sketch')).kit.exports;
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'width'), {name: 'width', type: 'number', optional: true, default: '2'});
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'intensity'), {name: 'intensity', type: 'number', optional: true, default: '1'});
+});
+
+test('BentoCard reports the accepted tones for an invalid value', () => {
+  // @ts-expect-error JavaScript callers can pass an invalid tone.
+  assert.throws(() => BentoCard({title: 'Test', tone: 'toString', children: null}),
+    /BentoCard tone "toString" is invalid\. Allowed values: plain, hero, sage\./);
 });
 
 test('style catalog refuses symlinked entries and guides', {skip: process.platform === 'win32'}, t => {

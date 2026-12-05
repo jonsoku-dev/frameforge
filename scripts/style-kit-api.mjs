@@ -46,7 +46,11 @@ export function buildStyleKitApi(engine) {
         const args = checker.getPropertiesOfType(checker.getTypeAtLocation(parameter)).map(property => {
           const argName = property.getName();
           const optional = !!(property.flags & ts.SymbolFlags.Optional);
-          const type = property.declarations?.[0]?.type?.getText() ?? typeText(checker.getTypeOfSymbolAtLocation(property, parameter));
+          const annotation = property.declarations?.[0]?.type;
+          const declared = annotation?.getText();
+          const resolved = annotation ? checker.getTypeFromTypeNode(annotation) : checker.getTypeOfSymbolAtLocation(property, parameter);
+          const type = declared && !/\b(?:keyof|typeof)\b/.test(declared) ? declared
+            : resolved.isUnion() ? resolved.types.map(typeText).join(' | ') : typeText(resolved);
           const value = defaultFor(argName, parameter) ?? (inheritedDefaults ? defaultFor(argName, declaringParameter(property)) : undefined);
           return {name: argName, type, optional, ...(optional ? {default: value ?? 'undefined'} : {})};
         });

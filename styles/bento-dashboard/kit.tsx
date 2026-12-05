@@ -55,6 +55,9 @@ const tones = {
 export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focus = 0, children, style}: {
   title: string; tone?: keyof typeof tones; progress?: number; offset?: number; focus?: number; children: ReactNode; style?: CSSProperties;
 }) {
+  if (!Object.hasOwn(tones, tone)) {
+    throw new Error(`BentoCard tone "${tone}" is invalid. Allowed values: ${Object.keys(tones).join(', ')}.`);
+  }
   const {background, color, border} = tones[tone];
   return <section style={{
     minWidth: 0, padding: '30px 34px', borderRadius: 25, boxSizing: 'border-box',

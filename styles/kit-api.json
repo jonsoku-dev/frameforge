@@ -41,7 +41,7 @@
         },
         {
           "name": "tone",
-          "type": "keyof typeof tones",
+          "type": "\"plain\" | \"hero\" | \"sage\"",
           "optional": true,
           "default": "'plain'"
         },
@@ -1002,7 +1002,7 @@
         },
         {
           "name": "form",
-          "type": "keyof typeof terrain",
+          "type": "\"hill\" | \"dune\" | \"wave\"",
           "optional": true,
           "default": "'hill'"
         },
