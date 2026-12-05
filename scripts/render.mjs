@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {projectPublicMedia, rejectSharedAudio} from './audio-guard.mjs';
+import {isWithinEntity, projectPublicMedia, rejectSharedAudio} from './audio-guard.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const ffmpegPath = () => process.env.FFMPEG_PATH || 'ffmpeg';
@@ -78,7 +78,7 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
     const engineFile = remote || projectFile ? '' : resolve(publicDirectory, '.' + decodeURIComponent(clip.src));
     if (!remote && !projectFile) rejectSharedAudio(project, engineFile);
     const file = remote ? remoteCachePath(project, clip.src) : projectFile || engineFile;
-    if ((!remote && !projectFile && !file.startsWith(publicDirectory + sep)) || !existsSync(file)) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
+    if ((!remote && !projectFile && !isWithinEntity(publicDirectory, file)) || !existsSync(file)) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
     const seconds = frame => (frame / fps).toFixed(6);
     const rate = clip.playbackRate ?? 1;
     inputs.push('-ss', seconds(clip.trimBefore + (first - clip.startFrame) * rate), '-t', seconds((last - first + 1) * rate), '-i', file);
@@ -500,7 +500,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
         const engineFile = projectFile ? '' : resolve(join(project, 'public'), '.' + decodeURIComponent(clip.src));
         if (!projectFile) rejectSharedAudio(project, engineFile);
         const file = projectFile || engineFile;
-        if ((!projectFile && !file.startsWith(join(project, 'public') + sep)) || !existsSync(file)) throw new Error(`MotionSound src must name a file under public/: ${clip.src}`);
+        if ((!projectFile && !isWithinEntity(join(project, 'public'), file)) || !existsSync(file)) throw new Error(`MotionSound src must name a file under public/: ${clip.src}`);
         if (!lengths.has(file)) lengths.set(file, probeMotionSoundDuration(file));
         const last = Math.min(to, clip.startFrame + Math.ceil(lengths.get(file) * selected.fps) - 1);
         if (last < clip.startFrame) continue;

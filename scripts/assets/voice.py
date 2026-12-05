@@ -145,7 +145,7 @@ def generate(path, force, out_root=None):
     allow_engine = is_engine_project(ROOT, project_root)
     began = time.time()
     spec_dir, spec_name = os.path.split(os.path.abspath(path))
-    with open_in_dir(spec_dir, spec_name, 'rb') as f:
+    with open_in_dir(spec_dir, spec_name, 'rb', reject_hardlinks=False) as f:
         try:
             spec = json.loads(f.read())
         except ValueError as error:
@@ -155,11 +155,11 @@ def generate(path, force, out_root=None):
     language, rate = spec['language'], spec.get('rate')
     slug_folder = safe_generated_folder(ROOT, project_root, resolved_out, spec['slug'])
     os.makedirs(slug_folder, exist_ok=True)
-    folder = safe_subdir(slug_folder, 'voice', engine=ROOT, allow_engine=allow_engine)
+    folder = safe_subdir(slug_folder, 'voice', engine=ROOT, project_root=project_root, allow_engine=allow_engine)
     os.makedirs(folder, exist_ok=True)
     assert_safe_entry(slug_folder, 'voice.wav', engine=ROOT, allow_engine=allow_engine)
     assert_safe_entry(folder, 'manifest.json', engine=ROOT, allow_engine=allow_engine)
-    assert_safe_entry(spec_dir, 'narration.timing.json')
+    assert_safe_entry(spec_dir, 'narration.timing.json', reject_hardlinks=False)
     pieces, lines, cached = [], [], 0
     cursor = spec.get('leadMs', 0)
     with tempfile.TemporaryDirectory(dir=folder, prefix='.tmp-') as tmp:
@@ -210,7 +210,7 @@ def generate(path, force, out_root=None):
             write_wav(out, mix)
         replace_in_dir(out, slug_folder, 'voice.wav', engine=ROOT, allow_engine=allow_engine)
     timing = {'slug': spec['slug'], 'provider': provider, 'voice': voice, 'totalMs': total_ms, 'lines': lines}
-    write_text_in_dir(spec_dir, 'narration.timing.json', json.dumps(timing, indent=2, ensure_ascii=False) + '\n')
+    write_text_in_dir(spec_dir, 'narration.timing.json', json.dumps(timing, indent=2, ensure_ascii=False) + '\n', reject_hardlinks=False)
     write_text_in_dir(
         folder, 'manifest.json',
         json.dumps({'provider': provider, 'voice': voice, 'skipped': skipped, 'loudness': loudness, 'lines': {l['id']: l['endMs'] - l['startMs'] for l in lines}}, indent=1, ensure_ascii=False),

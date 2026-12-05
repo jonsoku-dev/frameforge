@@ -1,8 +1,8 @@
 import {execFile} from 'node:child_process';
 import {existsSync, statSync} from 'node:fs';
-import {dirname, resolve, sep} from 'node:path';
+import {dirname, resolve} from 'node:path';
 import {downloadRemote} from '../../scripts/video-frames.mjs';
-import {projectPublicMedia, rejectSharedAudio} from '../../scripts/audio-guard.mjs';
+import {isWithinEntity, projectPublicMedia, rejectSharedAudio} from '../../scripts/audio-guard.mjs';
 import type {Plugin} from 'vite';
 
 type Probe = {streams?: {codec_type?: string; width?: number; height?: number; duration?: string; tags?: {rotate?: string}; side_data_list?: {rotation?: number}[]}[]; format?: {duration?: string}};
@@ -25,7 +25,7 @@ export async function readMediaMetadata(publicDirectory: string, src: string): P
       } else {
         target = resolve(publicDirectory, '.' + path);
         rejectSharedAudio(engineRoot, target);
-        if (!target.startsWith(resolve(publicDirectory) + sep)) return {error: `src ${src} escapes public/`, status: 400};
+        if (!isWithinEntity(publicDirectory, target)) return {error: `src ${src} escapes public/`, status: 400};
       }
     } catch (error) { return {error: String(error instanceof Error ? error.message : error), status: 403}; }
     if (!existsSync(target) || !statSync(target).isFile()) return {error: `no file public${path}`, status: 404};

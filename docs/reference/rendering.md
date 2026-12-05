@@ -29,7 +29,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 
 외부 프로젝트의 `public/`에 준비한 PNG·JPEG·WebP·AVIF도 `/assets/hero.png`처럼 해당 폴더 기준 URL로 사용할 수 있습니다. 실제 파일이 `public/assets/hero.png`에 있으면 같은 URL의 엔진 파일보다 우선하며 MIME 형식과 HEAD/Range 응답을 보존합니다. 심볼릭 링크·경로 이탈은 거부합니다. 이 경로는 임의 HTML·스크립트·SVG 파일을 서빙하는 기능이 아니며, 자산 자동 생성이나 전체 파일 시스템 격리를 제공하지 않습니다.
 
-외부 프로젝트의 `score`·`voice`와 일반 렌더의 자동 생성 오디오는 `<프로젝트>/public/audio/generated/<slug>/`에 저장되며, 스튜디오·렌더도 그 프로젝트 경로에서 읽습니다. 엔진의 공용 생성 오디오(`public/audio/generated/`)를 읽거나 덮어쓰는 경로와 다른 프로젝트 경로 접근은 차단합니다. 사용자가 직접 준비한 `<프로젝트>/public/music.wav`도 `<Audio src="/music.wav" />`로 지정할 수 있으며 같은 이름의 엔진 파일보다 우선합니다. 프로젝트 미디어 및 생성 오디오 경로의 심볼릭 링크는 허용하지 않습니다. 명시적으로 준비한 전체 믹스 스냅샷을 쓰는 부분 렌더는 자동 생성을 실행하지 않습니다. 이미지·3D 생성물(`public/assets/generated`)의 공용 경로와 임의 사용자 코드 전체 격리는 이 오디오 격리 범위 밖입니다.
+외부 프로젝트의 `score`·`voice`와 일반 렌더의 자동 생성 오디오는 `<프로젝트>/public/audio/generated/<slug>/`에 저장되며, 스튜디오·렌더도 그 프로젝트 경로에서 읽습니다. 이 보호는 프로젝트 간 우연한 공용 오디오 공유·덮어쓰기와 클론·압축 해제로 들어온 조작된 경로(대소문자·유니코드 정규화 변형, `..`, `//`, `/public/...`, `/@fs/`, URL 인코딩) 및 심볼릭 링크·생성 폴더 내 하드 링크(`st_nlink > 1`)를 막습니다. 사용자가 직접 준비한 `<프로젝트>/public/music.wav`도 `<Audio src="/music.wav" />`로 지정할 수 있으며 같은 이름의 엔진 파일보다 우선합니다. 검사와 열기는 별도 호출이므로 같은 사용자 권한으로 동시에 도는 다른 프로세스의 경로 교체 경쟁(TOCTOU)까지 원자적으로 막지는 못합니다. 명시적으로 준비한 전체 믹스 스냅샷을 쓰는 부분 렌더는 자동 생성을 실행하지 않습니다. 이미지·3D 생성물(`public/assets/generated`)의 공용 경로와 임의 사용자 코드·운영체제 전체 격리는 이 오디오 격리 범위 밖입니다.
 
 스냅샷 없는 오디오 포함 부분 렌더는 범위 밖 프레임을 분석하지 않으므로 이전에 시작한 모션 효과음이 빠질 수 있습니다. 이 경우 결과와 motion sidecar의 `audioContext.status`는 `NOT_VERIFIED`입니다.
 

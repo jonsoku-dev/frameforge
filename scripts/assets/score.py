@@ -1020,7 +1020,7 @@ def generate(path, force):
     allow_engine = is_engine_project(ROOT, project_root)
     began = time.time()
     spec_dir, spec_name = os.path.split(os.path.abspath(path))
-    with open_in_dir(spec_dir, spec_name, 'rb') as f:
+    with open_in_dir(spec_dir, spec_name, 'rb', reject_hardlinks=False) as f:
         raw = f.read()
     try:
         spec = json.loads(raw)

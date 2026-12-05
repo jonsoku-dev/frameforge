@@ -8,7 +8,7 @@ import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
 import {mediaMetadata, optionalPeers} from './src/packages/dev-server.ts';
-import {externalProject, hasSymlinkEscape, PROJECT_MEDIA_TYPES, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectSharedAudio, viteFsPath} from './scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectSharedAudio, viteFsPath} from './scripts/audio-guard.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 /** A project outside this checkout (`frameforge init`), realpath'd because Vite compares real paths; its films folder comes from frameforge.json. */
@@ -59,7 +59,7 @@ function sharedAudioGuard(): Plugin {
   const guardTarget = (candidate: string) => rejectSharedAudio(directory, candidate);
   const guardUrl = (rawUrl: string) => {
     const path = rawRequestPathname(rawUrl);
-    if (path.startsWith('/@fs/')) {
+    if (/^\/@fs\//i.test(path)) {
       guardTarget(resolve(viteFsPath(path)));
       return;
     }
@@ -102,7 +102,7 @@ function projectMedia(): Plugin {
       if (!externalProject(directory) || !['GET', 'HEAD'].includes(req.method ?? '')) return next();
       try {
         const path = (req.url ?? '/').split(/[?#]/, 1)[0] ?? '/';
-        if (path.startsWith('//') || path.startsWith('/@fs/')) return next();
+        if (path.startsWith('//') || /^\/@fs\//i.test(path)) return next();
         const mime = PROJECT_MEDIA_TYPES[extname(decodeURIComponent(path)).toLowerCase()];
         if (!mime && !['audio', 'video'].includes(String(req.headers['sec-fetch-dest'] ?? ''))) return next();
         const file = projectPublicMedia(directory, path);
@@ -216,9 +216,9 @@ function videoFrames(): Plugin {
     if (/^https:\/\//i.test(src ?? '')) return downloadRemote(directory, src!);
     const projectFile = src && projectPublicMedia(directory, src);
     if (projectFile) return projectFile;
-    const engineFile = src?.startsWith('/') ? resolve(publicDirectory, '.' + decodeURIComponent(src.split('?')[0] ?? '')) : '';
+    const engineFile = src?.startsWith('/') ? resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/)[0] ?? '')) : '';
     rejectSharedAudio(directory, engineFile);
-    if (!engineFile.startsWith(publicDirectory + sep) || !existsSync(engineFile) || !statSync(engineFile).isFile()) throw new Error(`Video src must name a file under public/ or an https:// URL: ${src}`);
+    if (!engineFile || !isWithinEntity(publicDirectory, engineFile) || !existsSync(engineFile) || !statSync(engineFile).isFile()) throw new Error(`Video src must name a file under public/ or an https:// URL: ${src}`);
     return engineFile;
   };
   return {

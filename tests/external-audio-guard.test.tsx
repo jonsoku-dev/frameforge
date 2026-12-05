@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {request as httpRequest} from 'node:http';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -9,13 +9,13 @@ import {basename, join, resolve} from 'node:path';
 import test from 'node:test';
 // @ts-expect-error the renderer is plain ESM without types
 import {encodeArgs} from '../scripts/render.mjs';
-import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, viteFsPath} from '../scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, rejectSharedAudio, sameEntity, viteFsPath} from '../scripts/audio-guard.mjs';
 
 const engine = resolve(import.meta.dirname, '..');
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
-const rawGet = (port: number, path: string) => new Promise<{status: number; body: string}>((done, fail) => {
-  const req = httpRequest({host: '127.0.0.1', port, path, method: 'GET'}, res => {
+const rawReq = (port: number, path: string, options: {method?: string; headers?: Record<string, string>} = {}) => new Promise<{status: number; body: string}>((done, fail) => {
+  const req = httpRequest({host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers: options.headers}, res => {
     const chunks: Buffer[] = [];
     res.on('data', chunk => chunks.push(Buffer.from(chunk)));
     res.on('end', () => done({status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8')}));
@@ -23,6 +23,18 @@ const rawGet = (port: number, path: string) => new Promise<{status: number; body
   req.on('error', fail);
   req.end();
 });
+function detectFsTraits(dir: string) {
+  const caseProbe = join(dir, 'case-probe-a');
+  writeFileSync(caseProbe, 'x');
+  const caseInsensitive = existsSync(join(dir, 'CASE-PROBE-A')) && sameEntity(caseProbe, join(dir, 'CASE-PROBE-A'));
+  const nfcProbe = join(dir, 'caf\u00e9-probe');
+  writeFileSync(nfcProbe, 'x');
+  const nfdProbe = join(dir, 'cafe\u0301-probe');
+  const nfdEquivalent = existsSync(nfdProbe) && sameEntity(nfcProbe, nfdProbe);
+  rmSync(caseProbe, {force: true});
+  rmSync(nfcProbe, {force: true});
+  return {caseInsensitive, nfdEquivalent};
+}
 
 test('Vite absolute paths retain POSIX roots and Windows drive letters', () => {
   assert.equal(viteFsPath('/@fs/Users/example/audio.wav'), '/Users/example/audio.wav');
@@ -151,6 +163,9 @@ test('outside project Vite cannot fall through to shared generated audio', {time
   const shared = mkdtempSync(join(generated, 'guard-')), slug = basename(shared);
   const file = join(shared, 'voice.wav'); writeFileSync(file, 'sensitive sentinel');
   const alias = join(engine, 'public', `${slug}.wav`); symlinkSync(file, alias);
+  const nfcAliasName = `caf\u00e9-${slug}.wav`, nfdAliasName = `cafe\u0301-${slug}.wav`;
+  const nfcAlias = join(engine, 'public', nfcAliasName); symlinkSync(file, nfcAlias);
+  const traits = detectFsTraits(temp);
   writeFileSync(join(temp, 'frameforge.json'), JSON.stringify({films: 'films'}));
   mkdirSync(join(temp, 'public/audio/generated/own-spot'), {recursive: true});
   writeFileSync(join(temp, 'public/audio/generated/own-spot/music.wav'), 'project-generated-music');
@@ -186,23 +201,53 @@ syncBuiltinESMExports();`);
     let ready = false;
     for (let i = 0; i < 200 && !ready; i++) { if (child.exitCode !== null) throw new Error(logs); try { await fetch(base); ready = true; } catch { await pause(50); } }
     assert.ok(ready, logs);
-    for (const path of [
+    // Path notation variants x HTTP methods (GET, HEAD, Range): every variant targeting engine shared audio must return 403 and never leak.
+    const httpVariants: {label: string; path: string; mustForbid: boolean}[] = [
+      {label: 'canonical', path: `/audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'percent-encoded', path: `/%61udio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'symlink-alias', path: `/${slug}.wav`, mustForbid: true},
+      {label: '@fs-direct', path: `/@fs${file}`, mustForbid: true},
+      {label: '@fs-alias', path: `/@fs${alias}`, mustForbid: true},
+      {label: 'double-slash', path: `//audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'triple-slash', path: `///audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'public-prefix', path: `/public/audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'public-prefix-raw', path: `/public/audio/generated/${slug}/voice.wav?raw`, mustForbid: true},
+      {label: 'public-prefix-url', path: `/public/audio/generated/${slug}/voice.wav?url`, mustForbid: true},
+      {label: 'public-prefix-alias', path: `/public/${slug}.wav`, mustForbid: true},
+      {label: 'encoded-traversal', path: `/%2e%2e/public/audio/generated/${slug}/voice.wav`, mustForbid: true},
+      {label: 'case-audio-upper', path: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+      {label: 'case-public-mixed', path: `/Public/Audio/Generated/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+      {label: 'case-public-upper', path: `/PUBLIC/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+      {label: 'case-public-audio-upper', path: `/public/AUDIO/generated/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+      {label: 'case-@fs-upper', path: `/@fs${engine}/PUBLIC/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+      {label: 'nfc-alias', path: `/${encodeURIComponent(nfcAliasName)}`, mustForbid: true},
+      {label: 'nfd-alias', path: `/${encodeURIComponent(nfdAliasName)}`, mustForbid: traits.nfdEquivalent},
+      {label: 'nfd-public-alias', path: `/public/${encodeURIComponent(nfdAliasName)}`, mustForbid: traits.nfdEquivalent},
+    ];
+    for (const variant of httpVariants) {
+      for (const reqSpec of [
+        {name: 'GET', method: 'GET', headers: {} as Record<string, string>},
+        {name: 'HEAD', method: 'HEAD', headers: {} as Record<string, string>},
+        {name: 'Range', method: 'GET', headers: {Range: 'bytes=0-15'}},
+      ]) {
+        const response = await rawReq(port, variant.path, {method: reqSpec.method, headers: reqSpec.headers});
+        if (variant.mustForbid) assert.equal(response.status, 403, `${reqSpec.name} ${variant.label}: ${variant.path}`);
+        else assert.notEqual(response.status, 200, `${reqSpec.name} ${variant.label}: ${variant.path}`);
+        assert.doesNotMatch(response.body, /sensitive sentinel/, `${reqSpec.name} ${variant.label}: ${variant.path}`);
+      }
+    }
+    // Metadata and video-meta endpoints must also refuse case/alias/canonical shared audio paths.
+    for (const src of [
       `/audio/generated/${slug}/voice.wav`,
-      `/%61udio/generated/${slug}/voice.wav`,
       `/${slug}.wav`,
-      `/@fs${file}`,
-      `//audio/generated/${slug}/voice.wav`,
-      `///audio/generated/${slug}/voice.wav`,
-      `/public/audio/generated/${slug}/voice.wav`,
-      `/public/audio/generated/${slug}/voice.wav?raw`,
-      `/public/audio/generated/${slug}/voice.wav?url`,
-      `/public/${slug}.wav`,
-      `/%2e%2e/public/audio/generated/${slug}/voice.wav`,
-      `/@fs${alias}`,
+      ...(traits.caseInsensitive ? [`/AUDIO/GENERATED/${slug}/voice.wav`] : []),
+      ...(traits.nfdEquivalent ? [`/${nfdAliasName}`] : []),
     ]) {
-      const response = await rawGet(port, path);
-      assert.equal(response.status, 403, path);
-      assert.doesNotMatch(response.body, /sensitive sentinel/, path);
+      const meta = await fetch(`${base}/__frameforge/media-metadata?src=${encodeURIComponent(src)}`);
+      assert.equal(meta.status, 403, `media-metadata ${src}`);
+      const vmeta = await fetch(`${base}/__frameforge/video-meta?src=${encodeURIComponent(src)}`);
+      assert.equal(vmeta.status, 400, `video-meta ${src}`);
+      assert.match(await vmeta.text(), /External project access to engine-generated audio is disabled/, `video-meta ${src}`);
     }
     const listing = await (await fetch(`${base}/__frameforge/static-files`)).text();
     assert.ok(!listing.includes(`audio/generated/${slug}/`) && !listing.includes(`${slug}.wav`), 'the shared output and its symlink alias are excluded from the listing');
@@ -238,12 +283,26 @@ syncBuiltinESMExports();`);
       assert.throws(() => projectPublicMedia(engine, '/%2e%2e/outside.png'), /must stay within public/);
       assert.throws(() => projectPublicMedia(engine, '/sub%5c..%5coutside.png'), /must stay within public/);
       const clip = (src: string) => [{clip: {src, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}];
-      assert.ok(encodeArgs([], [], 30, 1, clip(`/${mediaName}`), 'out.mp4').includes(realpathSync(join(temp, 'public', mediaName))));
+      assert.ok(encodeArgs([], [], 30, 1, clip(`/${mediaName}`), 'out.mp4').includes(realpathSync.native(join(temp, 'public', mediaName))));
       assert.throws(() => encodeArgs([], [], 30, 1, clip('/unsupported.unknown'), 'out.mp4'), /Unsupported project media format/);
+      // Direct rejectSharedAudio, encodeArgs, and projectPublicMedia matrix for case, Unicode, alias, and canonical variants.
+      const directSharedPaths = [
+        {label: 'canonical', file, src: `/audio/generated/${slug}/voice.wav`, mustForbid: true},
+        {label: 'alias', file: alias, src: `/${slug}.wav`, mustForbid: true},
+        {label: 'case-upper', file: join(engine, 'PUBLIC/AUDIO/GENERATED', slug, 'voice.wav'), src: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+        {label: 'nfd-alias', file: join(engine, 'public', nfdAliasName), src: `/${nfdAliasName}`, mustForbid: traits.nfdEquivalent},
+      ];
+      for (const item of directSharedPaths) {
+        assert.equal(projectPublicMedia(engine, item.src), null, `projectPublicMedia must not return engine file for ${item.label}`);
+        if (item.mustForbid) {
+          assert.throws(() => rejectSharedAudio(engine, item.file), /External project access to engine-generated audio is disabled/, `rejectSharedAudio ${item.label}`);
+          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /External project access to engine-generated audio is disabled/, `encodeArgs ${item.label}`);
+        }
+      }
     } finally { if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject; }
   } finally {
     child.kill('SIGTERM'); await new Promise<void>(done => child.once('exit', () => done()));
-    rmSync(alias, {force: true}); rmSync(engineMedia, {force: true}); rmSync(engineImage, {force: true}); rmSync(shared, {recursive: true, force: true}); rmSync(temp, {recursive: true, force: true});
+    rmSync(alias, {force: true}); rmSync(nfcAlias, {force: true}); rmSync(engineMedia, {force: true}); rmSync(engineImage, {force: true}); rmSync(shared, {recursive: true, force: true}); rmSync(temp, {recursive: true, force: true});
   }
 });
 
@@ -429,6 +488,45 @@ test('score.py and voice.py refuse file-level symlinks (valid or broken) inside 
     const rOutOrphan = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(orphanFilm, 'narration.json'), '--out', evilOut], {cwd: engine, env: envNoProject, encoding: 'utf8'});
     assert.notEqual(rOutOrphan.status, 0, 'voice.py --out without frameforge.json must reject symlinked <out>/<slug> into engine');
     assert.equal(hash(engineVoiceWav), before.voiceWav);
+
+    // Round-2 New Defect #2: orphan spec + --out targeting another external Frameforge project must fail and leave target untouched.
+    const projB = makeProj('target-proj-b');
+    const projBVoice = join(projB.genDir, 'voice.wav');
+    writeFileSync(projBVoice, 'PROJB_SENTINEL_VOICE');
+    const projBBefore = hash(projBVoice);
+    const rOutOtherProj = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(orphanFilm, 'narration.json'), '--out', join(projB.proj, 'public/audio/generated')], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+    assert.notEqual(rOutOtherProj.status, 0, 'orphan spec --out cannot write inside another Frameforge project');
+    assert.equal(hash(projBVoice), projBBefore, 'other project voice.wav must remain untouched');
+
+    // Round-2 New Defect #1 (Python side): case-variant engine output path on case-insensitive FS must also be rejected.
+    const traits = detectFsTraits(temp);
+    if (traits.caseInsensitive) {
+      const rUpperEngine = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(orphanFilm, 'narration.json'), '--out', join(engine, 'PUBLIC/AUDIO/GENERATED')], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+      assert.notEqual(rUpperEngine.status, 0, 'orphan spec --out with uppercase engine path must be rejected on case-insensitive FS');
+      assert.equal(hash(engineVoiceWav), before.voiceWav);
+    }
+
+    // Round-2 New Defect #3: valid --out inside a nested-in-engine project must succeed (consistent with external --out).
+    const nestedInEngine = mkdtempSync(join(engine, 'guard-nested-out-'));
+    try {
+      const nestedFilm = join(nestedInEngine, 'films', slug);
+      const nestedCustomOut = join(nestedInEngine, 'custom-out');
+      mkdirSync(nestedFilm, {recursive: true});
+      writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+      writeFileSync(join(nestedFilm, 'narration.json'), voiceJson);
+      const rNestedOut = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(nestedFilm, 'narration.json'), '--out', nestedCustomOut], {cwd: engine, env: envNoProject, encoding: 'utf8'});
+      assert.equal(rNestedOut.status, 0, `nested project --out inside itself must succeed: ${rNestedOut.stderr}`);
+      assert.ok(existsSync(join(nestedCustomOut, slug, 'voice.wav')));
+      assert.equal(hash(engineVoiceWav), before.voiceWav);
+    } finally { rmSync(nestedInEngine, {recursive: true, force: true}); }
+
+    // Round-2 New Defect #4: hard-linked voice/<hash>.wav cache file (st_nlink > 1) must be rejected.
+    const vHardlink = makeProj('voice-hardlink-cache');
+    linkSync(otherProjWav, join(vHardlink.genDir, 'voice', `${lineHash}.wav`));
+    const rHardlink = spawnSync('python3', [join(engine, 'scripts/assets/voice.py'), join(vHardlink.film, 'narration.json')], {cwd: engine, env: {...envNoProject, FRAMEFORGE_PROJECT: vHardlink.proj}, encoding: 'utf8'});
+    assert.notEqual(rHardlink.status, 0, 'voice.py must reject hard-linked voice/<hash>.wav cache file');
+    assert.match(rHardlink.stderr, /hard-linked/i);
+    assert.ok(!existsSync(join(vHardlink.genDir, 'voice.wav')), 'hard-linked cache must not produce voice.wav');
   } finally {
     rmSync(temp, {recursive: true, force: true});
     rmSync(engineSlug, {recursive: true, force: true});
