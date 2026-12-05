@@ -13,7 +13,7 @@ Frameforge의 모든 문서입니다. 처음이면 저장소의 [README](../READ
 | [manual.md](manual.md) | 사람이 처음부터 따라 하는 설치, 첫 렌더, 작품 만들기, 제거 |
 | [install.md](install.md) | 설치 경로별 단계와 확인 명령, 환경 변수 표 |
 | [uninstall.md](uninstall.md) | 설치의 역순으로 모두 지우는 방법과 확인 명령 |
-| [plugin.md](plugin.md) | 에이전트 플러그인 구조와 스킬 17개 |
+| [plugin.md](plugin.md) | 에이전트 플러그인 구조와 스킬 18개 |
 
 ## 레퍼런스
 

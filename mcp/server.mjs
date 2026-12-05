@@ -11,6 +11,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {z} from 'zod';
 import {inspectMediaInfo, inspectVideoFrames} from './video-frames.mjs';
+import {getStyle, listStyles} from '../styles/catalog.mjs';
 import {checkNodeModules, runDoctor} from './doctor.mjs';
 
 /** The engine checkout: FRAMEFORGE_ENGINE (the Desktop extension sets it) or the folder above this file. */
@@ -483,6 +484,12 @@ export function buildServer(state) {
     state.studio = null;
     return text('stopped');
   });
+
+  tool('style_list', 'List Frameforge styles by catalog number, with their ID, name, pack and summary.', {}, ro,
+    () => text(listStyles()));
+  tool('style_get', 'Read a Frameforge style definition, guide, kit import example and sample paths.', {
+    id: z.union([z.string().min(1), z.number().int().positive()]).describe('Style ID or catalog number'),
+  }, ro, ({id}) => text(getStyle(String(id))));
 
   tool('read_skill', 'Read Frameforge guidance: a skill (e.g. frameforge-motion), a skill reference (e.g. frameforge-best-practices/bespoke, frameforge-check/review), or an engine reference doc (e.g. docs/audio-score). Without name, lists every name.', {
     name: z.string().regex(/^[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),

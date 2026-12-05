@@ -4,8 +4,8 @@
     "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx",
     "strict": true, "skipLibCheck": true, "noEmit": true,
     "esModuleInterop": true, "allowImportingTsExtensions": true, "resolveJsonModule": true,
-    "baseUrl": ".", "paths": {"frameforge": ["src/core/index.tsx"], "@/*": ["src/*"]},
+    "baseUrl": ".", "paths": {"frameforge/styles/*": ["styles/*"], "frameforge": ["src/core/index.tsx"], "@/*": ["src/*"]},
     "types": ["node"]
   },
-  "include": ["src", "examples", "tests", "vite.config.ts"]
+  "include": ["src", "examples", "styles", "tests", "vite.config.ts"]
 }

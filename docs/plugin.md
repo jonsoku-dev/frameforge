@@ -22,6 +22,7 @@ Frameforge는 저장소 자체가 포터블 에이전트 플러그인이다. 기
 | `frameforge-3d-lighting` | three-point·product·rim 리그, 피사체별 key:fill:rim 비율, 소프트박스 스튜디오 |
 | `frameforge-3d-animation` | 카메라 이동, subject.keys, 실제 움직임의 모션 블러, scatter, 렌즈와 이동 규칙 |
 | `frameforge-3d-review` | 숫자 먼저(--inspect) 그림 다음(--review 여섯 방향 시트), 한 번에 변수 하나 |
+| `frameforge-styles` | 이름이나 번호로 스타일을 찾아 키트를 적용합니다. |
 | `frameforge-generative` | 알고리즘 선언문 → 생성 배경 시스템 → 변수 노출, 색 보정·LUT·라이트 리크·그레인, 손그림 주석 |
 
 사용자가 제작 모델을 지정하면 호스트에서 실제 사용 가능한 승인된 모델로 기획·자산·연출·구현·수정을 진행한다. 모델 등급만으로 키트 사용을 강제하지 않는다. 요청한 설정과 확인되지 않는 실제 런타임 ID는 구분해 보고한다. 이미지·벡터 도구는 실제 가용성과 권한을 확인한 뒤 사용하며, `FRAMEFORGE_IMAGE_COMMAND` 설정이 별도 유료 서비스 사용을 승인하는 것은 아니다.
@@ -44,13 +45,13 @@ codex   # 세션에서 /plugins 로 설치, 새 세션에서 $frameforge-create
 ```
 Codex는 저장소의 `.agents/skills`와 `$HOME/.agents/skills`에서도 스킬을 찾는다.
 
-Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugins/local/frameforge` 후 재시작(기준 엔진의 Cursor 안내와 같은 방식). Grok Build·스킬만 쓰는 호스트: `npm run skill:install`이 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에 스킬 17개를 심볼릭 링크한다(없는 폴더는 건너뛴다).
+Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugins/local/frameforge` 후 재시작(기준 엔진의 Cursor 안내와 같은 방식). Grok Build·스킬만 쓰는 호스트: `npm run skill:install`이 `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.grok/skills` 중 이미 있는 폴더에 스킬 18개를 심볼릭 링크한다(없는 폴더는 건너뛴다).
 
 ## MCP 서버와 호스트별 연결
 
 | 파일 | 호스트 | 하는 일 |
 | --- | --- | --- |
-| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 23개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
+| `mcp/server.mjs`, `mcp/server.bundle.mjs`, `mcp/entry.mjs` | 모두 | 도구 25개(`doctor`, `setup`, `media_info` 포함)와 프롬프트 2개. `mcp/entry.mjs`가 의존성 있는 체크아웃에서는 원본 `server.mjs`를, 없는 새 클론에서는 커밋된 `server.bundle.mjs`(`npm run build:mcp`, 제3자 고지 `mcp/server.bundle.THIRD_PARTY_NOTICES.txt`)를 싣는다. `--http --port`는 127.0.0.1의 Streamable HTTP(`/mcp`), Host 검사, `--allow-host`는 터널용(`FRAMEFORGE_MCP_TOKEN` 필수) |
 | `.claude-plugin/plugin.json`의 `mcpServers` | Claude Code | `node ${CLAUDE_PLUGIN_ROOT}/bin/frameforge.mjs mcp`, 기본 프로젝트는 `CLAUDE_PROJECT_DIR`. 루트 `.mcp.json`은 두지 않는다(이 저장소를 연 세션이 프로젝트 MCP로 읽음) |
 | `commands/make.md`, `check.md`, `studio.md` | Claude Code | `/frameforge:make`, `/frameforge:check`, `/frameforge:studio` |
 | `agents/frameforge-maker.md` | Claude Code | MCP 도구만으로 작품 하나를 끝까지 만드는 서브에이전트 |

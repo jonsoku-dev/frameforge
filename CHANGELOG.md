@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 스타일 카탈로그를 추가했습니다. CLI `frameforge style`과 MCP `style_list`, `style_get`으로 조회하고 외부 프로젝트에서도 키트를 가져올 수 있습니다.
+
 ## [0.3.0] - 2026-12-05
 
 ### 추가
