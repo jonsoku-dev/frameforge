@@ -35,4 +35,4 @@
 
 - `npm run voice -- examples/samples/narrated-explainer/narration.json` → totalMs 26299, provider say/Yuna.
 - `npm run narration-check -- examples/samples/narrated-explainer --prompt prompt.md` → PASS.
-- 측정하지 않은 것: 전체 렌더의 frame-check와 flash-check(통합 담당이 돌린다). 음악이 목소리 아래로 자동으로 줄어드는 덕킹은 렌더러에 아직 없어 음악 볼륨을 0.45로 낮춰 두었다.
+- 측정하지 않은 것: 전체 렌더의 frame-check와 flash-check(통합 담당이 돌린다).

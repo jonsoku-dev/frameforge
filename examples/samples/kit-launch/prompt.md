@@ -1,6 +1,6 @@
 # kit-launch
 
-**Purpose.** A 20-second launch spot that makes a viewer remember "말로 켜고, 말로 끕니다" (you switch the light on and off with your voice) and the name 샛불. Every visual asset comes from the motif kit (`@/assets`). Nothing is drawn by hand. This film tests the kit and the motion-derived sound path.
+**Purpose.** A 20-second launch spot that makes a viewer remember "말로 켜고, 말로 끕니다" (you switch the light on and off with your voice) and the name 샛불. Every visual asset comes from the motif kit (`@/assets`). Nothing is drawn by hand. This film tests the motif kit.
 
 **Fiction.** 샛불 (Saetbul) is a fictional smart-lamp app, coined for this sample. It is not a real product, company, logo, or claim. The phone's three modes carry the label 예시, and no number appears on screen.
 

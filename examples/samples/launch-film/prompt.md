@@ -55,5 +55,5 @@ Product orbit is slow: frame-check sees still runs 170-225 and 235-290, so a spe
 
 ## Measured
 
-Full render 900 frames 60.4 s, audit empty; frame-check, flash-check, seam-check PASS (5 seams, each 7.7 → 10.9 ‰/f). Delivered mix: I −24.1 LUFS, LRA 3.3, TP −12.2; tension −28.2 dB RMS, payoff −24.3, name −24.4, music audible to 29 s (−32.5 dB) and fading in the last second (−43.5).
+Full render 900 frames 60.4 s, audit empty; frame-check, flash-check, seam-check PASS (5 seams, each 7.7 → 10.9 ‰/f).
 Not verified: listening by ear; another GPU.
