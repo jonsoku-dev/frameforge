@@ -5,7 +5,14 @@ Without spec paths it reads every examples/**/audio.json.
 Writes public/audio/generated/<slug>/music.wav and <sfx name>.wav. Format and policy: docs/audio-score.md.
 """
 import glob, hashlib, json, os, re, subprocess, sys, tempfile, time, wave, zlib
-import numpy as np
+try:
+    import numpy as np
+except ImportError as error:
+    raise SystemExit(
+        f'Cannot import NumPy with Python {sys.executable}: {error}\n'
+        'Use a Python environment with NumPy on PATH: '
+        'PATH="/path/to/python-env/bin:$PATH" frameforge score <slug>.'
+    ) from None
 from audio_guard import (
     assert_safe_entry, is_engine_project, is_safe_regular_file, open_in_dir,
     remove_in_dir, replace_in_dir, resolve_audio_output, safe_generated_folder,

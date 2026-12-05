@@ -437,10 +437,14 @@ export function runDoctor({engine, project, env = process.env, nodeVersion = pro
     'import numpy; print(numpy.__version__)',
     env,
     {
-      detailMissing: 'numpy is not installed in python3',
-      fix: 'python3 -m pip install --user numpy (or `brew install numpy` if Homebrew Python blocks pip)',
+      detailMissing: 'NumPy could not be imported by python3',
+      fix: 'Use a Python environment with NumPy on PATH: PATH="/path/to/python-env/bin:$PATH" frameforge score <slug>. Give the MCP server the same PATH before starting it.',
     },
   );
+  if (python3.ok && !numpy.ok) {
+    const executable = probePython('import sys; print(sys.executable)', env);
+    if (executable.ok) numpy.detail = `NumPy could not be imported by Python ${executable.output}`;
+  }
 
   const blender = checkBlender(env, blenderCandidates);
   const vtracer = checkPythonModule(

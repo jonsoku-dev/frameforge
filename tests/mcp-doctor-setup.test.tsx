@@ -113,6 +113,27 @@ test('scripts/build-mcp.mjs --check executes and detects drift even when invoked
   }
 });
 
+test('score and doctor identify the Python without NumPy and explain how to select another', {
+  skip: process.platform === 'win32' ? 'POSIX PATH and shell stub are used' : false,
+}, t => {
+  const folder = mkdtempSync(join(tmpdir(), 'ff-score-python-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const probe = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], {encoding: 'utf8'});
+  assert.equal(probe.status, 0, probe.stderr);
+  const python = probe.stdout.trim();
+  writeFileSync(join(folder, 'python3'), '#!/bin/sh\nexec "$FF_TEST_PYTHON" -I -S "$@"\n', {mode: 0o755});
+  const env = {...process.env, PATH: folder + ':' + process.env.PATH, FF_TEST_PYTHON: python};
+  const result = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'score', 'cafe-morning'], {cwd: ENGINE, env, encoding: 'utf8'});
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.includes(`Cannot import NumPy with Python ${python}`), result.stderr);
+  const report = runDoctor({engine: ENGINE, project: {root: ENGINE, films: join(ENGINE, 'examples/samples')}, env});
+  assert.equal(report.required.numpy.ok, false);
+  assert.ok(report.required.numpy.detail.includes(python), report.required.numpy.detail);
+  for (const message of [result.stderr, report.required.numpy.fix]) {
+    assert.match(message ?? '', /PATH="\/path\/to\/python-env\/bin:\$PATH" frameforge score/);
+  }
+});
+
 test('runDoctor matches engine lookup rules for Chrome, ffprobe, Blender, never writes __pycache__, and never mutates workspace', {
   skip: process.platform === 'win32' ? 'POSIX execute bits and shell stubs are used' : false,
 }, () => {
