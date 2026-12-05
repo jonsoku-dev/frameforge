@@ -4,7 +4,7 @@ import {createReadStream, existsSync} from 'node:fs';
 import {readdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {rejectSharedAudio} from '../../../scripts/audio-guard.mjs';
+import {rejectEngineGeneratedMedia} from '../../../scripts/audio-guard.mjs';
 import {COMPOSITION_ID, Fault, fromLoopback, ownOrigin, safePath, sameOriginOk} from './paths.ts';
 import {appendRun, enqueue, listJobs, subscribe} from './jobs.ts';
 
@@ -75,7 +75,7 @@ function jsonError(text: string, error: unknown): string {
 }
 
 function guardRead(engineRoot: string, file: string) {
-  try { rejectSharedAudio(engineRoot, file); }
+  try { rejectEngineGeneratedMedia(engineRoot, file); }
   catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
 }
 

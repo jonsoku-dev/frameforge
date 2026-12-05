@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectSharedAudio, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const ffmpegPath = () => process.env.FFMPEG_PATH || 'ffmpeg';
@@ -76,8 +76,8 @@ function resolveRenderPublicMedia(src, label) {
   const projectFile = projectPublicMedia(project, src);
   if (projectFile) return projectFile;
   const publicDirectory = join(project, 'public');
-  const engineFile = resolve(publicDirectory, '.' + decodeURIComponent(src));
-  rejectSharedAudio(project, engineFile);
+  const engineFile = resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/, 1)[0] ?? ''));
+  rejectEngineGeneratedMedia(project, engineFile);
   if (!isWithinEntity(publicDirectory, engineFile) || !existsSync(engineFile)) throw new Error(`${label}: ${src}`);
   return engineFile;
 }

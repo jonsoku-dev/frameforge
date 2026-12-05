@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createServer as createHttpServer, request as httpRequest} from 'node:http';
 import {createServer as createNetServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -861,6 +861,8 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
   const engWav = join(engineSlugDir, 'only-eng.wav');
   makeClip(engMp4, '32x32', 440);
   makeWav(engWav, 440);
+  const unicodeClip = join(engineSlugDir, 'caf\u00e9.mp4');
+  copyFileSync(engMp4, unicodeClip);
 
   const proj = join(temp, 'proj');
   const projFilm = join(proj, 'films', slug);
@@ -874,6 +876,7 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
   const projWav = join(projGen, 'own.wav');
   makeClip(projMp4, '48x48', 660);
   makeWav(projWav, 660);
+  symlinkSync(join(engine, 'public'), join(proj, 'engine-public'), 'junction');
 
   const orphan = join(temp, 'orphan');
   const orphanFilm = join(orphan, 'films', slug);
@@ -895,6 +898,12 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
   const engWavUrl = `/assets/generated/${slug}/only-eng.wav`;
   const sharedMp4Url = `/assets/generated/frameforge-scans/models/head/${sharedMp4Name}`;
   const sharedWavUrl = `/assets/generated/frameforge-scans/models/head/${sharedWavName}`;
+  const aliases = [
+    ['case', `/ASSETS/GENERATED/${slug}/only-eng.mp4`, engMp4],
+    ['long s', `/a\u017f\u017fets/generated/${slug}/only-eng.mp4`, engMp4],
+    ['NFD', `/assets/generated/${slug}/cafe\u0301.mp4`, unicodeClip],
+    ['trailing dot', `/assets./generated/${slug}/only-eng.mp4`, engMp4],
+  ].map(([label, src, original]) => ({label: label!, src: src!, equivalent: sameEntity(join(engine, 'public', src!), original!)}));
 
   const dotVariants = [
     `/foo/../assets/generated/${slug}/only-eng.mp4`,
@@ -967,6 +976,8 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
           assert.ok(runEncode(ownMp4Url).some(a => sameEntity(a, projMp4)), `${mode}: encodeArgs own mp4`);
           assert.ok(runEncode(ownWavUrl).some(a => sameEntity(a, projWav)), `${mode}: encodeArgs own wav`);
           assert.equal(ownHttp.status, 200, `${mode}: HTTP own`);
+          assert.equal((await rawReq(srv.port, ownMp4Url, {method: 'HEAD'})).status, 200);
+          assert.equal((await rawReq(srv.port, ownMp4Url, {headers: {range: 'bytes=0-31'}})).status, 206);
           assert.equal(ownMetaHttp.status, 200, `${mode}: HTTP media-metadata own`);
           assert.equal(JSON.parse(ownMetaHttp.body).width, 48);
           assert.equal(ownVMetaHttp.status, 200, `${mode}: HTTP video-meta own`);
@@ -994,6 +1005,32 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
           assert.equal((await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(src)}`)).status, 404, `${mode}: HTTP media-metadata engine-only ${src}`);
           assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(src)}`)).status, 400, `${mode}: HTTP video-meta engine-only ${src}`);
           assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(src)}&frame=0&fps=30`)).status, 400, `${mode}: HTTP video-frame engine-only ${src}`);
+        }
+
+        for (const {label, src, equivalent} of aliases) {
+          const description = `${mode}: ${label} (same entity: ${equivalent})`;
+          const meta = await readMediaMetadata(join(engine, 'public'), src);
+          assert.ok('error' in meta && (equivalent ? [403, 404].includes(meta.status) : meta.status === 404), description);
+          assert.throws(() => runEncode(src), description);
+          const path = src.split('/').map(encodeURIComponent).join('/');
+          const response = await rawReq(srv.port, path);
+          assert.ok([403, 404].includes(response.status) || (!equivalent && response.headers['content-type']?.includes('text/html')), description);
+          const metadata = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(src)}`);
+          assert.equal(metadata.status, meta.status, description);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(src)}`)).status, 400, description);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(src)}&frame=0&fps=30`)).status, 400, description);
+          if (equivalent) {
+            const direct = join(engine, 'public', src).split('/').map(encodeURIComponent).join('/');
+            assert.equal((await rawReq(srv.port, `/@fs/${direct}`)).status, 403, description);
+          }
+          if (isValid) {
+            const studio = await rawReq(srv.port, `/api/media?path=${encodeURIComponent(`engine-public${src}`)}`);
+            assert.equal(studio.status, equivalent ? 403 : 404, description);
+          }
+        }
+        for (const suffix of ['?', '#']) {
+          assert.throws(() => runEncode(`/missing${suffix}/..${engWavUrl}`), /Audio src must name a file under public/);
+          if (isValid) assert.ok(runEncode(`${ownWavUrl}${suffix}v=1`).includes(realpathSync.native(projWav)));
         }
 
         // Row 3: shared cache exception (`frameforge-scans`)
@@ -1039,6 +1076,9 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
     assert.ok(!('error' in engMeta) && engMeta.width === 32);
     assert.ok(runEncode(engMp4Url).some(a => sameEntity(a, engMp4)));
     assert.ok(runEncode(engWavUrl).some(a => sameEntity(a, engWav)));
+    for (const src of [`/foo/..${engWavUrl}`, engWavUrl.replace('/assets/', '/assets/./')]) {
+      assert.ok(runEncode(src).includes(engWav), src);
+    }
     const engShared = resolveGeneratedAsset(engine, sharedMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
     assert.equal(engShared?.kind, 'shared');
     assert.ok(engShared?.file && sameEntity(engShared.file, sharedMp4));

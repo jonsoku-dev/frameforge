@@ -3,7 +3,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, rejectSharedAudio} from './audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia} from './audio-guard.mjs';
 
 export const RATES = {ko: 8, en: 4, ja: 7};
 const UNIT = {ko: 'syllables', en: 'words', ja: 'characters'};
@@ -50,17 +50,17 @@ function main(argv) {
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   const timingPath = join(folder, 'narration.timing.json');
   if (!existsSync(timingPath)) { console.error(`FAIL timing_missing: ${timingPath} does not exist\n  fix: write narration.json and run npm run voice -- ${join(folder, 'narration.json')}`); process.exit(1); }
-  rejectSharedAudio(root, timingPath, folder);
+  rejectEngineGeneratedMedia(root, timingPath, folder);
   const timing = JSON.parse(readFileSync(timingPath, 'utf8'));
   const specPath = join(folder, 'narration.json');
-  if (existsSync(specPath)) rejectSharedAudio(root, specPath, folder);
+  if (existsSync(specPath)) rejectEngineGeneratedMedia(root, specPath, folder);
   const language = existsSync(specPath) ? JSON.parse(readFileSync(specPath, 'utf8')).language : guessLanguage(timing.lines.map(line => line.text).join(' '));
   const entry = join(folder, 'entry.tsx');
-  if (existsSync(entry)) rejectSharedAudio(root, entry, folder);
+  if (existsSync(entry)) rejectEngineGeneratedMedia(root, entry, folder);
   const duration = existsSync(entry) ? /durationInFrames=\{(\d+)\}/.exec(readFileSync(entry, 'utf8')) : null;
   const prompt = flag('--prompt');
   const promptPath = prompt ? resolve(folder, prompt) : null;
-  if (promptPath) rejectSharedAudio(root, promptPath, folder);
+  if (promptPath) rejectEngineGeneratedMedia(root, promptPath, folder);
   const scenes = flag('--scenes') ? flag('--scenes').split(',').map(Number) : promptPath ? scenesFromPrompt(readFileSync(promptPath, 'utf8')) : [];
   const rates = {...RATES};
   for (const language of Object.keys(RATES)) if (flag(`--rate-${language}`)) rates[language] = Number(flag(`--rate-${language}`));

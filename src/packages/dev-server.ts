@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process';
 import {existsSync, statSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {downloadRemote} from '../../scripts/video-frames.mjs';
-import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectSharedAudio, resolveGeneratedAsset} from '../../scripts/audio-guard.mjs';
+import {isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset} from '../../scripts/audio-guard.mjs';
 import type {Plugin} from 'vite';
 
 type Probe = {streams?: {codec_type?: string; width?: number; height?: number; duration?: string; tags?: {rotate?: string}; side_data_list?: {rotation?: number}[]}[]; format?: {duration?: string}};
@@ -29,7 +29,7 @@ export async function readMediaMetadata(publicDirectory: string, src: string): P
           target = projectFile;
         } else {
           target = resolve(publicDirectory, '.' + path);
-          rejectSharedAudio(engineRoot, target);
+          rejectEngineGeneratedMedia(engineRoot, target);
           if (!isWithinEntity(publicDirectory, target)) return {error: `src ${src} escapes public/`, status: 400};
         }
       }

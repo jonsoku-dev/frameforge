@@ -346,14 +346,14 @@ export function projectPublicMedia(engine, src, explicitProject) {
   if (!PROJECT_MEDIA_TYPES[extname(current).toLowerCase()]) throw new Error(`Unsupported project media format: ${extname(current) || '(no extension)'}.`);
   const resolvedFile = realpathSync.native(current);
   if (!isWithinEntity(resolve(project, 'public'), resolvedFile)) throw new Error('Project media path must stay within public/ and contain no symlinks.');
-  rejectSharedAudio(engine, resolvedFile, project);
+  rejectEngineGeneratedMedia(engine, resolvedFile, project);
   return resolvedFile;
 }
 
 const ASSET_PATH_ERROR = 'Project asset path must stay within public/assets/generated/ and contain no symlinks.';
 
 /** Normalize and parse a URL pathname targeting `/assets/generated/...` (including encoding, duplicate slashes, dot segments, and case variants on case-insensitive filesystems). */
-export function parseGeneratedAssetPath(engine, src) {
+export function parseGeneratedAssetPath(engine, src, isExternal = externalProject(engine)) {
   if (typeof src !== 'string' || !src.startsWith('/')) return null;
   let path = src.split(/[?#]/, 1)[0] ?? '';
   for (let i = 0; i < 4; i++) {
@@ -367,6 +367,8 @@ export function parseGeneratedAssetPath(engine, src) {
   const slashed = path.replaceAll('\\', '/');
   const rawParts = slashed.split('/').filter(Boolean);
   const hasDotSegment = rawParts.some(part => part === '.' || part === '..');
+  // Let engine runs use their original public-file resolution for dot segments.
+  if (hasDotSegment && !hasBackslash && !isExternal) return null;
   const normalized = posix.normalize('/' + slashed.replace(/^\/+/, ''));
   const normParts = normalized.split('/').filter(Boolean);
   const ci = isCaseInsensitiveFs(engine);
@@ -399,11 +401,12 @@ export function parseGeneratedAssetPath(engine, src) {
  * Outside the engine, returns a file path only from the active project's `public/assets/generated/` or the shared cache; never falls back to engine.
  */
 export function resolveGeneratedAsset(engine, src, options = {}) {
-  const parsed = parseGeneratedAssetPath(engine, src);
-  if (!parsed) return null;
+  if (typeof src !== 'string' || !src.startsWith('/')) return null;
   const {explicitProject, targetPath, allowedTypes = GENERATED_ASSET_TYPES} = options;
+  const isExternal = explicitProject ? !sameEntity(explicitProject, engine) : externalProject(engine, targetPath);
+  const parsed = parseGeneratedAssetPath(engine, src, isExternal);
+  if (!parsed) return null;
   const engineRoot = canonicalNative(engine);
-  const isExternal = explicitProject ? !sameEntity(canonicalNative(explicitProject), engineRoot) : externalProject(engine, targetPath);
 
   if (parsed.isShared) {
     if (parsed.parts.length === 0) {
@@ -449,7 +452,7 @@ export function resolveGeneratedAsset(engine, src, options = {}) {
     if (!isWithinEntity(resolve(project, 'public', 'assets', 'generated'), resolvedFile)) {
       throw new Error(ASSET_PATH_ERROR);
     }
-    rejectSharedAudio(engine, resolvedFile, project);
+    rejectEngineGeneratedMedia(engine, resolvedFile, project);
     return {...parsed, kind: 'project', file: resolvedFile, mime, isExternal: true, project};
   }
 
@@ -512,14 +515,29 @@ export function projectGeneratedAudioPath(engine, slug, file, targetPath) {
   return current;
 }
 
-/** Reject any path whose real filesystem entity lives inside <engine>/public/audio/generated (including aliases, casing, and Unicode variants). */
-export function rejectSharedAudio(engine, file, targetPath) {
+function rejectGeneratedRead(engine, file, targetPath, checkAssets) {
   if (!externalProject(engine, targetPath)) return;
   const {symlinkError} = deepestExisting(file);
   const sharedRoot = resolve(engine, 'public/audio/generated');
   if (symlinkError || isWithinEntity(sharedRoot, file)) {
     throw new Error('External project access to engine-generated audio is disabled: the shared files may belong to another project. Use project-generated audio, explicitly supplied audio or a full-mix snapshot.');
   }
+  if (!checkAssets || !isWithinEntity(resolve(engine, 'public/assets/generated'), file)) return;
+  const inSharedCache = SHARED_GENERATED_ASSET_SLUGS.some(slug => {
+    const cache = resolve(engine, '.cache', slug);
+    return isWithinEntity(cache, file) && !hasSymlinkEscape(engine, cache);
+  });
+  if (!inSharedCache) throw new Error('External project access to engine public/assets/generated/ is disabled. Use project-generated assets or the shared cache.');
+}
+
+/** Keep the audio-only policy for generated write targets. */
+export function rejectSharedAudio(engine, file, targetPath) {
+  rejectGeneratedRead(engine, file, targetPath, false);
+}
+
+/** Apply the generated media policy to the file a reader would open. */
+export function rejectEngineGeneratedMedia(engine, file, targetPath) {
+  rejectGeneratedRead(engine, file, targetPath, true);
 }
 
 export {sep};

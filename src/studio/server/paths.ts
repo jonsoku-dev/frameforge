@@ -2,7 +2,7 @@ import type {IncomingMessage} from 'node:http';
 import {realpath, stat} from 'node:fs/promises';
 import {extname, isAbsolute, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {externalProject, isWithinEntity, projectRoot, rejectSharedAudio, sameEntity} from '../../../scripts/audio-guard.mjs';
+import {externalProject, isWithinEntity, projectRoot, rejectEngineGeneratedMedia, sameEntity} from '../../../scripts/audio-guard.mjs';
 
 const ENGINE = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -45,12 +45,12 @@ export async function safePath(root: string, input: unknown, allowed: readonly s
   if (parts.some((part, index) => part.startsWith('.') && !(index === 0 && part === '.scratch'))) throw new Fault(403, '점으로 시작하는 파일은 열 수 없습니다.');
   const realRoot = await realpath(root);
   const candidate = resolve(realRoot, relative);
-  try { rejectSharedAudio(engineRoot, candidate); }
+  try { rejectEngineGeneratedMedia(engineRoot, candidate); }
   catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
   let file: string;
   try { file = await realpath(candidate); }
   catch { throw new Fault(404, '파일이 없습니다.'); }
-  try { rejectSharedAudio(engineRoot, file); }
+  try { rejectEngineGeneratedMedia(engineRoot, file); }
   catch (error) { throw new Fault(403, String(error instanceof Error ? error.message : error)); }
   if (!isWithinEntity(realRoot, file) || !file.startsWith(realRoot + sep)) throw new Fault(403, '프로젝트 밖의 파일은 열 수 없습니다.');
   if (externalProject(engineRoot)) {

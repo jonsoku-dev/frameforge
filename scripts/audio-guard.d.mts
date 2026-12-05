@@ -6,6 +6,7 @@ export function hasValidProjectMarker(folder: string): boolean;
 export function projectRoot(engine: string, targetPath?: string): string | null;
 export function hasSymlinkEscape(root: string, target: string): boolean;
 export function rejectSharedAudio(engine: string, file: string, targetPath?: string): void;
+export function rejectEngineGeneratedMedia(engine: string, file: string, targetPath?: string): void;
 export function projectPublicMedia(engine: string, src: string, explicitProject?: string): string | null;
 export function projectGeneratedAudioPath(engine: string, slug: string, file: string, targetPath?: string): string | null;
 export type ResolvedGeneratedAsset = {
@@ -19,7 +20,7 @@ export type ResolvedGeneratedAsset = {
   project: string | null;
   normalized: string;
 };
-export function parseGeneratedAssetPath(engine: string, src: string): {slug: string; parts: string[]; isShared: boolean; normalized: string} | null;
+export function parseGeneratedAssetPath(engine: string, src: string, isExternal?: boolean): {slug: string; parts: string[]; isShared: boolean; normalized: string} | null;
 export function resolveGeneratedAsset(engine: string, src: string, options?: {explicitProject?: string; targetPath?: string; allowedTypes?: Readonly<Record<string, string>>}): ResolvedGeneratedAsset | null;
 export function sharedGeneratedAsset(engine: string, src: string): {file: string; mime: string} | null;
 export function projectGeneratedAsset(engine: string, src: string, explicitProject?: string): {file: string; mime: string} | null;

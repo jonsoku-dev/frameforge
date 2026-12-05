@@ -8,7 +8,7 @@ import {studioApi} from './src/studio/server/studioApi.ts';
 import {createHash} from 'node:crypto';
 import {downloadRemote, extractVideoFrames} from './scripts/video-frames.mjs';
 import {mediaMetadata, optionalPeers} from './src/packages/dev-server.ts';
-import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectSharedAudio, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
+import {externalProject, hasSymlinkEscape, isWithinEntity, PROJECT_MEDIA_TYPES, projectGeneratedAssetPath, projectGeneratedAudioPath, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, viteFsPath} from './scripts/audio-guard.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 /** A project outside this checkout (`frameforge init`), realpath'd because Vite compares real paths; its films folder comes from frameforge.json. */
@@ -54,9 +54,9 @@ function rawRequestPathname(url: string): string {
   return posix.normalize('/' + path.replace(/^\/+/, ''));
 }
 
-/** Never serve or load any file whose real path resolves into the engine's shared generated audio for an outside project. */
-function sharedAudioGuard(): Plugin {
-  const guardTarget = (candidate: string) => rejectSharedAudio(directory, candidate);
+/** Check the actual file before an external project falls back to Vite's engine files. */
+function engineGeneratedMediaGuard(): Plugin {
+  const guardTarget = (candidate: string) => rejectEngineGeneratedMedia(directory, candidate);
   const guardUrl = (rawUrl: string) => {
     const path = rawRequestPathname(rawUrl);
     if (/^\/@fs\//i.test(path)) {
@@ -68,7 +68,7 @@ function sharedAudioGuard(): Plugin {
     guardTarget(resolve(directory, '.' + path));
   };
   return {
-    name: 'shared-audio-guard',
+    name: 'engine-generated-media-guard',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!externalProject(directory)) return next();
@@ -235,7 +235,7 @@ function staticFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__frameforge/static-files', (_req, res) => {
         const publicDirectory = resolve(directory, 'public');
-        const files = existsSync(publicDirectory) ? readdirSync(publicDirectory, {recursive: true, encoding: 'utf8'}).map(entry => resolve(publicDirectory, entry)).filter(file => { try { rejectSharedAudio(directory, file); return statSync(file).isFile(); } catch { return false; } }).slice(0, 10000).map(file => {
+        const files = existsSync(publicDirectory) ? readdirSync(publicDirectory, {recursive: true, encoding: 'utf8'}).map(entry => resolve(publicDirectory, entry)).filter(file => { try { rejectEngineGeneratedMedia(directory, file); return statSync(file).isFile(); } catch { return false; } }).slice(0, 10000).map(file => {
           const name = relative(publicDirectory, file).split(sep).join('/');
           const stats = statSync(file); // follows symlinks, so a link reports its target's size
           return {name, src: '/' + name.split('/').map(encodeURIComponent).join('/'), sizeInBytes: stats.size, lastModified: Math.round(stats.mtimeMs)};
@@ -266,7 +266,7 @@ function videoFrames(): Plugin {
     const projectFile = src && projectPublicMedia(directory, src);
     if (projectFile) return projectFile;
     const engineFile = src?.startsWith('/') ? resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/)[0] ?? '')) : '';
-    rejectSharedAudio(directory, engineFile);
+    rejectEngineGeneratedMedia(directory, engineFile);
     if (!engineFile || !isWithinEntity(publicDirectory, engineFile) || !existsSync(engineFile) || !statSync(engineFile).isFile()) throw new Error(`Video src must name a file under public/ or an https:// URL: ${src}`);
     return engineFile;
   };
@@ -314,7 +314,7 @@ function videoFrames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), generatedAssets(), projectMedia(), scoreOnDemand(), sharedAudioGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
+  plugins: [tailwindcss(), generatedAssets(), projectMedia(), scoreOnDemand(), engineGeneratedMediaGuard(), studioApi(project ?? directory.replace(/\/$/, ''), process.env.VIDEO_ENTRY || 'examples/samples/index.tsx', directory.replace(/\/$/, '')), staticFiles(), videoFrames(), mediaMetadata(directory), optionalPeers(['three', '@react-three/fiber'], directory)],
   define: {__VIDEO_ENTRY__: JSON.stringify(process.env.VIDEO_ENTRY || 'examples/samples/index.tsx')},
   // dedupe: films in an outside project have no node_modules, so React resolves from the engine.
   resolve: {alias: {frameforge: resolve(directory, 'src/core/index.tsx'), '@video-entry': resolve(directory, process.env.VIDEO_ENTRY || 'examples/samples/index.tsx'), '@': resolve(directory, 'src')}, dedupe: ['react', 'react-dom']},
