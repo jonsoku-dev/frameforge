@@ -28,7 +28,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### 이 브리프로 첫 작품 만들기
 
 ```text
-<REPO_URL> 저장소의 AGENTS.md를 먼저 읽고, 설치가 안 되어 있으면 AGENTS.md 1~3단계를 먼저 해. 그다음 skills/frameforge-create/SKILL.md를 따라 아래 브리프로 새 작품을 examples/samples/<slug>/에 만들어. 렌더하고 skills/frameforge-check/SKILL.md의 검사를 돌린 뒤, 결과 MP4 경로와 각 검사의 통과 여부와 수치를 알려 줘.
+<REPO_URL> 저장소의 AGENTS.md를 먼저 읽고, 설치가 안 되어 있으면 AGENTS.md 1~3단계를 먼저 해. 그다음 skills/frameforge-create/SKILL.md를 따라 아래 브리프로 새 작품을 examples/samples/<slug>/에 만들어. 렌더하고 검사한 뒤, 결과 MP4 경로와 각 검사의 통과 여부와 수치를 알려 줘.
 
 브리프:
 <여기에 브리프를 적는다. 예: 20초, 1920×1080, 가상의 커피 구독 서비스 소개, 따뜻한 색, 마지막에 로고>
@@ -57,7 +57,7 @@ Read AGENTS.md in the <REPO_URL> repository first (clone it and run npm install 
 ### Make my first film from this brief
 
 ```text
-Read AGENTS.md in the <REPO_URL> repository first. If Frameforge is not installed yet, run steps 1 to 3 of AGENTS.md. Then follow skills/frameforge-create/SKILL.md to make a new film in examples/samples/<slug>/ from the brief below. Render it, run the checks in skills/frameforge-check/SKILL.md, and report the MP4 path and each check's result with its numbers.
+Read AGENTS.md in the <REPO_URL> repository first. If Frameforge is not installed yet, run steps 1 to 3 of AGENTS.md. Then follow skills/frameforge-create/SKILL.md to make a new film in examples/samples/<slug>/ from the brief below. Render it, run the checks, and report the MP4 path and each check's result with its numbers.
 
 Brief:
 <write the brief here, for example: 20 s, 1920x1080, an intro for a fictional coffee subscription, warm colours, logo at the end>
@@ -86,7 +86,7 @@ Read AGENTS.md and docs/uninstall.md in the <REPO_URL> repository first. Remove 
 ### このブリーフで最初の作品を作る
 
 ```text
-まず <REPO_URL> リポジトリの AGENTS.md を読んでください。まだインストールしていなければ AGENTS.md の手順 1〜3 を先に行ってください。次に skills/frameforge-create/SKILL.md に従って、下のブリーフから examples/samples/<slug>/ に新しい作品を作ってください。レンダリングして skills/frameforge-check/SKILL.md のチェックを実行し、MP4 のパスと各チェックの結果と数値を報告してください。
+まず <REPO_URL> リポジトリの AGENTS.md を読んでください。まだインストールしていなければ AGENTS.md の手順 1〜3 を先に行ってください。次に skills/frameforge-create/SKILL.md に従って、下のブリーフから examples/samples/<slug>/ に新しい作品を作ってください。レンダリングして チェックを実行し、MP4 のパスと各チェックの結果と数値を報告してください。
 
 ブリーフ:
 <ここにブリーフを書く。例: 20 秒、1920×1080、架空のコーヒー定期便の紹介、暖色、最後にロゴ>

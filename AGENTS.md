@@ -7,7 +7,7 @@
 - Frameforge는 React로 영상을 만드는 MIT 엔진입니다. Remotion과 제휴하지 않은 독립 구현입니다.
 - 패키지 이름은 `frameforge-local`, 저장소는 https://github.com/jonsoku-dev/frameforge 입니다.
 - 작품은 `examples/samples/<slug>/`에 있습니다. 새 작품은 `examples/samples/_template/`에서 시작합니다.
-- 작품을 만들 때는 `skills/frameforge-create/SKILL.md`, 검사는 `skills/frameforge-check/SKILL.md`를 따릅니다. 전체 규칙은 `skills/frameforge-best-practices/SKILL.md`입니다.
+- 작품 제작과 검사는 `skills/frameforge-create/SKILL.md`를 사용합니다.
 - Remotion 구현 파일을 열거나 옮기지 않습니다. 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)의 "독립 구현 규칙"입니다.
 
 ## 클론부터 첫 렌더와 스튜디오까지

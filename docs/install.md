@@ -325,7 +325,7 @@ response = client.responses.create(
     model="<모델>",
     tools=[{"type": "mcp", "server_label": "frameforge", "server_url": "https://<터널 호스트>/mcp",
             "headers": {"Authorization": f"Bearer {os.environ['FRAMEFORGE_MCP_TOKEN']}"}}],
-    input="read_skill로 frameforge-motion을 읽고 8초 아이덴트를 만들어 줘",
+    input="read_skill로 frameforge-create를 읽고 8초 아이덴트를 만들어 줘",
 )
 ```
 

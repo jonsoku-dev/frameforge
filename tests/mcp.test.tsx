@@ -24,37 +24,11 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
-    const motionPrompt = JSON.stringify((await client.getPrompt({name: 'make_motion_film', arguments: {request: '10초 아이덴트'}})).messages);
-    assert.match(motionPrompt, /10초 아이덴트/);
-    assert.match(motionPrompt, /prior and next information, focus, retained elements, transition and settled reading interval/);
-    assert.match(motionPrompt, /NOT VERIFIED/);
-    assert.match(motionPrompt, /Stills and audio measurements do not prove playback or listening/);
-    assert.match(motionPrompt, /render the authorized range \(or whole film if authorized\)/i);
-    assert.match(motionPrompt, /last requested frame/);
-    assert.match(motionPrompt, /For a revision, use film_list and film_files/);
-    assert.match(motionPrompt, /Do not call film_new on an existing slug/);
-    assert.match(motionPrompt, /earlier requirements it explicitly supersedes/);
-    assert.match(motionPrompt, /film_files write replaces the whole file/);
-    assert.match(motionPrompt, /read any existing user-owned audio.json and relevant audio inputs first/);
-    assert.match(motionPrompt, /selecting frames alone does not restrict those effects/);
-    assert.doesNotMatch(motionPrompt, /2 goals in a first leg/);
-    assert.match(motionPrompt, /before, during and after each key transition/);
-    assert.match(motionPrompt, /Do not copy factual errors from a reference/);
-    assert.match(motionPrompt, /saved MP4 frame 0 corresponds to the requested composition start/);
-    assert.match(motionPrompt, /otherwise use a permitted host method, or mark saved-render observations NOT VERIFIED/);
-    assert.match(motionPrompt, /contact_sheet and still render the current source and do not prove what is in a saved MP4/);
-    const explainerPrompt = JSON.stringify((await client.getPrompt({name: 'make_explainer', arguments: {request: '무음 제품 사용법'}})).messages);
-    assert.match(explainerPrompt, /무음 제품 사용법/);
-    assert.match(explainerPrompt, /MET, UNMET or NOT VERIFIED/);
-    assert.match(explainerPrompt, /actual check statuses/);
-    assert.match(explainerPrompt, /Preserve requested audio or silence/);
-    assert.match(explainerPrompt, /render the authorized range \(or whole film if authorized\)/i);
-    assert.match(explainerPrompt, /for a revision use film_list and film_files/);
-    assert.match(explainerPrompt, /earlier conditions explicitly superseded/);
-    assert.match(explainerPrompt, /for a revision change only relevant existing files/);
-    assert.match(explainerPrompt, /selecting frames alone does not restrict those effects/);
-    assert.match(explainerPrompt, /align differing frame rates by time or event/);
-    assert.match(explainerPrompt, /never delete user-owned files/);
+    for (const [name, request] of [['make_motion_film', '10초 아이덴트'], ['make_explainer', '무음 제품 사용법']] as const) {
+      const prompt = JSON.stringify((await client.getPrompt({name, arguments: {request}})).messages);
+      assert.ok(prompt.includes(request));
+      assert.match(prompt, /read_skill frameforge-create/);
+    }
 
     const names = JSON.parse(body(await call('read_skill')));
     assert.ok(names.includes('frameforge-motion') && names.includes('frameforge-best-practices/bespoke'));
@@ -81,7 +55,7 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.equal(createSkill, readFileSync(join(ENGINE, 'skills/frameforge-create/SKILL.md'), 'utf8'));
     assert.match(createSkill, /Preserve requested audio or silence/);
     assert.match(createSkill, /supersed/i);
-    assert.match(createSkill, /frame selection alone does not prevent them/);
+    assert.match(createSkill, /Selecting a frame still allows preflight for the whole composition/);
     for (const name of ['frameforge-check', 'frameforge-blocks', 'frameforge-best-practices/bespoke']) {
       const guidance = body(await call('read_skill', {name}));
       assert.match(guidance, /asset generation, network requests and other out-of-range effects are permitted/);

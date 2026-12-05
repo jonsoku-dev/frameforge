@@ -379,6 +379,22 @@ test('all skill, reference, prompt, agent, and command references resolve via re
       entries.push({source: `prompt:${prompt.name}`, text});
     }
 
+    // Count all shipped entry points together, excluding the caller's request.
+    const production = entries.filter(({source}) => source.startsWith('prompt:make_') || [
+      'commands/make.md', 'agents/frameforge-maker.md', 'agents/frameforge-reviewer.md', 'skills/frameforge-create/SKILL.md',
+    ].includes(source));
+    const lengths = production.map(({source, text}) => {
+      const required = text.split('\n## Optional references\n')[0]!.replace('sample request', '');
+      for (const name of skillNames) {
+        if (name === 'frameforge-create') continue;
+        assert.ok(!required.includes('`' + name + '`') && !required.includes('read_skill ' + name), `${source} requires ${name}`);
+      }
+      return [source, [...text.replace('sample request', '')].length] as const;
+    });
+    const total = lengths.reduce((sum, [, length]) => sum + length, 0);
+    assert.ok(total <= 8000, `Mandatory film workflow totals ${total} characters: ${JSON.stringify(lengths)}`);
+    console.log(`Film workflow: ${total} characters ${JSON.stringify(Object.fromEntries(lengths))}`);
+
     const errors = validateGuidanceTexts(entries, {skillNames, toolNames, argumentNames, promptNames});
     assert.deepEqual(errors, [], `guidance integrity failures:\n${errors.join('\n')}`);
 

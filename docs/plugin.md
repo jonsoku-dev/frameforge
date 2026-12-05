@@ -26,7 +26,7 @@ Frameforge는 저장소 자체가 포터블 에이전트 플러그인이다. 기
 
 사용자가 제작 모델을 지정하면 호스트에서 실제 사용 가능한 승인된 모델로 기획·자산·연출·구현·수정을 진행한다. 모델 등급만으로 키트 사용을 강제하지 않는다. 요청한 설정과 확인되지 않는 실제 런타임 ID는 구분해 보고한다. 이미지·벡터 도구는 실제 가용성과 권한을 확인한 뒤 사용하며, `FRAMEFORGE_IMAGE_COMMAND` 설정이 별도 유료 서비스 사용을 승인하는 것은 아니다.
 
-모션 제작은 `frameforge-motion/visual-development`의 대표 장면 검토를 포함한다. 전체 타임라인 전에 실제 자산·타이포·조명이 들어간 장면을 전달 크기에서 관찰하고, 가장 큰 시각적 약점을 수정한 뒤 핵심 동작으로 확장한다. 이 단계는 `/frameforge:make`, maker 에이전트, MCP `make_motion_film`에 연결된다. 고정 도형·색 개수나 기계 검사 통과를 미적 완성도의 기준으로 삼지 않으며, 사용자 품질 거절과 검사 PASS를 별도로 기록한다.
+제작 순서는 `frameforge-create`에 있습니다. 전달 크기의 스틸, 짧은 구간, 전체 렌더를 차례로 보고 수정합니다.
 
 ## 설치
 
@@ -66,7 +66,7 @@ Cursor: `git clone https://github.com/jonsoku-dev/frameforge.git ~/.cursor/plugi
 
 새 세션에서 `/frameforge:frameforge-create 20초 제품 소개 모션그래픽`(Claude) 또는 `$frameforge-create ...`(Codex). 작품은 플러그인 저장소의 `examples/samples/<slug>/`에 만들어지고, 스튜디오는 `frameforge-studio`로 띄운다.
 
-모션그래픽은 `frameforge-motion`에서 각 사건의 전후 정보, 유지 요소, 주목 대상과 읽기 시간을 계획한다. Claude의 `/frameforge:make`는 실제 렌더와 브리프를 검토하고 근거가 있는 결함을 제작자에게 되돌려 수정·재검토한다. 별도 리뷰어를 썼는지와 실제 재생·청취 여부를 구분해 보고한다. 정지 프레임이나 오디오 파형은 정상 속도 재생과 청취를 대신하지 않으며, 불가능한 평가는 미검증으로 남는다. MCP의 `make_motion_film` 프롬프트와 Codex의 같은 스킬도 이 계획·검토 경로를 따른다. 기술 검사에서 의도한 읽기 구간이 지적되면 실제 상태와 충돌을 보고하고, 경고를 지우기 위한 장식 움직임을 넣지 않는다.
+Claude의 `/frameforge:make`는 저장된 MP4에서 발견한 결함을 제작자에게 돌려보내고 수정본을 재검토합니다.
 
 MCP `render`에 `idempotent_frames: [0, 30, 59]`처럼 출력에 포함된 프레임 번호를 지정하면 각 프레임을 두 번 캡처해 비교한다. 성공 시 반환 `summary.idempotentFrames`에 실제 검사한 번호가 나온다. 생략하면 기존과 같이 반복 검사를 실행하지 않는다. 이 검사는 선택한 프레임만 다루며 전체 프레임의 결정성을 보증하지 않는다.
 

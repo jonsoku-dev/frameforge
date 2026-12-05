@@ -128,35 +128,25 @@ test('film_list returns an existing absolute folder path for each film in engine
 
 test('frameforge-reviewer guidance enforces independent, read-only, evidence-based review', () => {
   const {body} = parseAgent(reviewerRaw);
-  const requiredRules = [
-    "Do not accept the maker's self-assessment or score as input; if any are included, never use the maker's verdict as evidence.",
-    'These read-only rules take precedence over any write, edit, shell, or render steps in the skill; skip unavailable actions (such as shell checks, rendering, or editing `prompt.md`) and report any judgment depending on unavailable actions or unprovided inputs (such as render logs, `audit`, or `motionSounds`) as `NOT VERIFIED`:',
-    'If the saved video, brief, reference, mapping, playback, or listening cannot be verified, mark the affected judgment `NOT VERIFIED`.',
-  ];
-  for (const rule of requiredRules) {
-    assert.ok(body.includes(rule), `reviewer body must contain exact rule sentence: ${rule}`);
-  }
-  assert.match(body, /read_skill.*frameforge-check\/review/);
+  assert.match(body, /independently of the maker's verdict/);
   assert.match(body, /film_list[^\n.]*folder[^\n.]*Read/i);
   assert.match(body, /MET.*UNMET.*NOT VERIFIED/);
-  assert.match(body, /do not edit files, render replacements, or write code fixes/i);
-  assert.match(body, /never assign a score or overall grade/i);
+  assert.match(body, /keep the review read-only/i);
+  assert.match(body, /without an overall grade/i);
   assert.match(body, /video_frames/);
-  assert.match(body, /media_info/);
-  assert.match(body, /Read `brief\.md` and `prompt\.md` only as intent and plan; treat any claims about results written there as claims to verify against the saved MP4, not as evidence\./);
-  assert.match(body, /use `media_info` only to check track presence and loudness; mark mood, rhythm, or synchronization `NOT VERIFIED` unless you actually listened\./);
-  assert.match(body, /playback.*listening/i);
+  assert.match(body, /brief\.md.*prompt\.md.*for intent/);
+  assert.match(body, /media_info.*audio presence and loudness/);
+  assert.match(body, /playback.*listening.*NOT VERIFIED/i);
 });
 
 test('make command delegates saved-MP4 review and re-review to frameforge-reviewer with fallback preserved', () => {
-  assert.match(makeCommand, /frameforge-reviewer/);
-  assert.match(makeCommand, /hand review to the `frameforge-reviewer` subagent with only the verbatim request, film slug, and saved MP4 path/i);
-  assert.match(makeCommand, /without supplying a score or the maker's verdict/i);
-  assert.match(makeCommand, /if `frameforge-reviewer` is unavailable, review the actual render and brief here/i);
-  assert.match(makeCommand, /Return that defect list to the maker for correction, then have `frameforge-reviewer` inspect the same revised intervals and final render/i);
-  assert.match(makeCommand, /video_frames/);
-  assert.match(makeCommand, /`still` and `contact_sheet` render the current source and do not prove what is in a saved MP4/);
-  assert.match(makeCommand, /NOT VERIFIED/);
-  assert.match(makeCommand, /verify facts against their sources/i);
-  assert.match(makeCommand, /map partial output frame 0 to the recorded composition start/i);
+  assert.match(makeCommand, /`frameforge-reviewer`/);
+  assert.match(makeCommand, /Give the reviewer only the request, slug, saved MP4, reference and composition start frame if partial/i);
+  assert.match(makeCommand, /If the reviewer is unavailable, inspect the saved MP4 and brief here/i);
+  assert.match(makeCommand, /Send defects to the maker and review the same intervals and final MP4 again/i);
+  const create = readFileSync(join(ENGINE, 'skills/frameforge-create/SKILL.md'), 'utf8');
+  assert.match(create, /Inspect frames from the exact saved MP4 with `video_frames`/);
+  assert.match(create, /Saved MP4 frame 0 corresponds to the requested composition start/);
+  assert.match(create, /verify facts against their sources/i);
+  assert.match(create, /NOT VERIFIED/);
 });
