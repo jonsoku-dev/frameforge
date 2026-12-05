@@ -12,6 +12,7 @@ Utilities you may use when a calm explainer, charts or a data film needs them. T
 | DOM post effects | `<Glow>`, `<ChromaticShift>`, `<Scanlines>`, `<VhsGlitch>`, `<Extrude>`, `grainEffect`, `vignetteEffect` | `docs/effects` |
 | Seams between scenes | `<Seam>`, `cutTheCurve`, `zoomThrough`, `inverseZoom` | `frameforge-best-practices/seams` |
 | A process shown with cause and effect | `<Stream>` (a pour from a lip), labels inside the `data-subject` element | `frameforge-best-practices/motion` |
+| Captions | `parseSrt`, `parseVtt`, `serializeSrt`, `createTikTokStyleCaptions` | `frameforge-best-practices/captions` |
 | Transitions | `TransitionSeries` from `@/packages/transitions` | `frameforge-best-practices/motion` |
 
 Combining a utility with bespoke code is fine: a bespoke world under a block chart, a block lower third over a shader.

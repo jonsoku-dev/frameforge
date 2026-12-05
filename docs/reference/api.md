@@ -75,10 +75,11 @@
 - `<Artifact filename content />`: 렌더 중 그 프레임에 파일 하나를 등록합니다(`Uint8Array`는 base64로 브리지를 건넘). 렌더러가 `scripts/artifacts.mjs`의 `writeArtifacts`로 출력 파일 옆에 씁니다. 같은 이름이 두 번 나오거나 이미 있으면 덮어쓰지 않고 오류입니다. 렌더 외 호출은 아무것도 등록하지 않습니다. `Artifact.Thumbnail`은 지원하지 않는다는 오류를 냅니다.
 - `<Track name>`: DOM을 더하지 않고 시간 속성(`from`, `durationInFrames`, `freeze`, `width`, `height`, `hidden`)만 자식에 적용합니다. `Interactive.Div`/`Span`/`Svg` 등 35개 요소와 `Interactive.create({Component})`: 시간·자르기 속성을 받아 일반 요소로 그립니다. `Interactive.*Schema` 조각은 지원하지 않습니다.
 
-### 레이아웃·미디어 유틸
+### 레이아웃·미디어·자막 유틸
 
-`src/packages/*`(가져오기 `frameforge`). 순수 함수는 기준 패키지 4.0.537을 Node에서 실행해 기록한 `compatibility/{media-utils,layout-utils,zod-types}.json`과 일치합니다(`tests/packages-utils.test.tsx`).
+`src/packages/*`(가져오기 `frameforge`). 순수 함수는 기준 패키지 4.0.537을 Node에서 실행해 기록한 `compatibility/{captions,media-utils,layout-utils,zod-types}.json`과 일치합니다(`tests/packages-utils.test.tsx`).
 
+- 자막: `parseSrt({input, strict})`, `parseVtt({input})`, `serializeSrt({lines})`, `createTikTokStyleCaptions({captions, combineTokensWithinMilliseconds, breakOnSilenceAfterMilliseconds})`, `Caption` 타입. 느슨한 SRT 파싱의 공백 처리와 엄격 모드의 오류 문구(`SRT cue 2, line 6: ...`)까지 SRT 100개(두 모드), 페이지 나누기 120건, 직렬화 40건이 기준과 같습니다.
 - 레이아웃: `measureText`, `fitText`, `fitTextOnNLines`, `fillTextBox`. 브라우저에서는 숨긴 `<span>`(`white-space: pre`)으로 재므로 `letterSpacing`, `textTransform`, `fontVariantNumeric`, `additionalStyles`가 화면과 똑같이 반영됩니다. Node에서는 각 함수의 마지막 인자로 측정 함수 `(word) => {width, height}`를 넘깁니다. `fitText`는 100px에서 한 번 재고 비례로 키웁니다. `validateFontIsLoaded: true`는 글꼴을 빼고 다시 재서 같으면 "글꼴이 아직 안 불러와졌다"는 오류를 냅니다.
 - 오디오·영상: `getAudioData(src, {sampleRate, requestInit})`(AudioContext 디코딩, 기본 48000Hz), `useAudioData`(`delayRender`로 프레임을 붙잡음), `useWindowedAudioData`, `getAudioDurationInSeconds`/`getAudioDuration`, `getImageDimensions`, `getVideoMetadata`(Vite `/__frameforge/media-metadata?src=`가 `ffprobe`로 읽음, `public/` 경로나 https URL만(https는 `.cache/remote/`에 한 번 내려받음), `public/` 밖은 거부), `visualizeAudio`(주파수 막대, `numberOfSamples`는 2의 거듭제곱), `visualizeAudioWaveform`, `getWaveformPortion`, `createSmoothSvgPath`, `audioBufferToDataUrl`(32비트 float WAV). 막대 값은 기준과 1e-9 안에서 같습니다. `useWindowedAudioData`는 범위 요청 대신 파일 전체를 한 번 디코딩해 창만 잘라 주고, 고른 채널 하나만 담습니다. `audioBufferToDataUrl`은 채널이 셋 이상이면 기준과 달리 모든 채널을 씁니다(기준은 첫 채널만 써서 깨진 WAV를 만듦).
 - 글꼴: `loadFont({family, url, format, weight, style, display, unicodeRange, ...})`가 파일을 받아 `FontFace`로 등록하고 그동안 렌더를 붙잡습니다. 확장자로 형식을 모르면 `format`을 넘기라는 오류입니다.

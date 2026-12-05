@@ -1,6 +1,6 @@
 # 샘플 작품
 
-지금 규칙(`rules.md`)을 따르는 작품 11편과 시작 템플릿입니다. 브랜드는 전부 가상이고 숫자는 예시로 표기했습니다. 표의 음향 관련 설명과 수치는 제작 당시의 기록입니다. 현재 엔진 샘플에는 음악과 효과음 트랙이 없습니다. 새 작품은 `examples/samples/_template/`을 복사해서 시작합니다.
+지금 규칙(`rules.md`)을 따르는 작품 12편과 시작 템플릿입니다. 브랜드는 전부 가상이고 숫자는 예시로 표기했습니다. 표의 음향 관련 설명과 수치는 제작 당시의 기록입니다. 현재 엔진 샘플에는 음악과 효과음 트랙이 없습니다. 새 작품은 `examples/samples/_template/`을 복사해서 시작합니다.
 
 ## 작품
 
@@ -11,6 +11,7 @@
 | [light-festival](../../examples/samples/light-festival/) | `LightFestival` | 1920×1080, 60초 | 가상 빛 축제 스팟. 직접 그린 에셋(`assets.tsx`) |
 | [transitions-reel](../../examples/samples/transitions-reel/) | `TransitionsReel` | 1920×1080, 20초 | 네 도시 릴. 컷마다 다른 `TransitionSeries` 전환 |
 | [shape-noise](../../examples/samples/shape-noise/) | `ShapeNoise` | 1920×1080, 20초 | 별에서 자라는 육각형, 노이즈 장, 경로 모핑, `Trail` 모션 블러 |
+| [caption-explainer](../../examples/samples/caption-explainer/) | `CaptionExplainer` | 1920×1080, 25초 | 자막만으로 말하는 앱 설명. SRT 파싱, 짧은 묶음 자막, `fitText` |
 | [video-collage](../../examples/samples/video-collage/) | `VideoCollage` | 1920×1080, 20초 | 동호회 시즌 리캡. `Video` 두 클립과 `AnimatedImage` GIF |
 | [blocks-reel](../../examples/samples/blocks-reel/) | `BlocksReel` | 1920×1080, 30초 | 블록 카탈로그 1: 글자 6, 로어서드 6변형, 카드 6을 한 릴에 |
 | [data-reel](../../examples/samples/data-reel/) | `DataReel` | 1920×1080, 30초 | 블록 카탈로그 2: 차트 6, 코드 블록 4모드, 다이어그램 4 |

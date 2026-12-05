@@ -7,14 +7,33 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
-  audioBufferToDataUrl, createSmoothSvgPath, fillTextBox, fitText, fitTextOnNLines, FrameProvider, getWaveformPortion, loadFont,
-  measureText, parseColor, preloadAudio, preloadFont, preloadImage, preloadVideo, visualizeAudio, visualizeAudioWaveform,
+  audioBufferToDataUrl, createSmoothSvgPath, createTikTokStyleCaptions, fillTextBox, fitText, fitTextOnNLines, FrameProvider, getWaveformPortion, loadFont,
+  measureText, parseColor, parseSrt, parseVtt, preloadAudio, preloadFont, preloadImage, preloadVideo, serializeSrt, visualizeAudio, visualizeAudioWaveform,
   zColor, zMatrix, zTextarea, FRAMEFORGE_COLOR_BRAND, type MediaUtilsAudioData, type TextWord,
 } from '../src/core/index';
 import {readMediaMetadata} from '../src/packages/dev-server';
 
 const oracle = (name: string) => JSON.parse(readFileSync(new URL(`../compatibility/${name}.json`, import.meta.url), 'utf8'));
 const outcome = (run: () => unknown) => { try { return JSON.parse(JSON.stringify(run())); } catch (error) { return {error: (error as Error).message}; } };
+
+test('captions match the reference on every recorded SRT, VTT, page and serialization case', () => {
+  const {srt, vtt, tiktok, serialize} = oracle('captions');
+  assert.ok(srt.length >= 50);
+  for (const {input, loose, strict} of srt) {
+    assert.deepEqual(outcome(() => parseSrt({input})), loose, JSON.stringify(input));
+    assert.deepEqual(outcome(() => parseSrt({input, strict: true})), strict, JSON.stringify(input));
+  }
+  for (const {input, output} of vtt) assert.deepEqual(outcome(() => parseVtt({input})), output, input);
+  for (const {input, output} of tiktok) assert.deepEqual(outcome(() => createTikTokStyleCaptions(input)), output, JSON.stringify(input));
+  for (const {input, output} of serialize) assert.equal(serializeSrt({lines: input}), output);
+});
+
+test('serializeSrt round-trips through parseSrt', () => {
+  const lines = [[{text: 'Hi', startMs: 0, endMs: 1000, timestampMs: null, confidence: null}, {text: ' there', startMs: 1000, endMs: 2500, timestampMs: null, confidence: null}], [{text: '두 번째', startMs: 3_600_000, endMs: 3_601_001, timestampMs: null, confidence: null}]];
+  const text = serializeSrt({lines});
+  assert.equal(text, '1\n00:00:00,000 --> 00:00:02,500\nHi there\n\n2\n01:00:00,000 --> 01:00:01,001\n두 번째');
+  assert.deepEqual(parseSrt({input: text, strict: true}).captions.map(c => [c.text, c.startMs, c.endMs]), [['Hi there', 0, 2500], ['두 번째', 3_600_000, 3_601_001]]);
+});
 
 const seededAudio = ({seed, length, gain, sampleRate}: {seed: number; length: number; gain: number; sampleRate: number}): MediaUtilsAudioData => {
   let s = seed;

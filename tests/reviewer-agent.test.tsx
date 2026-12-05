@@ -95,7 +95,7 @@ test('film_list returns an existing absolute folder path for each film in engine
     assert.ok(!engineRes.isError, bodyText(engineRes));
     const engineData = JSON.parse(bodyText(engineRes)) as {project: string; films: {slug: string; folder: string; id: string; files: string[]}[]};
     assert.equal(engineData.project, ENGINE);
-    assert.equal(engineData.films.length, 11, 'engine project lists the 11 sample films');
+    assert.equal(engineData.films.length, 12, 'engine project lists the 12 sample films');
     for (const film of engineData.films) {
       assert.ok(isAbsolute(film.folder), `engine film folder must be absolute: ${film.folder}`);
       assert.equal(film.folder, join(ENGINE, 'examples/samples', film.slug));

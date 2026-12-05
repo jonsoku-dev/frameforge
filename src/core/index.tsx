@@ -412,6 +412,7 @@ export * from './effects';
 export * from './media';
 export * from '../packages/layout-utils';
 export * from '../packages/media-utils';
+export * from '../packages/captions';
 export * from '../packages/fonts';
 export * from '../packages/zod-types';
 export * from '../packages/preload';

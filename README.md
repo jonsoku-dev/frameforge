@@ -97,7 +97,7 @@ Claude Desktop과 ChatGPT처럼 MCP 도구만 쓰는 호스트에서는 무음 �
 ## 무엇이 들어 있나
 
 - 코어 API. `Composition`, `Sequence`, `Series`, `interpolate`, `spring`, `Audio`, `Video` 등. 수학 함수는 기준 패키지를 실행해 기록한 값과 `1e-6` 안에서 맞춥니다.
-- 패키지. 전환(`TransitionSeries`), 플레이어, 경로, 도형, 노이즈, 모션 블러, 레이아웃, 미디어 유틸, Lottie, KaTeX 수식, Seekable.
+- 패키지. 전환(`TransitionSeries`), 플레이어, 경로, 도형, 노이즈, 모션 블러, 자막, 레이아웃, 미디어 유틸, Lottie, KaTeX 수식, Seekable.
 - 블록 카탈로그(`@/blocks`). 30개 항목으로 글자 6개, 로어서드 1개(6변형), 카드 6개, 차트 6개, 코드 1개(4모드), 다이어그램 4개, 키네틱 6개를 제공합니다. 모두 프레임 함수이고 같은 prop 계약을 씁니다.
 - 이음새. 장면 사이의 컷을 한 동작으로 잇는 곡선(`cutTheCurve`, `zoomThrough`, `<Seam>`)과 렌더가 남긴 움직임 기록으로 방향·속도 불일치를 잡는 `seam-check`.
 - 생성 배경과 효과. 시드와 프레임의 순수 함수인 배경 시스템 9종(`<Generative>`), 색 보정·LUT·라이트 리크·비네트·그레인 효과, 손그림 글자 주석 6종.
