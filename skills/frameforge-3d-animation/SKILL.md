@@ -5,7 +5,7 @@ description: "Move Frameforge Blender shots: camera presets and moves (turntable
 
 # Frameforge 3D animation
 
-A Blender shot is a pure function of the frame: the camera and the subject are keyed on every frame from the spec, so partial renders equal full ones and motion blur sees the real movement. Field reference: `docs/reference/three-d.md`.
+A Blender shot is a pure function of the frame: the camera and the subject are keyed on every frame from the spec, so partial renders equal full ones and motion blur sees the real movement. Field reference (read via `read_skill`): `docs/three-d`.
 
 ## When to use
 
@@ -37,7 +37,7 @@ A Blender shot is a pure function of the frame: the camera and the subject are k
 
 ## Self-review loop
 
-Render the first, middle and last frames (`--frames a-b` or single frames), Read them, check framing and speed, change one variable (ease, range, a key, the shutter), render again. Then a short full render through `<ImageSequence>` and a contact sheet of the film.
+Render the first, middle and last frames (`blender` with `frames: "a-b"` on MCP hosts; CLI: `--frames a-b` or single frames), inspect them, check framing and speed, change one variable (ease, range, a key, the shutter), render again. Then a short full render through `<ImageSequence>` and a `contact_sheet` of the film.
 
 ## Constraints
 

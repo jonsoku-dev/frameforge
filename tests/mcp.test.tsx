@@ -19,8 +19,8 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
-    assert.equal(toolNames.length, 22);
+      ['art', 'audio_snapshot_prepare', 'blender', 'brief_check', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'models', 'project_init', 'read_skill', 'render', 'score', 'setup', 'still', 'studio_start', 'studio_stop', 'video_frames', 'voice']);
+    assert.equal(toolNames.length, 23);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
@@ -59,6 +59,17 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const names = JSON.parse(body(await call('read_skill')));
     assert.ok(names.includes('frameforge-motion') && names.includes('frameforge-best-practices/bespoke'));
     assert.ok(names.includes('frameforge-motion/visual-development'));
+    assert.ok(names.includes('frameforge-check/review'));
+    assert.ok(names.includes('frameforge-blocks/data') && names.includes('frameforge-blocks/maps'));
+    assert.ok(names.includes('docs/audio-score') && names.includes('docs/samples-rules'));
+    assert.equal(body(await call('read_skill', {name: 'frameforge-check/review'})), readFileSync(join(ENGINE, 'skills/frameforge-check/references/review.md'), 'utf8'));
+    const audioScoreDoc = body(await call('read_skill', {name: 'docs/audio-score'}));
+    assert.match(audioScoreDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
+    assert.ok(audioScoreDoc.endsWith(readFileSync(join(ENGINE, 'docs/audio-score.md'), 'utf8')));
+    const samplesRulesDoc = body(await call('read_skill', {name: 'docs/samples-rules'}));
+    assert.match(samplesRulesDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
+    assert.ok(samplesRulesDoc.endsWith(readFileSync(join(ENGINE, 'docs/samples/rules.md'), 'utf8')));
+    assert.equal(body(await call('read_skill', {name: 'frameforge-blocks/data'})), readFileSync(join(ENGINE, 'skills/frameforge-blocks/data.md'), 'utf8'));
     const visualDevelopment = body(await call('read_skill', {name: 'frameforge-motion/visual-development'}));
     assert.equal(visualDevelopment, readFileSync(join(ENGINE, 'skills/frameforge-motion/references/visual-development.md'), 'utf8'));
     const motionSkill = body(await call('read_skill', {name: 'frameforge-motion'}));
@@ -97,6 +108,9 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
       assert.deepEqual(entry?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: true}, `${name} annotations`);
     }
     assert.deepEqual(tools.find(item => item.name === 'doctor')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'doctor annotations');
+    assert.deepEqual(tools.find(item => item.name === 'media_info')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'media_info annotations');
+    assert.match(tools.find(item => item.name === 'media_info')?.description ?? '', /does not establish musical mood, rhythm/i);
+    assert.match(tools.find(item => item.name === 'check')?.description ?? '', /narration-check returns SKIP.*noFailures/i);
     assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, 'setup annotations');
     for (const name of ['score', 'voice']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /<project>\/public\/audio\/generated\/<slug>\//);

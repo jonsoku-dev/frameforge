@@ -5,7 +5,7 @@ description: "Light Frameforge Blender shots like a studio: light presets (three
 
 # Frameforge 3D lighting
 
-Light gives the shape and the material their read. Inspect shape, material and lighting together. Isolate a variable to diagnose a technical cause; make a documented coordinated change when the observed picture requires it. Field reference: `docs/reference/three-d.md`.
+Light gives the shape and the material their read. Inspect shape, material and lighting together. Isolate a variable to diagnose a technical cause; make a documented coordinated change when the observed picture requires it. Field reference (read via `read_skill`): `docs/three-d`.
 
 ## When to use
 
@@ -14,7 +14,7 @@ Light gives the shape and the material their read. Inspect shape, material and l
 
 ## Steps
 
-1. Inspect: `--inspect` lists `lights` (name, energy, position), `world` (softbox, hdri, flat), `class` and `ratio`.
+1. Inspect: on a repository clone, `--inspect` (repository-clone-only: skip on MCP-only hosts and report as skipped) lists `lights` (name, energy, position), `world` (softbox, hdri, flat), `class` and `ratio`.
 2. Pick the preset by subject:
    - `three-point`: faces, busts, characters, mascots. A soft key front-left, a broad fill, a rim behind.
    - `product`: bottles, gems, devices. A top box, two tall strips behind the sides (the edge lines glass and gloss need), a low front fill.
@@ -32,7 +32,7 @@ Light gives the shape and the material their read. Inspect shape, material and l
 
 ## Self-review loop
 
-Render one frame, Read the PNG, judge light side, shadow side and edge separately, change one thing (preset, one ratio number, rotate, strength, bloom), render again. Inspect the actual used camera angles too; the spec route offers `--review`, while a separately authored scene needs its own saved-frame evidence.
+Render one frame (`blender` with `frames: "0"` on MCP hosts), inspect the PNG, judge light side, shadow side and edge separately, change one thing (preset, one ratio number, rotate, strength, bloom), render again. Inspect the actual used camera angles too; the spec route offers `--review` (repository-clone-only: skip on MCP-only hosts and report as skipped), while a separately authored scene needs its own saved-frame evidence.
 
 ## Constraints
 

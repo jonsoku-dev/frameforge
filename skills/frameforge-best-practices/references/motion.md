@@ -1,6 +1,6 @@
 # Motion
 
-- Design motion for the brief: establish what changes, what stays visible and where attention moves. A hold can serve reading; do not add drift solely to satisfy a diagnostic. Use `showreel.md` for review and `bespoke.md` for rendering helpers.
+- Design motion for the brief: establish what changes, what stays visible and where attention moves. A hold can serve reading; do not add drift solely to satisfy a diagnostic. Use `frameforge-best-practices/showreel` for review and `frameforge-best-practices/bespoke` for rendering helpers.
 - Frame function: `const frame = useCurrentFrame()` once at the root; write your own timing helpers as pure functions of the frame (an eased 0..1 span from `interpolate` with `Easing`, a `spring`, a decaying kick from `beats.pulse`).
 - Grammar: use a continuous morph, joined scenes, or a deliberate cut when it communicates the change. Continuity can come from a form, position, direction, color or meaning; it need not be the same object.
 - Retargeted values: `springTrack({frame, fps, from, keys: [{at, to}], config})` sums one spring per change, so a value that moves on every beat stays a pure function of the frame. Stretchy indicators: leading and trailing edges on different springs.
@@ -16,5 +16,5 @@
 - Transitions: `TransitionSeries` from `@/packages/transitions` (fade, slide, wipe, flip, clockWipe, iris; linearTiming/springTiming).
 - Shapes, paths, noise, blur: `makeStar/makePolygon/...`, `getPointAtLength/evolvePath/interpolatePath`, `noise2D/3D`, `<Trail>`/`<CameraMotionBlur>` all import from `frameforge`.
 - Media: `<Video src trimBefore volume playbackRate>`, `<AnimatedImage>`, `<Lottie src>`, `<Img>`; captions via `parseSrt` + `createTikTokStyleCaptions`.
-- Existing animation code only: `<Seekable animate={el => el.animate(keyframes, {duration, fill: 'both'})}>` or `useSeekable(ref, factory)` seeks it per frame (`docs/reference/seekable.md`); new motion stays a frame function.
-- Full guide: `docs/guides/motion-graphics.md`; explainers: `docs/guides/product-explainer.md`.
+- Existing animation code only: `<Seekable animate={el => el.animate(keyframes, {duration, fill: 'both'})}>` or `useSeekable(ref, factory)` seeks it per frame (`docs/seekable`, read via `read_skill`); new motion stays a frame function.
+- Full guide: `docs/motion-graphics`; explainers: `docs/product-explainer` (both read via `read_skill`).

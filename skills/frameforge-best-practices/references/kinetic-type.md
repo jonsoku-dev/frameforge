@@ -14,7 +14,7 @@ Type wins when the motion does what the sentence says. Type laid over an effect,
 
 - DOM type is what the render audit measures. A chromatic split or echo marks its copies `aria-hidden="true"` or `data-fx="ghost"`, so the audit reads the word once.
 - Canvas and shader type is not audited: check size (headline at least 10 % of the short side), the 5 % margin and contrast on the contact sheet.
-- Fonts come from `googleFont` at module level, for DOM and canvas alike; never a system face.
+- Follow the font-loading rule in `frameforge-best-practices/bespoke` (Fonts), including its DOM vs `<Canvas2D>` loading limits.
 - A glyph mask that clips ink fails the render with `Clipped text`; give masks room (`blockMask` from `@/blocks` is one ready mask) or mark an intentional overflow `data-clip="allow"`.
 
 ## Self-check
@@ -22,4 +22,4 @@ Type wins when the motion does what the sentence says. Type laid over an effect,
 - Contact sheet, one cell per line: every line moves differently, and each motion could only belong to that line.
 - No line could be swapped into another film without its motion becoming wrong.
 
-Ready-made kinetic blocks exist for calm or data films; they are listed in `utilities.md`, not the path for a motion-graphics film.
+Ready-made kinetic blocks exist for calm or data films; they are listed in `frameforge-best-practices/utilities`, not the path for a motion-graphics film.

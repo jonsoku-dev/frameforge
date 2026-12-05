@@ -12,7 +12,7 @@
 | `duration` | 선택. 주 애니메이션 길이(프레임). 블록마다 기본값이 다르다(아래 표) |
 | `fps` | 기본 30. 스프링 계산에만 쓴다 |
 | `palette` | `{ink, paper, accent, soft}`. 색은 이 넷과 그 혼합에서만 나온다 |
-| `fonts` | `{display, ui}`. `googleFont()`가 돌려준 font-family 문자열. 숫자는 `display`, 라벨은 `ui`. `CodeBlock`은 `mono`를 더 받는다 |
+| `fonts` | `{display, ui}`. CSS font-family 문자열(로딩 규칙은 `frameforge-best-practices/bespoke`의 Fonts 절 참고). 숫자는 `display`, 라벨은 `ui`. `CodeBlock`은 `mono`를 더 받는다(`mono`를 비우면 렌더 중 `googleFont('JetBrains Mono')`를 부른다) |
 | `size` | 기준 px. 짧은 변의 3.5%(1080 기준 38)가 하한이며 라벨 글자 크기가 된다. 기본 38 |
 | `stroke` | 선 굵기. 기본 `size × 1.5/3.5`(38이면 16.3). 축·연결선·체크가 모두 이 굵기다 |
 | `radius` | 모서리 반지름 하나. 기본 `size × 0.4` |

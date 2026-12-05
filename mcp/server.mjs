@@ -10,7 +10,7 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {z} from 'zod';
-import {inspectVideoFrames} from './video-frames.mjs';
+import {inspectMediaInfo, inspectVideoFrames} from './video-frames.mjs';
 import {checkNodeModules, runDoctor} from './doctor.mjs';
 
 /** The engine checkout: FRAMEFORGE_ENGINE (the Desktop extension sets it) or the folder above this file. */
@@ -132,13 +132,47 @@ const tail = (s, n = 4000) => s.length > n ? `...${s.slice(-n)}` : s;
 /** A CLI result as tool output: the output on success, the output and stderr as an error otherwise. */
 const result = ({code, stdout, stderr}) => code === 0 ? text(tail(stdout || 'ok')) : text(`exit ${code}\n${tail(stdout, 2000)}\n${tail(stderr)}`.trim(), true);
 
-/** Skill and reference names under the engine's skills/: `<skill>` and `<skill>/<reference>` (without .md). */
+/** Short preamble prepended once when `read_skill` serves a repository-clone engine doc (`docs/*`). */
+export const DOCS_MCP_PREAMBLE =
+  '> **Note for MCP-only hosts:** This engine doc is written for repository-clone users. On MCP-only hosts, replace CLI commands in this doc with their corresponding MCP tools (see the CLI-to-MCP table in `frameforge-best-practices`) or skip repository-clone-only commands and report them as skipped; any other paths mentioned below that are not in the `read_skill` list cannot be read directly.\n\n';
+
+/** Engine reference docs exposed read-only through `read_skill` without duplicating files. */
+export const SKILL_DOCS = {
+  'docs/audio-score': 'docs/audio-score.md',
+  'docs/blocks-data': 'docs/reference/blocks-data.md',
+  'docs/blocks-maps': 'docs/reference/blocks-maps.md',
+  'docs/blocks-text': 'docs/reference/blocks-text.md',
+  'docs/effects': 'docs/reference/effects.md',
+  'docs/generative': 'docs/reference/generative.md',
+  'docs/motion-graphics': 'docs/guides/motion-graphics.md',
+  'docs/plugin': 'docs/plugin.md',
+  'docs/product-explainer': 'docs/guides/product-explainer.md',
+  'docs/samples-rules': 'docs/samples/rules.md',
+  'docs/seekable': 'docs/reference/seekable.md',
+  'docs/three-d': 'docs/reference/three-d.md',
+  'docs/voice': 'docs/reference/voice.md',
+};
+
+/** Skill, reference and doc names served by `read_skill`: `<skill>`, `<skill>/<reference>`, and `docs/<doc>`. */
 export function skillNames() {
   const root = join(ENGINE, 'skills');
-  return readdirSync(root).filter(name => existsSync(join(root, name, 'SKILL.md'))).sort().flatMap(name => {
-    const refs = join(root, name, 'references');
-    return [name, ...(existsSync(refs) ? readdirSync(refs).filter(file => file.endsWith('.md')).sort().map(file => `${name}/${file.slice(0, -3)}`) : [])];
+  const skills = readdirSync(root).filter(name => existsSync(join(root, name, 'SKILL.md'))).sort().flatMap(name => {
+    const dir = join(root, name);
+    const refs = join(dir, 'references');
+    const nested = existsSync(refs) ? readdirSync(refs).filter(file => file.endsWith('.md')).map(file => `${name}/${file.slice(0, -3)}`) : [];
+    const siblings = readdirSync(dir).filter(file => file.endsWith('.md') && file !== 'SKILL.md').map(file => `${name}/${file.slice(0, -3)}`);
+    return [name, ...[...new Set([...nested, ...siblings])].sort()];
   });
+  const docs = Object.entries(SKILL_DOCS).filter(([, rel]) => existsSync(join(ENGINE, rel))).map(([name]) => name).sort();
+  return [...skills, ...docs];
+}
+
+function resolveSkillFile(name) {
+  if (Object.hasOwn(SKILL_DOCS, name)) return join(ENGINE, SKILL_DOCS[name]);
+  const [skill, ref] = name.split('/');
+  if (!ref) return join(ENGINE, 'skills', skill, 'SKILL.md');
+  const inRefs = join(ENGINE, 'skills', skill, 'references', `${ref}.md`);
+  return existsSync(inRefs) ? inRefs : join(ENGINE, 'skills', skill, `${ref}.md`);
 }
 
 const WORKFLOW = {
@@ -149,7 +183,7 @@ const WORKFLOW = {
 5. For a new film write Spot.tsx as a pure function of useCurrentFrame(); for a revision change only the relevant existing files required by the request. film_files write replaces the whole file, so read it first and preserve unrelated content. Use media and techniques suited to the brief; lint until it has no findings. A short study is intermediate for a full-film request: follow visual-development to integrate its source frames, incoming/outgoing state and requested sound or silence into the requested full timeline, then inspect that saved full output.
 6. Preserve requested audio. For a revision, read any existing user-owned audio.json and relevant audio inputs first; change only what the request requires and preserve unrelated content. Write audio.json and call score only when generated sound fits and its sources are authorized.
 7. Within the authorized scope inspect the relevant states and last requested frame. Before using contact_sheet or still, check whether their renderer's asset preflight, network or out-of-range effects are authorized; selecting frames alone does not restrict those effects. Use an available permitted observation method or mark the observation NOT VERIFIED. When a reference is supplied and accessible, map corresponding events and times between reference and candidate, not just matching frame numbers. Inspect before, during and after each key transition and settled reading interval; record the observed source, focal hierarchy, retained elements, causal difference and intended correction. Use video_frames for accessible saved MP4s, or a permitted host method; do not move a reference or expand access without authorization. If no observation is possible, mark the comparison NOT VERIFIED. Within the authorized scope critique the weakest consequential difference, revise it and inspect the same interval again. For a partial render, saved MP4 frame 0 corresponds to the requested composition start, not composition frame 0; use recorded ranges and timestamps, or mark the mapping unverified.
-8. After checking the renderer's possible effects and authorization, render the authorized range (or whole film if authorized), then check with the mp4 path and slug. If no authorized render path is available, report the affected result as NOT VERIFIED. If an existing full-mix WAV is explicitly selected for a partial render, audio_snapshot_prepare can create its new manifest on POSIX; it reads the entire WAV and does not verify its provenance or current-source match. Use video_frames to inspect the exact saved MP4 when available; otherwise use a permitted host method, or mark saved-render observations NOT VERIFIED if none is available. contact_sheet and still render the current source and do not prove what is in a saved MP4. Fix concrete defects and inspect each revised render, repeating while evidence and permissions allow. Review flagged holds against their purpose instead of adding motion to clear a diagnostic.
+8. After checking the renderer's possible effects and authorization, render the authorized range (or whole film if authorized), then check with the mp4 path and slug. For a film without narration, narration-check returns SKIP (not applicable) so pass stays false; inspect noFailures and each returned row. If no authorized render path is available, report the affected result as NOT VERIFIED. If an existing full-mix WAV is explicitly selected for a partial render, audio_snapshot_prepare can create its new manifest on POSIX; it reads the entire WAV and does not verify its provenance or current-source match. Use video_frames and media_info to inspect the exact saved MP4 when available (media_info reports stream metadata and audio presence/volume only, not mood, rhythm or sync); otherwise use a permitted host method, or mark saved-render observations NOT VERIFIED if none is available. contact_sheet and still render the current source and do not prove what is in a saved MP4. Fix concrete defects and inspect each revised render, repeating while evidence and permissions allow. Review flagged holds against their purpose instead of adding motion to clear a diagnostic.
 9. Review playback and listen to the final mix when available. Report each must and forbid clause as MET, UNMET or NOT VERIFIED with evidence, actual check statuses, observation method and gaps. Stills and audio measurements do not prove playback or listening.`},
   make_explainer: {skill: 'frameforge-create', title: 'Make an explainer film', steps: `1. read_skill frameforge-create and read_skill frameforge-best-practices; follow them over this list. Read the references they point to with read_skill.
 2. Choose the requested path: for a new film use film_new <slug>; for a revision use film_list and film_files to read the existing entry.tsx, prompt.md, brief.md and relevant source and retain the specified saved output. Do not call film_new on an existing slug or replace existing files with templates. Merge updates while preserving earlier requests, records and user-owned assets.
@@ -158,7 +192,7 @@ const WORKFLOW = {
 5. For a new film write Spot.tsx; for a revision change only relevant existing files. film_files write replaces the whole file, so read it first and preserve unrelated content. Lint until clean.
 6. Preserve requested audio or silence. Write audio.json and call score only when generated sound fits the request and its sources are authorized. Outside snapshot mode the renderer generates a score whenever audio.json exists: remove an unused audio.json and import only if they came from the newly copied template, never delete user-owned files. If the available tools cannot do that, report the limitation rather than claim the requested workflow was performed.
 7. Within the authorized scope, compare corresponding events in any accessible reference and candidate. Before using contact_sheet or still, check whether their renderer's asset preflight, network or out-of-range effects are authorized; selecting frames alone does not restrict those effects. Use an available permitted observation method or mark the observation NOT VERIFIED. Inspect before, during and after transitions and reading intervals; record sources, time mapping, actual information, focal hierarchy and a concrete causal difference. Cross-check factual values against their sources rather than copying errors. Revise the weakest consequential difference and inspect the same interval again; unavailable comparisons remain NOT VERIFIED. Saved MP4 frame indices start at zero even for a partial render: map them to the recorded composition range and align differing frame rates by time or event.
-8. After checking the renderer's possible effects and authorization, render the authorized range (or whole film if authorized), then check with the mp4 path and slug. If no authorized render path is available, report the affected result as NOT VERIFIED. If an existing full-mix WAV is explicitly selected for a partial render, audio_snapshot_prepare can create its new manifest on POSIX; it reads the entire WAV and does not verify its provenance or current-source match. Inspect failures against the brief, fix concrete defects and report actual statuses, including intentional holds.
+8. After checking the renderer's possible effects and authorization, render the authorized range (or whole film if authorized), then check with the mp4 path and slug. For a film without narration, narration-check returns SKIP (not applicable) so pass stays false; inspect noFailures and each returned row. Use video_frames and media_info on the exact saved MP4 when available (media_info reports stream metadata and audio presence/volume only, not mood, rhythm or sync). If no authorized render path is available, report the affected result as NOT VERIFIED. If an existing full-mix WAV is explicitly selected for a partial render, audio_snapshot_prepare can create its new manifest on POSIX; it reads the entire WAV and does not verify its provenance or current-source match. Inspect failures against the brief, fix concrete defects and report actual statuses, including intentional holds.
 9. Report every must and forbid clause as MET, UNMET or NOT VERIFIED with evidence, the actual check statuses, and what you did not verify.`},
 };
 
@@ -375,7 +409,14 @@ export function buildServer(state) {
       ...images.map(({data}) => ({type: 'image', data: data.toString('base64'), mimeType: 'image/png'})),
     ], isError: false};
   });
-  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and brief on a rendered video. pass is true only when every row passes; noFailures is true when no check failed. WARN and SKIP are not passes. Video must be inside the project.', {
+  tool('media_info', 'Inspect stream metadata (codecs, resolution, frame counts, duration, audio channels and sample rate) and audio loudness/silence measurements (mean/max dB and silent segments) of an existing project-local MP4 (POSIX only). Returns source SHA-256 and refuses paths outside the project, .., and symlinks. Reports audio presence and volume only; it does not establish musical mood, rhythm, synchronization, or perceptual listening.', {
+    video: z.string().describe('Existing MP4 path inside the project; symlink paths are refused'),
+    project: projectArg,
+  }, ro, async ({video, project}, extra) => {
+    const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
+    return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
+  });
+  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and brief on a rendered video. pass is true only when every row passes; noFailures is true when no check failed. WARN and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
     video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and brief rows'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);
@@ -443,14 +484,14 @@ export function buildServer(state) {
     return text('stopped');
   });
 
-  tool('read_skill', 'Read Frameforge guidance: a skill (e.g. frameforge-motion) or a reference (e.g. frameforge-best-practices/bespoke). Without name, lists every name.', {
+  tool('read_skill', 'Read Frameforge guidance: a skill (e.g. frameforge-motion), a skill reference (e.g. frameforge-best-practices/bespoke, frameforge-check/review), or an engine reference doc (e.g. docs/audio-score). Without name, lists every name.', {
     name: z.string().regex(/^[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
   }, ro, async ({name}) => {
     const names = skillNames();
     if (!name) return text(names);
     if (!names.includes(name)) throw new Error(`Unknown skill ${name}. Known: ${names.join(', ')}`);
-    const [skill, ref] = name.split('/');
-    return text(readFileSync(join(ENGINE, 'skills', skill, ref ? `references/${ref}.md` : 'SKILL.md'), 'utf8'));
+    const raw = readFileSync(resolveSkillFile(name), 'utf8');
+    return text(Object.hasOwn(SKILL_DOCS, name) ? `${DOCS_MCP_PREAMBLE}${raw}` : raw);
   });
 
   for (const [name, {skill, title, steps}] of Object.entries(WORKFLOW)) server.registerPrompt(name, {title, description: `${title} with the Frameforge tools, end to end`, argsSchema: {request: z.string().describe('What the user asked for, verbatim')}}, ({request}) => ({

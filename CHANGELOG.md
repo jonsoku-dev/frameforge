@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 추가
+
+- **읽기 전용 MCP 도구 `media_info`** 프로젝트 안의 기존 MP4에 대해 스트림 정보(비디오·오디오 코덱, 해상도, 프레임 수, 길이, 오디오 채널·샘플레이트)와 오디오 음량·무음 구간 측정(`volumedetect`, `silencedetect`), 원본 SHA-256을 반환합니다(총 23개 도구). `video_frames`와 같은 POSIX 경로 보호(`openat`, `O_NOFOLLOW`, 프로젝트 밖 경로·`..`·심볼릭 링크·검사 중 파일/루트 변경 거부) 코드를 공유하며, 소리 유무와 크기만 알려 주고 음악의 분위기·리듬·동기화나 청취는 판정하지 않습니다. `frameforge-reviewer`와 `frameforge-maker` 도구 목록에 추가했습니다.
+- **리뷰어 전용 참조 문서 `frameforge-check/review`** `frameforge-check`와 `commands/check.md`에 이미 있던 저장 MP4 관찰 기준, 프레임 번호 대응, 근거/비근거 경계, `MET`/`UNMET`/`NOT VERIFIED` 판정 표기를 한 곳에 모았습니다. `agents/frameforge-reviewer.md`가 제작자용 긴 지침 대신 이 문서를 읽도록 바꾸고, `brief.md`·`prompt.md`의 결과 주장은 근거가 아니라 저장된 MP4로 확인할 대상으로 다루며, 음향 조건은 `media_info`로 트랙 존재와 음량까지만 판정하도록 명시했습니다.
+- **`read_skill`의 엔진 참고 문서 지원과 지침 무결성 테스트** 스킬이 가리키는 저장소 문서(`docs/audio-score`, `docs/samples-rules`, `docs/three-d` 등 13종)와 블록 하위 문서(`frameforge-blocks/data`, `frameforge-blocks/maps`)를 내용 중복 없이 `read_skill`로 직접 읽을 수 있게 했습니다. 스킬·참조·프롬프트·에이전트·명령 안의 모든 참조가 `read_skill`로 풀리는지, MCP 도구 이름이 모두 `tools/list`에 있는지, 클론 전용 CLI 명령에 표시가 있는지 검증하는 테스트를 추가했습니다.
+
+### 바뀜
+
+- **MCP 전용 호스트용 스킬·프롬프트 정렬** 스킬과 참조 문서의 상대 파일 경로(`../...`, `docs/...md`)를 `read_skill` 이름으로 바꾸고, 대응 MCP 도구가 있는 CLI 명령에는 도구 이름을 함께 적었으며, `npx tsc --noEmit`·`npm test`·`score-report.py` 등 MCP 도구가 없는 단계는 저장소 클론 전용(`repository-clone-only`)으로 표시해 MCP 호스트에서 건너뛰고 보고하도록 정리했습니다.
+- **폰트 규칙 단일화** `frameforge-best-practices/bespoke`(Fonts)에 허가된 로컬 글꼴(`loadFont`) 우선, 네트워크 승인 시 모듈 최상단 `googleFont`, 시스템 대체 글꼴 차이 보고 규칙을 한 곳으로 정리하고, `kinetic-type`·`frameforge-create`·`frameforge-blocks`가 그곳을 가리키도록 통일했습니다.
+- **나레이션 없는 작품의 `check` SKIP 안내** `pass`와 `noFailures`의 의미는 그대로 유지하면서, `check` 도구 설명·MCP 프롬프트·스킬에 나레이션이 없는 작품의 `narration-check` SKIP은 해당 없음이므로 `noFailures`와 각 행을 보라고 명시했습니다.
+
 ### 고침
 
 - **새 작품 템플릿 정리와 치환 정합화** `examples/samples/_template/`의 `prompt.md`·`brief.md`·`Spot.tsx`에서 외부 프로젝트에서 실행할 수 없는 저장소 내부 복사·명령 안내(`Copy this folder`, `examples/samples/`, `renders/samples/`, `node bin/frameforge.mjs`, `npm run brief-check` 등)를 제거하고, `bin/frameforge.mjs`의 `renameTemplate`이 `TODO-slug` 자리표시자를 모든 파일에서 새 `slug`로 바꾸도록 정리했습니다. `film_new`/`frameforge new`가 `change ./audio.json to ./audio.json` 같은 무의미한 자기 치환 문장이나 `_template`·`template.audio.json` 흔적을 남기지 않음을 회귀 테스트로 검증합니다.

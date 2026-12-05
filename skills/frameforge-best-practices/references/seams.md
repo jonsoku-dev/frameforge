@@ -61,12 +61,14 @@ Each seam function returns `{axis, direction, cut, exit, entry}`; `exit` and `en
 
 ## The check
 
+On MCP hosts, `check` runs `seam-check` automatically on `<output>.motion.json` using the film's `prompt.md`. On a repository clone (where custom `--scenes`, `--window`, or `--json` flags are repository-clone-only):
+
 ```
 npm run seam-check -- renders/samples/<slug>.mp4.motion.json --prompt examples/samples/<slug>/prompt.md
 npm run seam-check -- renders/x.mp4.motion.json --scenes 90,240,390 [--window 12] [--json]
 ```
 
-Boundaries are cut frames. `--scenes` lists them; `--prompt` reads a `Cuts:` line when present (an unfilled `Cuts: TODO ...` line falls back to the scene table), otherwise the scene table: the first `a-b` range in every table row names that scene's frames and every row start after the first is a cut (fold the final still into the last row; a separate hold row is a boundary where nothing moves). Without either, boundaries are inferred from the frames where at least two probe keys appear or vanish at once.
+Boundaries are cut frames. `--scenes` (repository-clone-only) lists them; `--prompt` reads a `Cuts:` line when present (an unfilled `Cuts: TODO ...` line falls back to the scene table), otherwise the scene table: the first `a-b` range in every table row names that scene's frames and every row start after the first is a cut (fold the final still into the last row; a separate hold row is a boundary where nothing moves). Without either, boundaries are inferred from the frames where at least two probe keys appear or vanish at once.
 
 `Cuts:` line format (optional leading `- ` or `* ` bullet, optional trailing `.`):
 - Continuous film with no cuts: `Cuts: none` (optional parenthetical note, e.g. `Cuts: none (continuous morph)`).
