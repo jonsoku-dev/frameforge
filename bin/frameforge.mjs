@@ -170,6 +170,20 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
     const present = probe.status === 0 && !!probe.stdout.trim();
     rows.push({check: 'audio', status: present ? 'PASS' : 'FAIL', detail: present ? 'Audio stream present' : probe.error?.message || probe.stderr?.trim() || 'Expected audio stream is missing'});
   }
+  if (existsSync(motion)) {
+    try {
+      const {audit} = JSON.parse(readFileSync(motion, 'utf8'));
+      for (const finding of Array.isArray(audit) ? audit : []) {
+        if (finding?.code === 'allowed_text_clipped' && typeof finding.message === 'string') {
+          rows.push({check: 'text-clip', status: 'INFO', detail: finding.message});
+        }
+      }
+    } catch (error) {
+      if (!rows.some(row => row.check === 'seam-check' && row.status === 'FAIL')) {
+        rows.push({check: 'text-clip', status: 'FAIL', detail: `Cannot read ${basename(motion)}: ${error.message}`});
+      }
+    }
+  }
   return rows;
 }
 
@@ -224,6 +238,36 @@ function init(target) {
   console.log(`${root} 를 만들었습니다. cd ${target} && frameforge new <slug>`);
 }
 
+const styleStarters = {
+  'bento-dashboard': {
+    parts: ', BentoCard, BentoBars',
+    scene: `<StyleCanvas>
+      <BentoCard title="주간 출고" tone="hero" style={{marginTop: 80}}>
+        <BentoBars max={150} unit="건" bars={[
+          {label: '월', value: 72}, {label: '화', value: 94}, {label: '수', value: 83},
+          {label: '목', value: 112}, {label: '금', value: 136, highlight: true},
+        ]} progress={[0, 1, 2, 3, 4].map(i => Math.min(1, Math.max(0, (travel - i * .15) * 3)))} />
+      </BentoCard>
+    </StyleCanvas>`,
+  },
+  'glow-sketch': {
+    parts: ', NeonStroke, NeonPulse',
+    setup: '  const orbit = "M240 405a480 250 0 1 0 960 0a480 250 0 1 0-960 0";\n',
+    scene: `<StyleCanvas>
+      <NeonStroke d={orbit} width={5} draw={Math.min(1, .25 + travel)} />
+      <NeonPulse d={orbit} width={9} phase={travel / 2} />
+    </StyleCanvas>`,
+  },
+  'paper-cutout': {
+    parts: ', PaperLayer, PaperTerrain, paper',
+    scene: `<StyleCanvas sun={[960, 312]} sunRadius={140}>
+      <PaperLayer depth={1} travel={travel} sweep={270}>
+        <PaperTerrain y={445} fill={paper.plum} edge={paper.lilac} />
+      </PaperLayer>
+    </StyleCanvas>`,
+  },
+};
+
 function newFilm(project, slug, styleKey) {
   if (!slug || !SLUG.test(slug)) throw new Error(`slug는 소문자, 숫자, 하이픈만 씁니다: ${slug ?? ''}`);
   const films = filmsOf(project);
@@ -241,11 +285,24 @@ import {${id}} from './Spot';
 registerRoot(() => <Composition id="${id}" component={${id}} durationInFrames={${duration}} fps={${fps}} width={1920} height={1080} />);
 `;
     const registered = addFilm(readFileSync(index, 'utf8'), slug, id, entry);
-    const spot = `import {Audio} from 'frameforge';
-import {StyleCanvas as _StyleCanvas} from '${kit.importPath}';
+    const starter = Object.hasOwn(styleStarters, style.id) ? styleStarters[style.id] : undefined;
+    const spot = starter ? `import {Audio, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {StyleCanvas${starter.parts}} from '${kit.importPath}';
+
+export const ${id} = () => {
+  const frame = useCurrentFrame();
+  const {durationInFrames, fps} = useVideoConfig();
+  const travel = Math.min(1, frame / (durationInFrames - fps));
+${starter.setup ?? ''}  return <>
+    ${starter.scene}
+    <Audio src="/audio/generated/${slug}/music.wav" />
+  </>;
+};
+` : `import {Audio} from 'frameforge';
+import {StyleCanvas} from '${kit.importPath}';
 
 export const ${id} = () => <>
-  <_StyleCanvas />
+  <StyleCanvas />
   <Audio src="/audio/generated/${slug}/music.wav" />
 </>;
 `;

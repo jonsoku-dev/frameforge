@@ -92,7 +92,7 @@ test('the render master preserves quiet sections, reports peak-limited gain, and
   const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], output, 0, AUDIO.aac);
   assert.equal(master?.status, 'PEAK_LIMITED');
   assert.ok(master.gainDb < master.targetLufs - master.inputLufs);
-  assert.ok(Math.abs(master.inputTruePeakDbtp + master.gainDb - 4) < 0.02);
+  assert.ok(Math.abs(master.inputTruePeakDbtp + master.gainDb - 3) < 0.02);
   const pcm = ff('-i', output, '-map', '0:a', '-f', 'f32le', '-');
   const rms = (time: number) => {
     const start = time * 48000;
@@ -103,6 +103,17 @@ test('the render master preserves quiet sections, reports peak-limited gain, and
   assert.ok(Math.abs(rms(0.25) - rms(1.5)) < 0.5);
   const duration = execFileSync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=duration_ts', '-of', 'csv=p=0', output], {encoding: 'utf8'});
   assert.equal(duration.trim(), '97698');
+  const opus = join(folder, 'out.webm');
+  const webVideo = join(folder, 'video.webm');
+  ff('-i', video, '-c:v', 'libvpx-vp9', webVideo);
+  await encodeMixed(['-i', webVideo], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], opus, 0, AUDIO.opus);
+  for (const file of [output, opus]) {
+    const probe = spawnSync(process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-nostats', '-i', file, '-map', '0:a:0', '-af', 'ebur128=peak=true', '-f', 'null', '-'], {encoding: 'utf8'});
+    assert.equal(probe.status, 0, probe.stderr);
+    const peak = /Peak:\s+(-?\d+\.\d+) dBFS/.exec(probe.stderr.split('True peak:').at(-1) ?? '');
+    assert.ok(peak && Number(peak[1]) <= -1, probe.stderr);
+  }
 });
 
 test('frame-check fails a picture frozen over 1 s outside the final hold, a still end, a blank transition frame run, counts a slow drift as motion, and takes --hold', () => {

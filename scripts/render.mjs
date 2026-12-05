@@ -95,7 +95,7 @@ function resolveRenderPublicMedia(src, label) {
 }
 
 // Lossy codecs can raise peaks after the limiter.
-const limiterCeiling = audio => audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 1 : 0);
+const limiterCeiling = audio => audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 2 : 0);
 const maxLimiterReduction = 6;
 
 /** Build the same mix for either the loudness probe (null gain) or the final encode. */
@@ -160,9 +160,9 @@ export async function encodeMixed(video, encode, fps, count, segments, output, o
   await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio, gainDb));
   return audioMaster;
 }
-/** Adds one frame's layout finding to `audit` (a Map keyed by code and text): the first frame, the count and every frame it was seen. */
+/** Adds a finding to the audit with its first frame, count and observed frames. */
 export function noteFinding(audit, finding, frame) {
-  const key = `${finding.code ?? 'clipped_text'}:${finding.text}`;
+  const key = JSON.stringify([finding.code, finding.text, finding.side, finding.block]);
   const seen = audit.get(key);
   if (seen) {
     if (seen.at.at(-1) !== frame) { seen.frames++; seen.at.push(frame); }
@@ -172,13 +172,25 @@ export function noteFinding(audit, finding, frame) {
 /** The longest run of consecutive frames in `at` (any order; parallel chunks note frames out of order). */
 const longestRun = at => { let best = 0, run = 0, last = NaN; for (const f of [...at].sort((a, b) => a - b)) { run = f === last + 1 ? run + 1 : 1; best = Math.max(best, run); last = f; } return best; };
 
-/** The findings that are layout faults rather than motion. A sheet reports every frame. In a video a finding seen for under 0.3 s is
- * motion (a word sliding in, a crossfade); text outside the safe area counts only for 0.3 s in one run, so letters slamming across the
- * margin and passing it again later are not a fault; a corner readout counts only when it stays for more than half of the frames. */
-export function persistentFindings(audit, {fps, total, sheet}) {
+/** Allowed text clips are always reported. Other findings use the layout persistence thresholds. */
+export function persistentFindings(audit, {fps, total, sheet, lastFrame, includesLastFrame}) {
   const persist = sheet ? 1 : Math.min(total, Math.ceil(fps * 0.3));
-  return [...audit.values()].filter(item => item.code === 'moving_text_clipped' || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
-    .map(({at, ...item}) => ({...item, status: 'INFO'}));
+  return [...audit.values()].filter(item => item.code === 'allowed_text_clipped' || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
+    .map(({at, ...item}) => {
+      if (item.code !== 'allowed_text_clipped') return {...item, status: 'INFO'};
+      const frames = [...new Set(at)].sort((a, b) => a - b);
+      const frameRanges = [];
+      for (const frame of frames) {
+        const run = frameRanges.at(-1);
+        if (run && frame === run[1] + 1) run[1] = frame;
+        else frameRanges.push([frame, frame]);
+      }
+      const clippedAtLastFrame = includesLastFrame ? frames.at(-1) === lastFrame : null;
+      const ranges = frameRanges.map(([from, to]) => from === to ? String(from) : `${from}-${to}`).join(', ');
+      const ending = clippedAtLastFrame === null ? 'not rendered' : clippedAtLastFrame ? 'clipped' : 'clear';
+      return {...item, frame: frames[0], frames: frames.length, status: 'INFO', frameRanges, clippedAtLastFrame,
+        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: allowed clipping at frames ${ranges}; final frame ${lastFrame}: ${ending}`};
+    });
 }
 
 export function splitFrames(from, to, concurrency, fps) {
@@ -538,6 +550,9 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     const sizes = new Set(results.map(item => item.frameSize));
     if (sizes.size > 1) throw new Error(`Composition error: chunks capture different sizes (${[...sizes].join(', ')}); Experimental.Clipper must clip every rendered frame to one size.`);
     const segments = mergeSegments(results.map(item => item.segments));
+    const lastFrame = selected.durationInFrames - 1;
+    const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames, lastFrame, includesLastFrame: wanted.includes(lastFrame)});
+    const allowedTextClips = findings.filter(item => item.code === 'allowed_text_clipped');
     // Sounds the engine derived from motion: each plays its whole file, panned, and yields to any authored effect within half a second.
     if (!frames) {
       // Motion sounds come from the whole frame sequence on one page, so the first page walks the other chunks' frames without capturing.
@@ -556,10 +571,9 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       }
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, ...(allowedTextClips.length ? {audit: allowedTextClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
       if (derived.length) console.log(JSON.stringify({motionSounds: derived.map(clip => ({frame: clip.startFrame, role: clip.role, intensity: Math.round(clip.intensity * 100) / 100, pan: clip.pan, file: clip.src.split('/').pop()}))}));
     }
-    const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames});
     if (findings.length) console.log(JSON.stringify({audit: findings}));
     await mkdir(outDir, {recursive: true});
     const staging = await mkdtemp(join(outDir, '.frameforge-'));
@@ -640,7 +654,7 @@ Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b
 --transparent renders over a clear page and keeps alpha (webm yuva420p, mov yuva444p10le, gif palette, png rgba; an error for h264). --scale S multiplies the output size (device scale factor; width and height must stay integers, even for h264 and vp9).
 --frames writes a PNG contact sheet of those frames instead of a video. --frame-range renders an inclusive range; --concurrency N splits it across N Chromes (chunks of at least 2 s; gif, m3u8 and PNG sequences render in one chunk); --pipe streams frames to ffmpeg instead of writing PNGs; --check-idempotent compares two captures of the first, middle and last output frames. --idempotent-frames selects output frames to check instead and requires --check-idempotent. The result lists the tested frames; untested frames are not checked.
 --audio-snapshot and --audio-snapshot-manifest use a project-local PCM WAV full mix in a partial --frame-range; they require audio output and disable automatic asset generation. The source's semantic match to the current composition is not verified.
-Every render prints {"audit": [...]} once with the layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) seen for 0.3 s or more (text outside the safe area for 0.3 s in one run), and corner_hud for small text in a frame corner over more than half the frames (opt in with data-hud="allow"). Findings are INFO. A video render also writes <output>.motion.json for seam-check. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
+Render reports allowed text clipping and persistent layout findings as INFO in {"audit": [...]}. Layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) have a threshold of 0.3 s (one run for text outside the safe area). A corner_hud must be present for more than half the frames (mark an intended HUD with data-hud="allow"). A video render writes <output>.motion.json for seam-check and text-clip reporting. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
     return;
   }
   if (frames) requireContactSheetFile(output);

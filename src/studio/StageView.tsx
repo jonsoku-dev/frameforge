@@ -35,21 +35,23 @@ function Stage({composition, frame, zoom, safe, onClipped, onAudio, onCommit, on
   useLayoutEffect(() => { onAudio(collectAudio()); onCommit(); });
   const fittedWidth = Math.floor(composition.width * scale);
   const fittedHeight = Math.floor(composition.height * scale);
+  const sx = fittedWidth / composition.width, sy = fittedHeight / composition.height;
   useLayoutEffect(() => {
     let live = true;
     const audit = () => {
       if (!live) return;
       for (const element of outlined.current) element.style.outline = element.style.outlineOffset = '';
-      const clipped = canvas.current && scale > 0 ? findClippedText(canvas.current) : [];
+      const clipped = canvas.current && sx > 0 && sy > 0 ? findClippedText(canvas.current, {x: sx, y: sy}) : [];
       outlined.current = clipped.map(item => item.element).filter(element => element instanceof HTMLElement);
-      for (const element of outlined.current) Object.assign(element.style, {outline: '3px solid #ff3b30', outlineOffset: '2px'});
+      for (const {element, allowed} of clipped) {
+        if (element instanceof HTMLElement) Object.assign(element.style, {outline: `3px solid ${allowed ? '#3b82f6' : '#ff3b30'}`, outlineOffset: '2px'});
+      }
       onClipped(clipped);
     };
     audit();
     void document.fonts.ready.then(audit); // ink metrics change once the web font swaps in
     return () => { live = false; };
-  }, [composition, frame, scale]);
-  const sx = fittedWidth / composition.width, sy = fittedHeight / composition.height;
+  }, [composition, frame, sx, sy]);
   return <div className={cn('absolute inset-0 flex', zoom === 'full' ? 'overflow-auto' : 'items-center justify-center overflow-hidden')} ref={well}>
     <div className={cn('stage-frame relative shrink-0 overflow-hidden', zoom === 'full' && 'm-auto')} style={{width: fittedWidth, height: fittedHeight}} data-stage-frame>
       <div className="frame-canvas relative" ref={canvas} style={{width: composition.width, height: composition.height, transform: `scale(${sx}, ${sy})`, transformOrigin: 'top left'}}>
@@ -96,7 +98,7 @@ function StageHeader({title, composition, version, frame, safe, zoom, clipped, r
     <div className="flex shrink-0 items-center gap-1">
       {reflectMs !== null ? <span className={cn('text-[11px] tnum', reflectMs > 100 ? 'text-warn' : 'text-subtle-foreground')} role="status" data-reflect>반영 {Math.round(reflectMs)} ms</span> : null}
       <Button size="sm" variant={safe ? 'secondary' : 'ghost'} aria-pressed={safe} title="안전 영역 (G)" onClick={onSafe}><Grid3x3 aria-hidden="true" /><span className="hidden 2xl:inline">안전 영역</span></Button>
-      <Button size="sm" variant="ghost" className={clipped.length ? 'text-fail' : 'text-muted-foreground'} aria-expanded={popover === 'clip'} title="글자 잘림 목록" onClick={() => setPopover(popover === 'clip' ? null : 'clip')} data-clip-chip>
+      <Button size="sm" variant="ghost" className={clipped.some(item => !item.allowed) ? 'text-fail' : 'text-muted-foreground'} aria-expanded={popover === 'clip'} title="글자 잘림 목록" onClick={() => setPopover(popover === 'clip' ? null : 'clip')} data-clip-chip>
         <Scan aria-hidden="true" />잘림 {clipped.length}
       </Button>
       <Button size="sm" variant="ghost" title="맞춤 / 100% (F)" aria-pressed={zoom === 'full'} onClick={onZoom}><Maximize aria-hidden="true" />{zoom === 'fit' ? '맞춤' : '100%'}</Button>
@@ -107,7 +109,7 @@ function StageHeader({title, composition, version, frame, safe, zoom, clipped, r
     </div>
     {popover === 'clip' ? <div className="slide-in absolute top-9 right-24 z-40 w-72 rounded-xl border border-border bg-card p-3 shadow-xl">
       <p className="mb-2 font-bold">글자 잘림 {clipped.length}곳</p>
-      {clipped.length ? <ul className="space-y-1">{clipped.map((item, index) => <li key={index} className="truncate text-[12px]" onMouseEnter={() => setHovered(index)} onMouseLeave={() => setHovered(null)}>"{item.text}" · {SIDE_LABELS[item.side]} {item.px.toFixed(1)} px</li>)}</ul> : <p className="text-[12px] text-muted-foreground">이 프레임에서 잘린 글자가 없습니다.</p>}
+      {clipped.length ? <ul className="space-y-1">{clipped.map((item, index) => <li key={index} className="truncate text-[12px]" onMouseEnter={() => setHovered(index)} onMouseLeave={() => setHovered(null)}>"{item.text}" · {SIDE_LABELS[item.side]} {item.px.toFixed(1)} px · {item.allowed ? 'INFO' : '오류'}</li>)}</ul> : <p className="text-[12px] text-muted-foreground">이 프레임에서 잘린 글자가 없습니다.</p>}
     </div> : null}
     {popover === 'editor' ? <div className="slide-in absolute top-9 right-2 z-40 w-64 rounded-xl border border-border bg-card p-2 shadow-xl">
       {root ? files.map(file => file.path ? <a key={file.label} className="block rounded-md px-2 py-1.5 hover:bg-raised" href={editorLink(editor, root, file.path)}>{file.label}</a> : <span key={file.label} className="block px-2 py-1.5 text-subtle-foreground">{file.label} 없음</span>) : <p className="px-2 py-1.5 text-subtle-foreground">서버 정보를 읽지 못했습니다.</p>}

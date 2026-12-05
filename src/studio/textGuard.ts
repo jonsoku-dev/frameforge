@@ -1,4 +1,4 @@
-export type ClippedText = {text: string; side: 'top' | 'bottom' | 'left' | 'right'; px: number; element: Element; /** The block whose mask clips it (`data-block`), or null for scene code. */ block: string | null};
+export type ClippedText = {text: string; side: 'top' | 'bottom' | 'left' | 'right'; px: number; element: Element; allowed: boolean; /** The block whose mask clips it (`data-block`), or null for scene code. */ block: string | null};
 
 /** The render failure for clipped text: where it is clipped, by which block, and what to change. */
 export function clippedTextMessage(clipped: Pick<ClippedText, 'text' | 'side' | 'px' | 'block'>[]): string {
@@ -7,14 +7,14 @@ export function clippedTextMessage(clipped: Pick<ClippedText, 'text' | 'side' | 
   const fix = block
     ? `this font's ink leaves the <${block}> mask (0.4em below and 0.3em beside each glyph); pick a display face that fits it, or widen blockMask in src/blocks/text.tsx by the clipped amount with an equal negative margin`
     : 'grow the clipping box by the clipped px on that side (padding with an equal negative margin keeps the layout)';
-  return `Clipped text: ${where}. Fix: ${fix}. For an intentional entrance or exit only, set data-clip="allow" on the moving text or its wrapper.`;
+  return `Clipped text: ${where}. Fix: ${fix}. For intentional clipping, set data-clip="allow" on the text or its wrapper. The render audit reports it as INFO.`;
 }
 
 let ctx: CanvasRenderingContext2D | null = null;
 
 type Clipper = {element: Element; moving: HTMLElement[]; allowed: boolean};
 
-function clipperOf(parent: Element, root: Element, includeAllowed: boolean): Clipper | null {
+function clipperOf(parent: Element, root: Element): Clipper | null {
   const moving: HTMLElement[] = [];
   for (let node: Element | null = parent; node; node = node.parentElement) {
     const style = getComputedStyle(node);
@@ -26,30 +26,21 @@ function clipperOf(parent: Element, root: Element, includeAllowed: boolean): Cli
     }
     const allow = parent.closest('[data-clip="allow"]');
     const allowed = !!allow && root.contains(allow);
-    return allowed && !includeAllowed ? null : {element: node, moving: allowed ? [] : moving, allowed};
+    return {element: node, moving: allowed ? [] : moving, allowed};
   }
   return null;
 }
 
-type RenderedClip = ClippedText & {motion?: {node: Node; mask: Element; position: number[]}};
-
-export function clipPosition(node: Node, mask: Element): number[] {
-  const range = document.createRange();
-  range.selectNodeContents(node);
-  const {left, top} = mask.getBoundingClientRect();
-  return [...range.getClientRects()].flatMap(rect => [rect.left - left, rect.top - top]);
-}
-
-export function findClippedText(root: Element, includeAllowed = false): RenderedClip[] {
+export function findClippedText(root: Element, {x = 1, y = 1} = {}): ClippedText[] {
   ctx ??= document.createElement('canvas').getContext('2d');
   if (!ctx) return [];
-  const found: RenderedClip[] = [];
+  const found: ClippedText[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
     const content = node.textContent ?? '';
     if (!parent || !content.trim()) continue;
-    const clipper = clipperOf(parent, root, includeAllowed);
+    const clipper = clipperOf(parent, root);
     if (!clipper) continue;
     const style = getComputedStyle(parent);
     ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -78,10 +69,11 @@ export function findClippedText(root: Element, includeAllowed = false): Rendered
       over.left = Math.max(over.left, clip.left - left);
       over.right = Math.max(over.right, right - clip.right);
     });
+    for (const side of ['top', 'bottom'] as const) over[side] /= y;
+    for (const side of ['left', 'right'] as const) over[side] /= x;
     const sides = (['top', 'bottom', 'left', 'right'] as const).filter(side => over[side] > 0.5);
     if (!sides.length) continue;
-    const motion = clipper.allowed ? {node, mask: clipper.element, position: clipPosition(node, clipper.element)} : undefined;
-    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, motion});
+    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, allowed: clipper.allowed});
   }
   return found;
 }

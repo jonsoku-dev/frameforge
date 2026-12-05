@@ -377,9 +377,9 @@ export function buildServer(state) {
     const p = pick(project);
     requireEngineDeps('still');
     const dir = freeOutput(p, `${slug}-still-${frame}`, '');
-    const {run} = await renderTool(p, slug, `${dir}/`, ['--frame-range', `${frame}-${frame}`, '--scale', String(scale)], extra, timeout_minutes);
+    const {run, audit} = await renderTool(p, slug, `${dir}/`, ['--frame-range', `${frame}-${frame}`, '--scale', String(scale)], extra, timeout_minutes);
     const file = join(dir, `${String(frame).padStart(5, '0')}.png`);
-    return run.code === 0 && existsSync(file) ? image(file, {frame, scale}) : result(run);
+    return run.code === 0 && existsSync(file) ? image(file, {frame, scale, ...(audit ? {audit: JSON.parse(audit).audit} : {})}) : result(run);
   });
   tool('video_frames', 'Inspect selected decoded frames of an existing project-local MP4. Frame indices start at zero in the saved MP4, even for a partial render. Returns source SHA-256 and presentation timestamps with PNG images; it does not establish normal-speed playback or listening.', {
     video: z.string().describe('Existing MP4 path inside the project; symlink paths are refused'),
@@ -400,7 +400,7 @@ export function buildServer(state) {
     const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
-  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
+  tool('check', 'Run frame-check, flash-check, seam-check, narration-check and expected audio on a rendered video. Reports recorded allowed text clips as INFO. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes; for a film without narration, narration-check returns SKIP (not applicable), which keeps pass false, so inspect noFailures and each returned row. Video must be inside the project.', {
     video: z.string().describe('Path of the rendered video (absolute, or relative to the project)'), slug: slugArg.optional().describe('The film, for the narration and cut plan'), project: projectArg,
   }, ro, async ({video, slug, project}, extra) => {
     const p = pick(project);
