@@ -66,6 +66,14 @@ test('seam evidence is preserved in the real check command and its status', {tim
     assert.equal(failure.status, 1, failure.stderr);
     assert.equal(JSON.parse(failure.stdout).find((r: {check: string}) => r.check === 'seam-check').status, 'FAIL');
 
+    set(clean, 'Cuts: 30 (cutTheCurve, duration={24}, direction={-1})\n');
+    assert.equal(seam().status, 'PASS', 'parenthetical notes with integers on Cuts: do not create false cuts');
+
+    set(clean, 'Cuts: 30 at 1s\n');
+    const badCuts = seam();
+    assert.equal(badCuts.status, 'FAIL', 'malformed Cuts: line fails instead of misreading');
+    assert.match(badCuts.detail, /Invalid Cuts: line/);
+
     set('{invalid JSON', 'Cuts: 30\n');
     assert.equal(seam().status, 'FAIL', 'an unreadable sidecar is an error, not a warning or skip');
     assert.equal(cli('--json').status, 1);

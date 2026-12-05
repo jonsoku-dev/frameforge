@@ -7,7 +7,7 @@ Utilities you may use when a calm explainer, captions, charts or a data film nee
 | Titles, lower thirds, counters, cards, tickers, charts, code panels, diagrams, maps | `import {...} from '@/blocks'` | `../../frameforge-blocks/SKILL.md` |
 | Kinetic blocks (one word per beat on fields, a drawn thread through words, a line on dense text, a whip between scenes, a tile mosaic, a toggle) | `WordBeat`, `Thread`, `TextField`, `WhipPan`, `BauhausMosaic`, `Toggle` from `@/blocks` | `docs/reference/blocks-text.md`; each takes `frame`, `at`, `palette` and the film's own copy |
 | Drawn props and icons for an explainer | the motif kit (`import {Cup, Card, Pin} from '@/assets'`) or `assets.json` + `npm run art` | `assets.md` |
-| Shader texture presets | `<Shader frag={shaders.<name>}>`: `iris`, `tunnel`, `liquid`, `grainField`, `gradientMesh`, `streaks`, `cubeField`, `planet`, `sun`, `sliced`, `orbits` | `docs/reference/generative.md` |
+| Shader texture presets | `<Shader frag={shaders.<name>} palette={{ink, paper, accent, soft}}>`: `iris`, `tunnel`, `liquid`, `grainField`, `gradientMesh`, `streaks`, `cubeField`, `planet`, `sun`, `sliced`, `orbits` | `docs/reference/generative.md` |
 | Algorithmic backgrounds | `<Generative system="...">` | `../../frameforge-generative/SKILL.md` |
 | DOM post effects | `<Glow>`, `<ChromaticShift>`, `<Scanlines>`, `<VhsGlitch>`, `<Extrude>`, `grainEffect`, `vignetteEffect` | `docs/reference/effects.md` |
 | Seams between scenes | `<Seam>`, `cutTheCurve`, `zoomThrough`, `inverseZoom` | `seams.md` |

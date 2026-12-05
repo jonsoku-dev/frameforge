@@ -48,10 +48,10 @@ export function filmId(slug) {
   return /^[A-Za-z]/.test(id) ? id : `Film${id}`;
 }
 
-/** The renames the template's prompt.md lists: component and composition id, audio folder, audio spec slug, title. */
+/** Applies template renames to a copied film: component and composition id, audio folder, audio spec import and slug, slug placeholders. */
 export function renameTemplate(text, slug, id) {
   return text.replaceAll('TemplateSpot', id).replaceAll('/audio/generated/template/', `/audio/generated/${slug}/`).replaceAll('./template.audio.json', './audio.json')
-    .replace(/"slug":\s*"template"/, `"slug": "${slug}"`).replace(/^# TODO-slug$/m, `# ${slug}`);
+    .replace(/"slug":\s*"template"/, `"slug": "${slug}"`).replaceAll('TODO-slug', slug);
 }
 
 /** Adds one import and the entry's <Composition> tag to a films index whose root ends in `</>);`. */
@@ -132,7 +132,7 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
         if (report.findings.length || (report.skipped.length && report.boundaries.length)) return {check, status: 'WARN', detail};
         if (report.skipped.length) return {check, status: 'SKIP', detail};
         if (!report.boundaries.length) {
-          const declaredNoCuts = brief && /^\s*(?:[-*]\s*)?Cuts:\s*none(?:\s|$)/im.test(readFileSync(brief, 'utf8'));
+          const declaredNoCuts = brief && /^[ \t]*(?:[-*][ \t]*)?Cuts:[ \t]*`?none`?(?=$|[ \t.(])/im.test(readFileSync(brief, 'utf8'));
           return declaredNoCuts ? {check, status: 'SKIP', detail: 'Cuts: none'} : {check, status: 'WARN', detail: 'no cut boundaries detected; none were measured'};
         }
         return {check, status: 'PASS', detail};

@@ -38,7 +38,7 @@ import {Shader, shaders} from 'frameforge';
 | --- | --- |
 | `frag` | GLSL ES 3.00 프래그먼트 소스. `#version` 줄이 없으면 머리말이 붙는다. 기본 유니폼, 소스가 직접 선언하지 않은 사용자 유니폼, `out vec4 fragColor`, 도우미 `hash(cell)`, `vnoise(p)`, `fbm(p)`, `centred()`(짧은 변이 -0.5..0.5) |
 | `uniforms` | 숫자는 `float`, 길이 2–4 배열은 `vec2–vec4`, `#rgb`/`#rrggbb` 문자열은 0..1 `vec3` |
-| `palette` | `u_ink`, `u_paper`, `u_accent`, `u_soft`(vec3)를 채운다 |
+| `palette` | 선택 prop이지만 넘길 때는 네 키 `{ink, paper, accent, soft}`(`ShaderPalette`, 모두 `#rgb`/`#rrggbb` 문자열)가 필수이며 `u_ink`, `u_paper`, `u_accent`, `u_soft`(vec3)를 채운다. 키가 빠지면 필요한 네 키와 누락된 키를 알리는 오류를 낸다. 작품의 역할 이름이 다르면 `palette`를 생략하고 `uniforms`에 색 문자열을 직접 넘긴다 |
 | `seed` | `u_seed`(0..1). 같은 시드는 같은 그림 |
 | `width`, `height`, `pixelDensity` | 캔버스 논리 크기와 배율 |
 

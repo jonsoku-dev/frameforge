@@ -1,6 +1,6 @@
 # TODO-slug
 
-Engine brief: written first, before `prompt.md`. It turns the user's request into the engine's vocabulary without losing any of it. `node bin/frameforge.mjs brief-check <slug>` (or `npm run brief-check -- examples/samples/<slug>`) must PASS before the Concept and the Structure table. Rules: `docs/samples/rules.md` 기획 구조.
+Engine brief: written first, before `prompt.md`. It turns the user's request into the engine's vocabulary without losing any of it. `frameforge brief-check TODO-slug` (or MCP `brief_check`) must PASS before the Concept and the Structure table.
 
 ## Request
 
