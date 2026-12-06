@@ -101,9 +101,8 @@ function resolveRenderPublicMedia(src) {
   if (external && /^\/+public\/+audio(?:\/|$)/i.test(path)) {
     rejectEngineGeneratedMedia(project, resolve(project, '.' + path));
   }
-  // External /audio URLs name project files. Never look for their engine namesakes.
-  if (external && /^\/+audio(?:\/|$)/i.test(path)) throw missing();
-  rejectEngineGeneratedMedia(project, engineFile);
+  // A project URL always names a project file, regardless of the engine's public tree.
+  if (external) throw missing();
   if (!isWithinEntity(publicDirectory, engineFile) || !statSync(engineFile, {throwIfNoEntry: false})?.isFile()) throw missing();
   return engineFile;
 }

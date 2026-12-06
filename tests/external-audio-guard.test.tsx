@@ -183,18 +183,31 @@ syncBuiltinESMExports();`);
       assert.throws(() => encodeArgs([], [], 30, 1, clip('/unsupported.unknown'), 'out.mp4'), /Unsupported project media format/);
       // Direct rejectSharedAudio, encodeArgs, and projectPublicMedia matrix for case, Unicode, alias, and canonical variants.
       const directSharedPaths = [
-        {label: 'canonical', file, src: `/audio/generated/${slug}/voice.wav`, mustForbid: true, projectUrl: true},
+        {label: 'canonical', file, src: `/audio/generated/${slug}/voice.wav`, mustForbid: true},
         {label: 'alias', file: alias, src: `/${slug}.wav`, mustForbid: true},
-        {label: 'case-upper', file: join(engine, 'PUBLIC/AUDIO/GENERATED', slug, 'voice.wav'), src: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive, projectUrl: true},
+        {label: 'case-upper', file: join(engine, 'PUBLIC/AUDIO/GENERATED', slug, 'voice.wav'), src: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
         {label: 'nfd-alias', file: join(engine, 'public', nfdAliasName), src: `/${nfdAliasName}`, mustForbid: traits.nfdEquivalent},
       ];
       for (const item of directSharedPaths) {
         assert.equal(projectPublicMedia(engine, item.src), null, `projectPublicMedia must not return engine file for ${item.label}`);
         if (item.mustForbid) {
           assert.throws(() => rejectSharedAudio(engine, item.file), /External project access to engine public\/audio\/ is disabled/, `rejectSharedAudio ${item.label}`);
-          const error = item.projectUrl ? /Audio file not found: .*Looked in .*public/ : /External project access to engine public\/audio\/ is disabled/;
-          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), error, `encodeArgs ${item.label}`);
+          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /Audio file not found: .*Looked in .*public/, `encodeArgs ${item.label}`);
         }
+      }
+      for (const src of [`/${basename(engineMedia)}`, `/footage/${basename(engineMedia)}`]) {
+        const engineOnly = join(engine, 'public', src);
+        if (src.startsWith('/footage/')) {
+          mkdirSync(join(engine, 'public/footage'), {recursive: true});
+          copyFileSync(engineMedia, engineOnly);
+        } else {
+          rmSync(join(temp, 'public', src));
+        }
+        const missing = {message: `Audio file not found: ${src}. Looked in ${join(realpathSync(temp), 'public', src)}.`};
+        try {
+          assert.throws(() => encodeArgs([], [], 30, 1, clip(src), 'out.mp4'), missing);
+        } finally { rmSync(engineOnly, {force: true}); }
+        assert.throws(() => encodeArgs([], [], 30, 1, clip(src), 'out.mp4'), missing);
       }
     } finally { if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject; }
   } finally {
