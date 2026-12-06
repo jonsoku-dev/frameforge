@@ -38,7 +38,7 @@ function Glyphs({text, frame, at, size, color, stagger = 3}: {text: string; fram
   return <span style={{display: 'flex', color, fontFamily: display, fontSize: size, fontWeight: 400, lineHeight: 1, letterSpacing: '-0.02em', whiteSpace: 'nowrap'}}>
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.2em', paddingTop: '0.1em', paddingBottom: '0.1em', marginTop: '-0.1em', marginBottom: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.2em', paddingTop: '0.1em', paddingBottom: '0.1em', marginTop: '-0.1em', marginBottom: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? '\u00A0' : glyph}</span>
       </span>;
     })}

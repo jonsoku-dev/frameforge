@@ -71,7 +71,7 @@ function press(f: number): number {
 /** 0..1 visibility of a state's content: a short blurred entry after `from`, a shorter blurred exit at `to`. */
 function shown(f: number, from: number, to: number) {
   const v = Math.min(interpolate(f, [from + 4, from + 14], [0, 1], clamp), interpolate(f, [to - 2, to + 6], [1, 0], clamp));
-  return {opacity: v, filter: v < 1 ? `blur(${(1 - v) * 14}px)` : 'none'} satisfies CSSProperties;
+  return {opacity: v, visibility: v === 0 ? 'hidden' : 'visible', filter: v < 1 ? `blur(${(1 - v) * 14}px)` : 'none'} satisfies CSSProperties;
 }
 
 const at = (x: number, y: number, style: CSSProperties = {}): CSSProperties => ({position: 'absolute', left: x, top: y, transform: 'translate(-50%, -50%)', ...style});

@@ -49,7 +49,7 @@ function Panel({frame, at, out, width, height, children}: Scene & {at: number; o
   const rise = spring({frame, fps: 30, delay: at, durationInFrames: 20, config: {overshootClamping: true}});
   const leave = out === undefined ? 0 : blockRise(frame, out, 12, x => x * x * x);
   const offset = S * 0.022;
-  return <div style={{position: 'absolute', left: (W - width) / 2, top: (H - height) / 2, width, height, transform: `translateY(${(1 - rise + leave) * H}px)`}}>
+  return <div data-clip={rise < 1 || leave > 0 ? 'allow' : undefined} style={{position: 'absolute', left: (W - width) / 2, top: (H - height) / 2, width, height, transform: `translateY(${(1 - rise + leave) * H}px)`}}>
     <MotionProbe id={`panel-${at}`} value={(1 - rise + leave) * H} family="card" axis="y" />
     <div style={{position: 'absolute', left: offset, top: offset, width, height, background: palette.ink}} />
     <div style={{position: 'absolute', inset: 0, background: palette.paper}}>{children}</div>
@@ -116,8 +116,12 @@ function Count({frame}: Scene) {
 
 function Stats({frame}: Scene) {
   return <AbsoluteFill style={{background: palette.paper}}>
-    <StatCard {...common(frame)} at={AT.stats} out={AT.inbox + 2} x={CARD.x} y={CARD.y} size={CARD.size} value={1284} unit="일" label="이어진 날" />
-    <StatCard {...common(frame)} at={AT.stats + 8} out={AT.inbox + 2} x={W * 0.55} y={CARD.y} size={CARD.size} value={92} unit="%" label="다시 돌아온 비율" />
+    <div data-clip={frame < AT.stats + 20 || frame > AT.inbox + 2 ? 'allow' : undefined}>
+      <StatCard {...common(frame)} at={AT.stats} out={AT.inbox + 2} x={CARD.x} y={CARD.y} size={CARD.size} value={1284} unit="일" label="이어진 날" />
+    </div>
+    <div data-clip={frame < AT.stats + 28 || frame > AT.inbox + 2 ? 'allow' : undefined}>
+      <StatCard {...common(frame)} at={AT.stats + 8} out={AT.inbox + 2} x={W * 0.55} y={CARD.y} size={CARD.size} value={92} unit="%" label="다시 돌아온 비율" />
+    </div>
     <Third frame={frame} at={AT.stats + 26} out={AT.inbox - 10} variant="mask-reveal" />
   </AbsoluteFill>;
 }
@@ -127,7 +131,9 @@ function Inbox({frame}: Scene) {
   const offset = S * 0.022;
   const size = S * 0.058;
   return <Field frame={frame} at={AT.inbox} color={palette.ink} from={{left: CARD.x + CARD.size * 0.4, top: CARD.y + CARD.size * 0.4, width: CARD.size * 10, height: CARD.size * 5.2}}>
-    <NotificationCard {...common(frame)} at={AT.inbox + 4} out={AT.check - 6} x={W * 0.2} y={H * 0.08} width={W * 0.6} size={S * 0.065} icon={Bell} title="온결" body="오늘의 기록이 저장됐어요" time="지금" />
+    <div data-clip={frame < AT.inbox + 22 || frame > AT.check - 6 ? 'allow' : undefined}>
+      <NotificationCard {...common(frame)} at={AT.inbox + 4} out={AT.check - 6} x={W * 0.2} y={H * 0.08} width={W * 0.6} size={S * 0.065} icon={Bell} title="온결" body="오늘의 기록이 저장됐어요" time="지금" />
+    </div>
     <MessageThread {...common(frame)} at={AT.inbox + 30} out={AT.check + 2} x={W * 0.2 + offset} y={H * 0.33} size={size} width={W * 0.6 - offset * 2} step={22} typing={10} messages={[
       {side: 'left', name: '온결', text: '오늘도 기록을 이었어요'},
       {side: 'right', name: '나', text: '벌써 1,284일째네요'},

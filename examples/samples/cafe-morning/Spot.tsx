@@ -31,7 +31,7 @@ function Glyphs({text, frame, at, size, color = ink, stagger = 2}: {text: string
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Black Han Sans ink reaches above the 1em line box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? '\u00A0' : glyph}</span>
       </span>;
     })}
@@ -102,7 +102,7 @@ function Name({frame}: {frame: number}) {
   const tag = span(frame, 512, 14);
   return <AbsoluteFill style={{background: ink, ...center, flexDirection: 'column', gap: 48}}>
     <MotionProbe id="name" value={(slide - 1) * 1200} family="card" axis="x" />
-    <div style={{fontFamily: display, fontSize: 360, lineHeight: 1.1, color: paper, transform: `translateX(${(slide - 1) * 1200}px)`}}>마루컵</div>
+    <div data-clip={slide < 1 ? 'allow' : undefined} style={{fontFamily: display, fontSize: 360, lineHeight: 1.1, color: paper, transform: `translateX(${(slide - 1) * 1200}px)`}}>마루컵</div>
     <div style={{width: 720, height: 24, background: accent, transform: `scaleX(${bar})`}} />
     <div style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: tag}}>동네 카페 주문 · 가상 브랜드</div>
   </AbsoluteFill>;

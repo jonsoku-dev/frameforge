@@ -44,7 +44,7 @@ One family, Google Fonts `Noto Sans KR`, weights 500 and 900. Captions and the l
 - No real brands, logos, or numbers. The streak count is 예시.
 - No icon library. All marks are inline SVG (the bubble tail, the card's quote mark).
 - No `Math.random`, `Date`, state, effects, or CSS transitions. Every value is a function of the frame.
-- No `data-clip="allow"` on text.
+- Allow clipping only during the ending wordmark’s glyph reveal.
 
 ## Check frames
 

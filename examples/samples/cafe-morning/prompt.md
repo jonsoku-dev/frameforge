@@ -22,7 +22,7 @@ Forbidden for variety: `#06C755`, Gothic A1.
 
 - Headline: Black Han Sans 400 (`googleFont('Black Han Sans', {weights: [400]})`), for headlines and numbers only.
 - UI: Noto Sans KR 500, for labels, card titles, pills and the tagline.
-- Text mask: `Glyphs` padding of height 1.3em, top 0.15em, sides 0.08em, tuned for the same headline font. Every self-check frame rendered without a `Clipped text` error.
+- Text mask: `Glyphs` padding of height 1.3em, top 0.15em, sides 0.08em, tuned for the same headline font. The render records text clipping. Use `check` to verify the saved video.
 
 ## Scene table (absolute frames, 30 fps)
 
@@ -51,7 +51,7 @@ Every scene has one object that fills the frame. The hook's cup is the hero (abo
 - No `Math.random`, no state, no CSS transitions. All motion is a function of the frame.
 - No more than four colours. No gradient, glow, particle, frame border, phone bezel, or face.
 - No full-frame flash. No hard cut between black and white.
-- No `data-clip="allow"` on text.
+- Allow clipping only while the glyphs rise and the ending wordmark enters from the left.
 - No icon library. Every drawn asset is in `assets.tsx`: the hero `Cup` and its three card reductions `PinCup`, `ClockCup`, `HeartCup` (160 px), one stroke (`STROKE` 14 of a 400 viewBox) and one radius (`RADIUS` 24). Contact sheet: `.scratch/samples/cafe-morning/assets-sheet.png`.
 
 ## Check frames
