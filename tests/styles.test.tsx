@@ -4,6 +4,7 @@ import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync,
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import ts from 'typescript';
 import {z} from 'zod';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
@@ -110,17 +111,41 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'intensity'), {name: 'intensity', type: 'number', optional: true, default: '1'});
 });
 
+const publishedKit = (id: string) => z.object({
+  importPath: label,
+  exports: z.record(label, z.object({call: z.enum(['jsx', 'object', 'property']), example: label})),
+}).parse(JSON.parse(styleCli('get', id)).kit);
+const publishedStyles = () => z.array(z.object({id: label})).parse(JSON.parse(styleCli('list')));
+
+test('published style examples type-check against their kits', () => {
+  const config = ts.readConfigFile(join(ENGINE, 'tsconfig.json'), ts.sys.readFile);
+  const {options, fileNames} = ts.parseJsonConfigFileContent(config.config, ts.sys, ENGINE);
+  const sources = new Map(publishedStyles().map(({id}) => {
+    const {importPath, exports} = publishedKit(id);
+    const expressions = Object.values(exports).map(({example}) => `(${example});`).join('\n');
+    return [join(ENGINE, 'styles', id, '__published_examples.tsx'), `import {${Object.keys(exports).join(', ')}} from '${importPath}';
+const frame = 36, fps = 30, durationInFrames = 240;
+${expressions}`];
+  }));
+  const host = ts.createCompilerHost(options);
+  const getSourceFile = host.getSourceFile;
+  host.getSourceFile = (file, ...args) => {
+    const source = sources.get(file);
+    return source === undefined ? getSourceFile(file, ...args) : ts.createSourceFile(file, source, args[0]);
+  };
+  const program = ts.createProgram([...sources.keys(), ...fileNames.filter(file => file.endsWith('.d.ts'))], options, host);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, host));
+});
+
 test('every expression from style get renders in Chrome across all three kits', {timeout: 120000}, t => {
   const project = mkdtempSync(join(tmpdir(), 'ff-kit-expressions-'));
   t.after(() => rmSync(project, {recursive: true, force: true}));
   writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'films'}));
-  const entries = z.array(z.object({id: label})).parse(JSON.parse(styleCli('list')));
+  const entries = publishedStyles();
   assert.equal(entries.length, 3);
   for (const {id} of entries) {
-    const {importPath, exports} = z.object({
-      importPath: label,
-      exports: z.record(label, z.object({call: z.enum(['jsx', 'object', 'property']), example: label})),
-    }).parse(JSON.parse(styleCli('get', id)).kit);
+    const {importPath, exports} = publishedKit(id);
     const jsx: string[] = [];
     const values: string[] = [];
     for (const [name, {call, example}] of Object.entries(exports)) {
