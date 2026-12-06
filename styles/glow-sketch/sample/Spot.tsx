@@ -1,5 +1,5 @@
 import {useCurrentFrame, useVideoConfig} from 'frameforge';
-import {NeonArrival, neonJourney, NeonContours, NeonDot, NeonGrid, NeonHaze, NeonLight, NeonOrbit, NeonPulse, NeonStroke, NeonTrace, StarField, StyleCanvas, neon, neonDraw} from 'frameforge/styles/glow-sketch/kit';
+import {NeonArrival, neonJourney, NeonContours, NeonDot, NeonGrid, NeonHaze, NeonLight, NeonOrbit, NeonPulse, NeonStroke, NeonText, NeonTrace, StarField, StyleCanvas, neon, neonDraw} from 'frameforge/styles/glow-sketch/kit';
 
 const ridge = 'M294 471C368 453 399 407 438 364C511 283 595 262 706 240C844 211 975 211 1046 243C1104 269 1118 316 1090 346';
 const keel = 'M1090 346C1041 405 949 426 865 441C740 463 624 461 526 452C432 441 391 496 294 492';
@@ -91,6 +91,9 @@ export function GlowSketch() {
         <path d="M363 141Q412 103 466 93M489 93Q526 107 559 133" strokeDasharray="2 9" opacity=".46" />
       </g>
       <City frame={stage} />
+      <g opacity={draw(12)}>
+        <NeonText x={110} y={140} size={78} text="Night Tide" color={neon.pink} fontFamily="Snell Roundhand, Segoe Script, cursive" />
+      </g>
       <NeonLight x={209} y={587} rx={146} ry={172} color={neon.cyan} opacity={.28} />
       <NeonLight x={214} y={752} rx={202} ry={49} color={neon.cyan} surface="reflection" opacity={.63} />
       <NeonStroke d="M173 621H240" width={1.8} color={neon.cyan} opacity={.68} />
@@ -111,8 +114,8 @@ export function GlowSketch() {
           <NeonStroke d={fluke} draw={draw(14)} width={2.7} opacity={.8} />
           <NeonStroke d="M130 360Q197 366 221 385Q245 415 267 438M329 332Q303 380 283 418" draw={draw(29)} width={1.4} opacity={.53} glow={0} />
         </g>
-        <path d={body} fill="#081725" stroke="#315d77" strokeWidth="1.7" />
-        <NeonStroke d={ridge} draw={draw(3)} width={3.8} />
+        <path d={body} fill="#081725" fillOpacity=".68" stroke="#315d77" strokeWidth="1.7" />
+        <NeonStroke d={ridge} draw={draw(3)} width={3.8} wobble={2.5} frame={frame} />
         <NeonStroke d={keel} draw={draw(12)} color="#6aa9ef" width={3} />
         <NeonStroke d={keel} color={neon.amber} width={3} opacity={travel ** 8} />
         <NeonStroke d="M333 456C445 403 491 318 633 280Q792 237 955 246" draw={draw(24)} width={1.45} glow={0} opacity={.52} />
@@ -130,7 +133,7 @@ export function GlowSketch() {
           <NeonDot x={1004} y={323} radius={4} />
           <path d="M977 314Q994 304 1015 311M1039 302l3 -1m9 1 2 0m8 -1 3 1" fill="none" stroke={neon.cyan} strokeWidth="1.5" strokeLinecap="round" opacity=".7" />
         </g>
-        <NeonTrace d={crest} frame={frame} fps={fps} from={73} width={2.25} color={neon.violet} opacity={.68} />
+        <NeonTrace d={crest} frame={frame} fps={fps} from={73} width={2.25} color={neon.pink} opacity={.68} />
         <NeonTrace d={echo} frame={frame} fps={fps} from={144} width={1.8} color={neon.cyan} opacity={.7} />
         <Rider opacity={.42 + .58 * draw(23)} wave={wave} />
       </g>

@@ -19,12 +19,12 @@ if (typeof document !== 'undefined') {
   }
 }
 
-/** 벤토 보고서의 배경과 기본 글꼴.
+/** 벤토 보고서의 배경, 기본 글자색과 글꼴.
  * @example <StyleCanvas />
  */
-export function StyleCanvas({children}: {children?: ReactNode}) {
+export function StyleCanvas({children, background = bento.background, color = bento.ink}: {children?: ReactNode; background?: string; color?: string}) {
   return <div style={{
-    position: 'absolute', inset: 0, padding: '76px 106px 44px', background: bento.background, color: bento.ink,
+    position: 'absolute', inset: 0, padding: '76px 106px 44px', background, color,
     fontFamily: '"' + family + '", "Apple SD Gothic Neo", sans-serif', boxSizing: 'border-box', fontVariantNumeric: 'tabular-nums',
   }}>{children}</div>;
 }
@@ -57,20 +57,22 @@ const tones = {
   sage: {background: bento.tinted, color: bento.ink, border: '#d5dfd3'},
 };
 
-/** 등장 진행도와 테두리 강조를 받는 카드.
+/** 등장 진행도와 테두리 강조를 받는 카드. colors로 표면·글자·테두리·강조색을 정함.
  * @example <BentoCard title="Revenue">₩28,000</BentoCard>
  */
-export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focus = 0, children, style}: {
+export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focus = 0, colors, children, style}: {
   title: string; tone?: keyof typeof tones; progress?: number; offset?: number; focus?: number; children: ReactNode; style?: CSSProperties;
+  colors?: {background?: string; color?: string; border?: string; focus?: string};
 }) {
   if (!Object.hasOwn(tones, tone)) {
     throw new Error(`BentoCard tone "${tone}" is invalid. Allowed values: ${Object.keys(tones).join(', ')}.`);
   }
-  const {background, color, border} = tones[tone];
+  const {background, color, border} = {...tones[tone], ...colors};
+  const outline = colors?.focus ? `color-mix(in srgb, ${colors.focus} ${focus * 100}%, transparent)` : `rgb(234 189 119 / ${focus})`;
   return <section style={{
     minWidth: 0, padding: '30px 34px', borderRadius: 25, boxSizing: 'border-box',
     background, color, border: '1px solid ' + border, boxShadow: '0 4px 10px #12342b09',
-    outline: `4px solid rgb(234 189 119 / ${focus})`, outlineOffset: -4,
+    outline: `4px solid ${outline}`, outlineOffset: -4,
     ...style, opacity: progress, transform: 'translateY(' + offset + 'px)',
   }}>
     <h2 style={{margin: 0, fontWeight: 700, fontSize: 38, lineHeight: 1.17, letterSpacing: '-.025em'}}>{title}</h2>
@@ -87,11 +89,11 @@ export function bentoCue({frame, fps, delay = 0, intensity = 1}: {frame: number;
   return {enter, fill, offset: 29 * (1 - enter) * intensity};
 }
 
-/** 실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기도 같은 좌표 단위.
+/** 실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기와 막대 아래 범례 간격도 같은 좌표 단위.
  * @example <BentoBars bars={[{label: "Mon", value: 20}]} progress={[1]} max={30} unit="sales" />
  */
 export function BentoBars({
-  bars, progress, max, unit, dark = true, viewWidth = 900, viewHeight = 342, axisSize = 19, legendSize = 24, valueSize = 25,
+  bars, progress, max, unit, dark = true, viewWidth = 900, viewHeight = 342, axisSize = 19, legendSize = 24, valueSize = 25, legendGap = 11,
 }: {
   bars: readonly {label: string; value: number; highlight?: boolean}[];
   progress: readonly number[];
@@ -103,10 +105,11 @@ export function BentoBars({
   axisSize?: number;
   legendSize?: number;
   valueSize?: number;
+  legendGap?: number;
 }) {
   const x = 72 + 3 * Math.max(0, axisSize - 19);
   const y = 38 + Math.max(0, valueSize - 25);
-  const field = {x, y, height: viewHeight - y - 54 - Math.max(0, legendSize - 24), width: viewWidth - x - 24};
+  const field = {x, y, height: viewHeight - y - 54 - Math.max(0, legendSize - 24) - (legendGap - 11), width: viewWidth - x - 24};
   const floor = field.y + field.height;
   const step = field.width / bars.length;
   const barWidth = step * .55;
@@ -128,7 +131,7 @@ export function BentoBars({
       return <g key={label}>
         <rect x={center - barWidth / 2} y={floor - height} width={barWidth} height={height}
           rx="7" fill={selected ? highlight : dark ? '#548879' : bento.sage} />
-        <text x={center} y={floor + legendSize + 11} textAnchor="middle" fill={selected ? highlight : labelInk} fontSize={legendSize} fontWeight={selected ? 700 : 400}>{label}</text>
+        <text x={center} y={floor + legendSize + legendGap} textAnchor="middle" fill={selected ? highlight : labelInk} fontSize={legendSize} fontWeight={selected ? 700 : 400}>{label}</text>
         {selected && <text x={center} y={floor - height - 11} textAnchor="middle" fill={highlight} fontSize={valueSize} fontWeight="700"
           opacity={progress[i] ?? 1} paintOrder="stroke" stroke={dark ? bento.deep : bento.card} strokeWidth="5"
           strokeLinejoin="round">{value.toLocaleString('ko-KR')}</text>}
@@ -189,34 +192,37 @@ export function BentoSparkline({values, max, progress, color = bento.green, labe
   </svg>;
 }
 
-/** 축과 눈금이 있는 꺾은선 차트.
+/** 축과 눈금이 있는 꺾은선 차트. axisSize는 눈금, legendSize는 아래 항목의 글자 크기.
  * @example <BentoLine values={[12, 20, 16]} max={24} progress={1} label="Sales trend" labels={["Mon", "Tue", "Wed"]} />
  */
-export function BentoLine({values, max, progress, color = bento.green, label, labels, dark = false}: LineProps & {
-  labels: readonly string[]; dark?: boolean;
+export function BentoLine({values, max, progress, color = bento.green, label, labels, dark = false, axisSize = 19, legendSize = 22}: LineProps & {
+  labels: readonly string[]; dark?: boolean; axisSize?: number; legendSize?: number;
 }) {
-  const points = values.map((value, i) => `${60 + 688 * i / Math.max(1, values.length - 1)},${258 - 200 * value / max}`).join(' ');
+  const left = 60 + 3 * Math.max(0, axisSize - 19);
+  const floor = 258 - Math.max(0, legendSize - 22);
+  const atX = (i: number, count: number) => left + (748 - left) * i / Math.max(1, count - 1);
+  const points = values.map((value, i) => `${atX(i, values.length)},${floor - 200 * value / max}`).join(' ');
   const axis = dark ? '#b6d1c4' : bento.muted;
   return <svg width="100%" viewBox="0 0 780 305" role="img" aria-label={label} style={{display: 'block'}}>
     {[0, 1, 2, 3, 4].map(i => <g key={i}>
-      <path d={`M60 ${258 - i * 50}H748`} stroke={axis} opacity=".31" />
-      <text x="47" y={265 - i * 50} textAnchor="end" fill={axis} fontSize="19">{Math.round(i * max / 4)}</text>
+      <path d={`M${left} ${floor - i * 50}H748`} stroke={axis} opacity=".31" />
+      <text x={left - 13} y={floor + 7 - i * 50} textAnchor="end" fill={axis} fontSize={axisSize}>{Math.round(i * max / 4)}</text>
     </g>)}
     <polyline points={points} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress}
       stroke={color} strokeWidth="6" fill="none" strokeLinejoin="round" strokeLinecap="round" />
-    {labels.map((text, i) => <text key={i} x={60 + 688 * i / Math.max(1, labels.length - 1)} y="288" fill={axis}
-      textAnchor="middle" fontSize="22">{text}</text>)}
+    {labels.map((text, i) => <text key={i} x={atX(i, labels.length)} y={floor + legendSize + 8} fill={axis}
+      textAnchor="middle" fontSize={legendSize}>{text}</text>)}
   </svg>;
 }
 
-/** 단일 달성률을 표시하는 고리.
+/** 단일 달성률을 표시하는 고리. trackColor는 채워지지 않은 부분의 색.
  * @example <BentoRing value={65} label="65 percent" />
  */
-export function BentoRing({value, progress = 1, label, color = bento.green}: {
-  value: number; progress?: number; label: string; color?: string;
+export function BentoRing({value, progress = 1, label, color = bento.green, trackColor = '#dce5d8'}: {
+  value: number; progress?: number; label: string; color?: string; trackColor?: string;
 }) {
   return <svg viewBox="0 0 120 120" role="img" aria-label={label} style={{display: 'block', width: '100%', height: '100%'}}>
-    <circle cx="60" cy="60" r="49" fill="none" stroke="#dce5d8" strokeWidth="11" />
+    <circle cx="60" cy="60" r="49" fill="none" stroke={trackColor} strokeWidth="11" />
     <circle cx="60" cy="60" r="49" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
       pathLength="100" strokeDasharray={`${value * progress} 100`} transform="rotate(-90 60 60)" />
   </svg>;
@@ -224,10 +230,10 @@ export function BentoRing({value, progress = 1, label, color = bento.green}: {
 
 const segmentColors = [bento.green, '#bb7d36', '#789b87', '#695b45', '#526970'];
 
-/** 부채꼴과 범례로 구성비를 표시.
+/** 부채꼴과 범례로 구성비를 표시. legendGap은 CSS의 범례 행·열 간격.
  * @example <BentoDonut items={[{name: "Bread", share: 65}, {name: "Rolls", share: 35}]} progress={1} />
  */
-export function BentoDonut({items, progress}: {items: readonly {name: string; share: number}[]; progress: number}) {
+export function BentoDonut({items, progress, legendGap = '11px 14px'}: {items: readonly {name: string; share: number}[]; progress: number; legendGap?: string}) {
   let offset = 0;
   const segments = items.map(({name, share}, i) => {
     const start = offset;
@@ -243,7 +249,7 @@ export function BentoDonut({items, progress}: {items: readonly {name: string; sh
           pathLength="100" strokeDasharray={`${visible} 100`} strokeDashoffset={-start} transform="rotate(-90 80 80)" />;
       })}
     </svg>
-    <div style={{display: 'grid', gridTemplateColumns: '11px minmax(0, 1fr) auto', alignItems: 'center', gap: '11px 14px', fontSize: 38}}>
+    <div style={{display: 'grid', gridTemplateColumns: '11px minmax(0, 1fr) auto', alignItems: 'center', gap: legendGap, fontSize: 38}}>
       {segments.map(({name, share, start, color}) => <Fragment key={name}>
         <span aria-hidden="true" style={{height: 11, borderRadius: 3, background: color}} />
         <span>{name}</span>

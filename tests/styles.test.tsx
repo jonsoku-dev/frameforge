@@ -9,8 +9,8 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
 import {NeonLight, neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
-import {BentoBars, BentoCard} from '../styles/bento-dashboard/kit';
-import {PaperLayer, PaperTerrain, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
+import {BentoBars, BentoCard, BentoDonut, BentoLine, BentoRing} from '../styles/bento-dashboard/kit';
+import {CloudBank, PaperLayer, PaperTerrain, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
 const styleCli = (...args: string[]) => execFileSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'style', ...args], {encoding: 'utf8'});
@@ -53,7 +53,15 @@ test('style kit controls reach the SVG palette, parallax and chart labels', () =
     /stop-color="#abc".*stop-color="#456".*stop-color="#123"/);
   assert.match(renderToStaticMarkup(<BentoBars bars={[{label: 'Spring', value: 4, highlight: true}]} progress={[1]}
     max={10} unit="books" viewWidth={620} viewHeight={260} axisSize={23} legendSize={27} valueSize={30} />),
-  /viewBox="0 0 620 260".*font-size="23".*font-size="27".*font-size="30"/);
+    /viewBox="0 0 620 260".*font-size="23".*font-size="27".*font-size="30"/);
+  assert.match(renderToStaticMarkup(<CloudBank x={0} y={0} colors={['#123', '#234', '#345', '#456', '#567']} />),
+    /fill="#234".*fill="#123".*fill="#456".*fill="#345".*fill="#567"/);
+  assert.match(renderToStaticMarkup(<BentoRing value={80} label="Progress" trackColor="#abc" />), /stroke="#abc"/);
+  assert.match(renderToStaticMarkup(<BentoLine values={[1, 2]} max={2} progress={1} label="Sales" labels={['M', 'T']} axisSize={21} legendSize={28} />),
+    /font-size="21".*font-size="28"/);
+  assert.match(renderToStaticMarkup(<BentoDonut items={[{name: 'Bread', share: 100}]} progress={1} legendGap="5px 8px" />), /gap:5px 8px/);
+  assert.match(renderToStaticMarkup(<BentoCard title="Sales" tone="sage" colors={{background: '#fed', color: '#321', border: '#876'}}>₩9,000</BentoCard>),
+    /background:#fed;color:#321;border:1px solid #876/);
 });
 
 test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', async () => {

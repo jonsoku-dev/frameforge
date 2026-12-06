@@ -228,20 +228,23 @@ function init(target) {
 const styleStarters = {
   'bento-dashboard': {
     parts: ', BentoCard',
+    travel: 'frame / (durationInFrames - 1)',
     scene: `<StyleCanvas>
-      <BentoCard title="수치" style={{width: 620, margin: '270px auto'}}>
-        <div style={{fontSize: 110, fontWeight: 700}}>{Math.round(travel * 100)}%</div>
+      <BentoCard title="수치" tone="hero" offset={260 * (.5 - travel)} style={{width: 920, margin: '230px auto'}}>
+        <div style={{fontSize: 170, fontWeight: 700}}>{Math.round(travel * 100)}%</div>
       </BentoCard>
     </StyleCanvas>`,
   },
   'glow-sketch': {
     parts: ', NeonStroke',
+    travel: 'frame / (durationInFrames - 1)',
     scene: `<StyleCanvas>
-      <NeonStroke d="M335 535Q630 165 1105 330" width={7} draw={.15 + .85 * travel} />
+      <NeonStroke d={\`M260 535Q630 \${310 - 190 * travel} 1105 \${540 - 210 * travel}\`} width={14} draw={.25 + .75 * travel} />
     </StyleCanvas>`,
   },
   'paper-cutout': {
     parts: ', PaperPiece',
+    travel: 'Math.min(1, frame / (durationInFrames - fps))',
     scene: `<StyleCanvas>
       <g transform={\`translate(\${460 + 210 * travel} 315)\`}>
         <PaperPiece d="M0 26L295 0L270 136L15 164Z" fill="#b64749" edge="#753449" depth={9} />
@@ -273,8 +276,8 @@ import {StyleCanvas${starter.parts}} from '${kit.importPath}';
 
 export const ${id} = () => {
   const frame = useCurrentFrame();
-  const {durationInFrames, fps} = useVideoConfig();
-  const travel = Math.min(1, frame / (durationInFrames - fps));
+  const {durationInFrames${style.id === 'paper-cutout' ? ', fps' : ''}} = useVideoConfig();
+  const travel = ${starter.travel};
   // Replace this material study with a scene designed for the brief.
   return <>
     ${starter.scene}

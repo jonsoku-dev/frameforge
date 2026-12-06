@@ -1,7 +1,7 @@
 {
   "bento-dashboard": {
     "StyleCanvas": {
-      "description": "벤토 보고서의 배경과 기본 글꼴.",
+      "description": "벤토 보고서의 배경, 기본 글자색과 글꼴.",
       "call": "jsx",
       "example": "<StyleCanvas />",
       "returns": "Element",
@@ -11,6 +11,18 @@
           "type": "ReactNode",
           "optional": true,
           "default": "undefined"
+        },
+        {
+          "name": "background",
+          "type": "string",
+          "optional": true,
+          "default": "bento.background"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "bento.ink"
         }
       ]
     },
@@ -38,7 +50,7 @@
       ]
     },
     "BentoCard": {
-      "description": "등장 진행도와 테두리 강조를 받는 카드.",
+      "description": "등장 진행도와 테두리 강조를 받는 카드. colors로 표면·글자·테두리·강조색을 정함.",
       "call": "jsx",
       "example": "<BentoCard title=\"Revenue\">₩28,000</BentoCard>",
       "returns": "Element",
@@ -82,6 +94,12 @@
           "type": "CSSProperties",
           "optional": true,
           "default": "undefined"
+        },
+        {
+          "name": "colors",
+          "type": "{background?: string; color?: string; border?: string; focus?: string}",
+          "optional": true,
+          "default": "undefined"
         }
       ]
     },
@@ -116,7 +134,7 @@
       ]
     },
     "BentoBars": {
-      "description": "실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기도 같은 좌표 단위.",
+      "description": "실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기와 막대 아래 범례 간격도 같은 좌표 단위.",
       "call": "jsx",
       "example": "<BentoBars bars={[{label: \"Mon\", value: 20}]} progress={[1]} max={30} unit=\"sales\" />",
       "returns": "Element",
@@ -176,6 +194,12 @@
           "type": "number",
           "optional": true,
           "default": "25"
+        },
+        {
+          "name": "legendGap",
+          "type": "number",
+          "optional": true,
+          "default": "11"
         }
       ]
     },
@@ -255,7 +279,7 @@
       ]
     },
     "BentoLine": {
-      "description": "축과 눈금이 있는 꺾은선 차트.",
+      "description": "축과 눈금이 있는 꺾은선 차트. axisSize는 눈금, legendSize는 아래 항목의 글자 크기.",
       "call": "jsx",
       "example": "<BentoLine values={[12, 20, 16]} max={24} progress={1} label=\"Sales trend\" labels={[\"Mon\", \"Tue\", \"Wed\"]} />",
       "returns": "Element",
@@ -296,11 +320,23 @@
           "type": "boolean",
           "optional": true,
           "default": "false"
+        },
+        {
+          "name": "axisSize",
+          "type": "number",
+          "optional": true,
+          "default": "19"
+        },
+        {
+          "name": "legendSize",
+          "type": "number",
+          "optional": true,
+          "default": "22"
         }
       ]
     },
     "BentoRing": {
-      "description": "단일 달성률을 표시하는 고리.",
+      "description": "단일 달성률을 표시하는 고리. trackColor는 채워지지 않은 부분의 색.",
       "call": "jsx",
       "example": "<BentoRing value={65} label=\"65 percent\" />",
       "returns": "Element",
@@ -326,11 +362,17 @@
           "type": "string",
           "optional": true,
           "default": "bento.green"
+        },
+        {
+          "name": "trackColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#dce5d8'"
         }
       ]
     },
     "BentoDonut": {
-      "description": "부채꼴과 범례로 구성비를 표시.",
+      "description": "부채꼴과 범례로 구성비를 표시. legendGap은 CSS의 범례 행·열 간격.",
       "call": "jsx",
       "example": "<BentoDonut items={[{name: \"Bread\", share: 65}, {name: \"Rolls\", share: 35}]} progress={1} />",
       "returns": "Element",
@@ -344,6 +386,12 @@
           "name": "progress",
           "type": "number",
           "optional": false
+        },
+        {
+          "name": "legendGap",
+          "type": "string",
+          "optional": true,
+          "default": "'11px 14px'"
         }
       ]
     },
@@ -448,9 +496,9 @@
       ]
     },
     "NeonStroke": {
-      "description": "SVG 경로에 발광 테두리와 밝은 중심선을 그림.",
+      "description": "SVG 경로에 지정 색으로 발광 테두리와 중심선을 그림. wobble은 선의 흔들림 크기(SVG 단위).",
       "call": "jsx",
-      "example": "<NeonStroke d=\"M300 340Q530 120 780 270\" color=\"#ff71bf\" />",
+      "example": "<NeonStroke d=\"M300 340Q530 120 780 270\" color=\"#ff71bf\" wobble={3} frame={frame} />",
       "returns": "Element | null",
       "args": [
         {
@@ -487,6 +535,65 @@
           "type": "number",
           "optional": true,
           "default": "1"
+        },
+        {
+          "name": "coreColor",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "wobble",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        }
+      ]
+    },
+    "NeonText": {
+      "description": "발광하는 SVG 글자. fontFamily로 손글씨나 제목용 글꼴을 지정.",
+      "call": "jsx",
+      "example": "<NeonText x={110} y={150} text=\"Night Tide\" color=\"#ff71bf\" fontFamily=\"cursive\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "optional": true,
+          "default": "68"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.pink"
+        },
+        {
+          "name": "fontFamily",
+          "type": "string",
+          "optional": true,
+          "default": "'cursive'"
         }
       ]
     },
@@ -632,6 +739,18 @@
           "type": "number",
           "optional": true,
           "default": "1"
+        },
+        {
+          "name": "coreColor",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "wobble",
+          "type": "number",
+          "optional": true,
+          "default": "0"
         },
         {
           "name": "frame",
@@ -910,7 +1029,7 @@
       ]
     },
     "neon": {
-      "description": "먹빛, 청록, 보라, 호박색 네온 팔레트.",
+      "description": "먹빛, 청록, 분홍, 보라, 호박색 네온 팔레트.",
       "call": "property",
       "example": "neon.cyan",
       "args": [],
@@ -920,13 +1039,14 @@
         "cyan",
         "ice",
         "violet",
+        "pink",
         "amber"
       ]
     }
   },
   "paper-cutout": {
     "StyleCanvas": {
-      "description": "1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표.",
+      "description": "1440×810 하늘과 종이 섬유. 인자 없이 쓰면 흐린 하늘(snow), sun을 주면 기본 하늘은 노을(sunset). skyColors는 위·중간·수평선 색.",
       "call": "jsx",
       "example": "<StyleCanvas />",
       "returns": "Element",
@@ -1024,7 +1144,7 @@
       ]
     },
     "CloudBank": {
-      "description": "크기와 방향을 바꿀 수 있는 겹친 종이 구름.",
+      "description": "겹친 종이 구름. colors는 뒷면·뒷면 단면·앞면·앞면 단면·하이라이트의 순서.",
       "call": "jsx",
       "example": "<CloudBank x={180} y={100} />",
       "returns": "Element",
@@ -1050,6 +1170,12 @@
           "type": "boolean",
           "optional": true,
           "default": "false"
+        },
+        {
+          "name": "colors",
+          "type": "readonly [string, string, string, string, string]",
+          "optional": true,
+          "default": "[paper.rose, '#985d85', paper.cloud, '#ec9e93', paper.ivory]"
         }
       ]
     },

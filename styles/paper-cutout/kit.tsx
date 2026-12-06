@@ -25,7 +25,7 @@ const skies = {
   snow: {top: '#8097ac', middle: '#b9cad5', horizon: '#e8eff0', light: null},
 };
 
-/** 1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표.
+/** 1440×810 하늘과 종이 섬유. 인자 없이 쓰면 흐린 하늘(snow), sun을 주면 기본 하늘은 노을(sunset). skyColors는 위·중간·수평선 색.
  * @example <StyleCanvas />
  */
 export function StyleCanvas({children, sun, skyPalette = sun ? 'sunset' : 'snow', skyColors, sunRadius = 112}: {
@@ -85,14 +85,17 @@ export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string;
   </>;
 }
 
-/** 크기와 방향을 바꿀 수 있는 겹친 종이 구름.
+/** 겹친 종이 구름. colors는 뒷면·뒷면 단면·앞면·앞면 단면·하이라이트의 순서.
  * @example <CloudBank x={180} y={100} />
  */
-export function CloudBank({x, y, scale = 1, flip = false}: {x: number; y: number; scale?: number; flip?: boolean}) {
+export function CloudBank({x, y, scale = 1, flip = false, colors = [paper.rose, '#985d85', paper.cloud, '#ec9e93', paper.ivory]}: {
+  x: number; y: number; scale?: number; flip?: boolean; colors?: readonly [string, string, string, string, string];
+}) {
+  const [back, backEdge, front, frontEdge, highlight] = colors;
   return <g transform={`translate(${x + (flip ? 315 * scale : 0)} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
-    <PaperPiece d="M-22 126Q-5 74 61 80Q87 26 133 35Q173 37 186 68Q224 45 253 77Q286 74 309 114Q328 152 298 158Q263 169 221 160Q177 184 132 172Q95 178 73 165Q0 181 -22 151Z" fill={paper.rose} edge="#985d85" />
-    <PaperPiece d="M-27 145Q8 110 61 122Q80 68 127 71Q163 72 178 103Q203 87 225 101Q261 92 280 128Q303 130 330 153Q344 178 299 185Q244 189 228 177Q184 202 142 187Q98 197 72 185Q-1 197 -27 171Z" fill={paper.cloud} edge="#ec9e93" />
-    <path d="M30 129Q72 134 89 105Q105 81 139 85Q121 93 112 109Q91 147 30 134Z" fill={paper.ivory} opacity=".74" />
+    <PaperPiece d="M-22 126Q-5 74 61 80Q87 26 133 35Q173 37 186 68Q224 45 253 77Q286 74 309 114Q328 152 298 158Q263 169 221 160Q177 184 132 172Q95 178 73 165Q0 181 -22 151Z" fill={back} edge={backEdge} />
+    <PaperPiece d="M-27 145Q8 110 61 122Q80 68 127 71Q163 72 178 103Q203 87 225 101Q261 92 280 128Q303 130 330 153Q344 178 299 185Q244 189 228 177Q184 202 142 187Q98 197 72 185Q-1 197 -27 171Z" fill={front} edge={frontEdge} />
+    <path d="M30 129Q72 134 89 105Q105 81 139 85Q121 93 112 109Q91 147 30 134Z" fill={highlight} opacity=".74" />
   </g>;
 }
 

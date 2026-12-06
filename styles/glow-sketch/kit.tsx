@@ -1,10 +1,10 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
 
-/** 먹빛, 청록, 보라, 호박색 네온 팔레트.
+/** 먹빛, 청록, 분홍, 보라, 호박색 네온 팔레트.
  * @example neon.cyan
  */
-export const neon = {black: '#040611', ink: '#091527', cyan: '#57eaff', ice: '#e1faff', violet: '#b594ff', amber: '#ffb476'};
+export const neon = {black: '#040611', ink: '#091527', cyan: '#57eaff', ice: '#e1faff', violet: '#b594ff', pink: '#ff71bf', amber: '#ffb476'};
 
 /** 1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐.
  * @example <StyleCanvas />
@@ -41,22 +41,42 @@ export function StarField({shift = 0, opacity = 1, frame = 0}: {shift?: number; 
   </g>;
 }
 
-/** SVG 경로에 발광 테두리와 밝은 중심선을 그림.
- * @example <NeonStroke d="M300 340Q530 120 780 270" color="#ff71bf" />
+/** SVG 경로에 지정 색으로 발광 테두리와 중심선을 그림. wobble은 선의 흔들림 크기(SVG 단위).
+ * @example <NeonStroke d="M300 340Q530 120 780 270" color="#ff71bf" wobble={3} frame={frame} />
  */
-export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity = 1, glow = 1}: {
-  d: string; color?: string; width?: number; draw?: number; opacity?: number; glow?: number;
+export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity = 1, glow = 1, coreColor = neon.ice, wobble = 0, frame = 0}: {
+  d: string; color?: string; width?: number; draw?: number; opacity?: number; glow?: number; coreColor?: string; wobble?: number; frame?: number;
 }) {
+  const filter = useId();
   if (draw <= 0) return null;
   const line = {d, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - Math.min(draw, 1)};
   return <g fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={opacity}>
-    {glow > 0 && <g stroke={color} opacity={glow}>
-      {[7, 5.5, 4.25, 3.2, 2.5].map((spread, i) => <path key={spread} {...line}
-        strokeWidth={width * spread} opacity={.025 + i * .025} />)}
-    </g>}
-    <path {...line} stroke={color} strokeWidth={width * 1.85} opacity={.82} />
-    <path {...line} stroke={neon.ice} strokeWidth={width * .66} opacity={.84} />
+    {wobble > 0 && <defs>
+      <filter id={filter} filterUnits="userSpaceOnUse" x="-360" y="-220" width="2160" height="1250">
+        <feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves={2} seed={7} />
+        <feDisplacementMap in="SourceGraphic" scale={wobble * (1 + .25 * Math.sin(frame * .26))} xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>}
+    <g filter={wobble > 0 ? 'url(#' + filter + ')' : undefined}>
+      {glow > 0 && <g stroke={color} opacity={glow}>
+        {[7, 5.5, 4.25, 3.2, 2.5].map((spread, i) => <path key={spread} {...line}
+          strokeWidth={width * spread} opacity={.025 + i * .025} />)}
+      </g>}
+      <path {...line} stroke={color} strokeWidth={width * 1.85} opacity={.82} />
+      <path {...line} stroke={coreColor} strokeWidth={width * .66} opacity={.84} />
+    </g>
   </g>;
+}
+
+/** 발광하는 SVG 글자. fontFamily로 손글씨나 제목용 글꼴을 지정.
+ * @example <NeonText x={110} y={150} text="Night Tide" color="#ff71bf" fontFamily="cursive" />
+ */
+export function NeonText({x, y, text, size = 68, color = neon.pink, fontFamily = 'cursive'}: {
+  x: number; y: number; text: string; size?: number; color?: string; fontFamily?: string;
+}) {
+  return <text x={x} y={y} fontSize={size} fontFamily={fontFamily} fill={neon.ice} stroke={color}
+    strokeWidth={size * .035} paintOrder="stroke" strokeLinejoin="round"
+    style={{filter: `drop-shadow(0 0 ${size * .07}px ${color}) drop-shadow(0 0 ${size * .15}px ${color})`}}>{text}</text>;
 }
 
 /** SVG 경로를 따라 움직이는 짧은 빛.
@@ -96,10 +116,10 @@ export function neonDraw({frame, fps, delay = 0, intensity = 1}: {frame: number;
 /** 지정 프레임부터 SVG 경로를 스프링으로 그림.
  * @example <NeonTrace d="M300 450Q530 200 780 370" frame={frame} fps={fps} from={12} />
  */
-export function NeonTrace({frame, fps, from, intensity = 1, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw'> & {
+export function NeonTrace({frame, fps, from, intensity = 1, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw' | 'frame'> & {
   frame: number; fps: number; from: number; intensity?: number;
 }) {
-  return <NeonStroke {...line} draw={neonDraw({frame, fps, delay: from, intensity})} />;
+  return <NeonStroke {...line} frame={frame} draw={neonDraw({frame, fps, delay: from, intensity})} />;
 }
 
 /** 수평선 부근에 퍼지는 색 안개.
