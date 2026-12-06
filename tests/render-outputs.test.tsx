@@ -225,6 +225,21 @@ test('render and check report every allowed text clip, including the final frame
   assert.ok(existsSync(join(out, 'still/00011.png')));
 });
 
+test('built-in glyph masks allow a fitting reveal but report a tight mask in motion and at rest', {timeout: 60000}, t => {
+  const out = mkdtempSync(join(tmpdir(), 'ff-block-clip-'));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const env = {...process.env, FRAMEFORGE_PORT: PORT};
+  const video = join(out, 'block.mp4');
+  const render = spawnSync(process.execPath, [
+    'scripts/render.mjs', 'tests/fixtures/tooling/entry.tsx', 'BlockClip', video,
+  ], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(render.status, 0, render.stderr);
+  const check = spawnSync(process.execPath, ['bin/frameforge.mjs', 'check', video], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(check.status, 1, check.stderr);
+  assert.match(check.stdout, /text-clip\s+INFO\s+"F" bottom in <GlyphRise>: allowed clipping at frames 1-\d+; final frame 11: clear/);
+  assert.match(check.stdout, /text-clip\s+FAIL\s+"T" bottom in <GlyphRise>: unmarked clipping.*frames 1-11; final frame 11: clipped/);
+});
+
 test('real HLS render: a 30-frame playlist with a supplied WAV of h264 + aac with its one segment published beside it by bare name', {timeout: 240000}, () => {
   const out = mkdtempSync(join(tmpdir(), 'ff-hls-'));
   const publicDir = mkdtempSync(join(ENGINE, 'public', 'ff-hls-'));

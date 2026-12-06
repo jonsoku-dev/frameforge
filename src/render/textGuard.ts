@@ -51,7 +51,13 @@ export function findClippedText(root: Element, {x = 1, y = 1} = {}): ClippedText
     if (!sides.length) continue;
     const allowance = parent.closest('[data-clip="allow"]');
     const allowed = !!allowance && root.contains(allowance);
-    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, allowed});
+    // A rising label deliberately crosses only the bottom of its own mask.
+    // A mask that would also crop the settled ink is still a defect.
+    const height = parseFloat(style.height);
+    const offset = clipper === parent.parentElement && clipper.hasAttribute('data-clip-reveal') && height > 0
+      ? new DOMMatrixReadOnly(style.transform).m42 * parent.getBoundingClientRect().height / height / y
+      : 0;
+    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, allowed: allowed || (side === 'bottom' && over.bottom - offset <= 0.5)});
   }
   return found;
 }

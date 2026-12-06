@@ -85,8 +85,9 @@ test('GlyphRise moves each word as one unit by default, so a word never shows le
 
 test('word masks keep descenders and side hooks: the clip edge sits 0.4em below the line box, 0.3em beside it, and a hidden word waits past it', () => {
   const markup = render(34, <text.GlyphRise {...base} frame={34} text="jumpy gig" />);
-  const mask = /<span data-clip="allow" style="display:inline-block;overflow:hidden;height:([\d.]+)em;padding-top:([\d.]+)em;margin-top:-[\d.]+em;margin-bottom:-([\d.]+)em;padding-inline:([\d.]+)em;margin-inline:-([\d.]+)em/.exec(markup);
+  const mask = /<span data-clip-reveal="true" style="display:inline-block;overflow:hidden;height:([\d.]+)em;padding-top:([\d.]+)em;margin-top:-[\d.]+em;margin-bottom:-([\d.]+)em;padding-inline:([\d.]+)em;margin-inline:-([\d.]+)em/.exec(markup);
   assert.ok(mask, 'every glyph sits in the shared mask');
+  assert.doesNotMatch(render(50, <text.GlyphRise {...base} frame={50} text="jumpy gig" />), /data-clip-reveal/);
   const [height, top, bottom, side, sideBack] = mask.slice(1).map(Number);
   // Under border-box the clip edge is height − top below the line top; content-box puts it lower still.
   assert.ok(height! - top! >= 1 + 0.4, `clip edge ${height! - top!}em leaves 0.4em under the 1em line box for a serif j`);
