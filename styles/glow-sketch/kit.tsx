@@ -1,5 +1,6 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
+import {assertCssValue} from '../css-values';
 
 /** 먹빛, 청록, 분홍, 보라, 호박색 네온 팔레트.
  * @example neon.cyan
@@ -48,6 +49,9 @@ export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity =
   d: string; color?: string; width?: number; draw?: number; opacity?: number; glow?: number; coreColor?: string; wobble?: number; frame?: number;
 }) {
   const filter = useId();
+  assertCssValue('NeonStroke coreColor', 'color', coreColor, 'a CSS color string');
+  if (!Number.isFinite(wobble) || wobble < 0) throw new Error('NeonStroke wobble is invalid. Expected a finite nonnegative number.');
+  if (!Number.isFinite(frame)) throw new Error('NeonStroke frame is invalid. Expected a finite frame number.');
   if (draw <= 0) return null;
   const line = {d, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - Math.min(draw, 1)};
   return <g fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={opacity}>
@@ -74,6 +78,11 @@ export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity =
 export function NeonText({x, y, text, size = 68, color = neon.pink, fontFamily = 'cursive'}: {
   x: number; y: number; text: string; size?: number; color?: string; fontFamily?: string;
 }) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('NeonText x and y are invalid. Expected finite coordinates.');
+  if (typeof text !== 'string') throw new Error('NeonText text is invalid. Expected a string.');
+  if (!Number.isFinite(size) || size <= 0) throw new Error('NeonText size is invalid. Expected a finite positive number.');
+  assertCssValue('NeonText color', 'color', color, 'a CSS color string');
+  assertCssValue('NeonText fontFamily', 'font-family', fontFamily, 'a CSS font-family string');
   return <text x={x} y={y} fontSize={size} fontFamily={fontFamily} fill={neon.ice} stroke={color}
     strokeWidth={size * .035} paintOrder="stroke" strokeLinejoin="round"
     style={{filter: `drop-shadow(0 0 ${size * .07}px ${color}) drop-shadow(0 0 ${size * .15}px ${color})`}}>{text}</text>;

@@ -1,5 +1,12 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
+import {validCssValue} from '../css-values';
+
+function assertPalette(name: string, value: unknown, count: number) {
+  if (!Array.isArray(value) || value.length !== count || Array.from(value).some(color => !validCssValue('color', color))) {
+    throw new Error(`${name} is invalid. Expected an array of ${count} CSS color strings.`);
+  }
+}
 
 /** 종이 풍경과 피사체의 기본 팔레트.
  * @example paper.ivory
@@ -39,6 +46,7 @@ export function StyleCanvas({children, sun, skyPalette = sun ? 'sunset' : 'snow'
   if (!Object.hasOwn(skies, skyPalette)) {
     throw new Error(`StyleCanvas skyPalette "${skyPalette}" is invalid. Allowed values: ${Object.keys(skies).join(', ')}.`);
   }
+  if (skyColors !== undefined) assertPalette('StyleCanvas skyColors', skyColors, 3);
   const palette = skies[skyPalette];
   const [top, middle, horizon] = skyColors ?? [palette.top, palette.middle, palette.horizon];
   const sky = id + '-sky';
@@ -91,6 +99,7 @@ export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string;
 export function CloudBank({x, y, scale = 1, flip = false, colors = [paper.rose, '#985d85', paper.cloud, '#ec9e93', paper.ivory]}: {
   x: number; y: number; scale?: number; flip?: boolean; colors?: readonly [string, string, string, string, string];
 }) {
+  assertPalette('CloudBank colors', colors, 5);
   const [back, backEdge, front, frontEdge, highlight] = colors;
   return <g transform={`translate(${x + (flip ? 315 * scale : 0)} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
     <PaperPiece d="M-22 126Q-5 74 61 80Q87 26 133 35Q173 37 186 68Q224 45 253 77Q286 74 309 114Q328 152 298 158Q263 169 221 160Q177 184 132 172Q95 178 73 165Q0 181 -22 151Z" fill={back} edge={backEdge} />

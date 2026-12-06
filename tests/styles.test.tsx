@@ -6,11 +6,12 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import ts from 'typescript';
 import {z} from 'zod';
+import {createElement, type ElementType} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {springTokens} from '../src/core/math';
-import {NeonLight, neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
-import {BentoBars, BentoCard, BentoDonut, BentoLine, BentoRing} from '../styles/bento-dashboard/kit';
+import {NeonLight, NeonStroke, NeonText, neonJourney, StyleCanvas as GlowCanvas} from '../styles/glow-sketch/kit';
+import {BentoBars, BentoCard, BentoDonut, BentoLine, BentoRing, StyleCanvas as BentoCanvas} from '../styles/bento-dashboard/kit';
 import {CloudBank, PaperLayer, PaperTerrain, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
@@ -30,6 +31,31 @@ const schema = z.object({
   springs: z.array(z.enum(Object.keys(springTokens))).min(1),
   examples: z.array(label).min(2).max(3),
   referenceScene: label,
+});
+
+test('style kits reject malformed color, size and gap controls with their expected formats', () => {
+  const cases: [ElementType, Record<string, unknown>, RegExp][] = [
+    [BentoCanvas, {background: null}, /StyleCanvas background.*CSS color string/],
+    [BentoCanvas, {color: 5}, /StyleCanvas color.*CSS color string/],
+    [BentoCard, {colors: 'red'}, /BentoCard colors.*Expected an object/],
+    [BentoCard, {colors: {background: 123}}, /BentoCard colors.background.*CSS color string/],
+    [BentoRing, {trackColor: 5}, /BentoRing trackColor.*CSS color string/],
+    [BentoLine, {axisSize: -10}, /BentoLine axisSize.*positive number/],
+    [BentoLine, {axisSize: NaN}, /BentoLine axisSize.*positive number/],
+    [BentoLine, {legendSize: Infinity}, /BentoLine legendSize.*positive number/],
+    [BentoBars, {legendGap: NaN}, /BentoBars legendGap.*nonnegative number/],
+    [BentoBars, {legendGap: '10px'}, /BentoBars legendGap.*nonnegative number/],
+    [BentoDonut, {legendGap: 12}, /BentoDonut legendGap.*CSS gap string/],
+    [CloudBank, {colors: ['red', 'blue', 'green']}, /CloudBank colors.*5 CSS color strings/],
+    [CloudBank, {colors: 'red'}, /CloudBank colors.*5 CSS color strings/],
+    [PaperCanvas, {skyColors: ['red', 'blue']}, /StyleCanvas skyColors.*3 CSS color strings/],
+    [NeonStroke, {coreColor: 12}, /NeonStroke coreColor.*CSS color string/],
+    [NeonStroke, {wobble: -1}, /NeonStroke wobble.*nonnegative number/],
+    [NeonText, {x: 0, y: 0, text: 'Label', size: 0}, /NeonText size.*positive number/],
+  ];
+  for (const [Component, props, expected] of cases) {
+    assert.throws(() => renderToStaticMarkup(createElement(Component, props)), expected);
+  }
 });
 
 test('glow journey arrives before the final second and stays at its destination', () => {

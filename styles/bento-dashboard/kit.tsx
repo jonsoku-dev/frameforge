@@ -1,6 +1,13 @@
 import {Fragment, type CSSProperties, type ReactNode} from 'react';
 import {cancelRender, spring, springTokens, staticFile} from 'frameforge';
 import {loadFont} from '@/packages/fonts';
+import {assertCssValue} from '../css-values';
+
+function assertSize(name: string, value: number, minimum: 'positive' | 'nonnegative' = 'positive') {
+  if (!Number.isFinite(value) || value < 0 || (minimum === 'positive' && value === 0)) {
+    throw new Error(`${name} is invalid. Expected a finite ${minimum} number.`);
+  }
+}
 
 /** 대시보드 팔레트와 글꼴 설정.
  * @example bento.ink
@@ -23,6 +30,8 @@ if (typeof document !== 'undefined') {
  * @example <StyleCanvas />
  */
 export function StyleCanvas({children, background = bento.background, color = bento.ink}: {children?: ReactNode; background?: string; color?: string}) {
+  assertCssValue('StyleCanvas background', 'color', background, 'a CSS color string');
+  assertCssValue('StyleCanvas color', 'color', color, 'a CSS color string');
   return <div style={{
     position: 'absolute', inset: 0, padding: '76px 106px 44px', background, color,
     fontFamily: '"' + family + '", "Apple SD Gothic Neo", sans-serif', boxSizing: 'border-box', fontVariantNumeric: 'tabular-nums',
@@ -67,6 +76,14 @@ export function BentoCard({title, tone = 'plain', progress = 1, offset = 0, focu
   if (!Object.hasOwn(tones, tone)) {
     throw new Error(`BentoCard tone "${tone}" is invalid. Allowed values: ${Object.keys(tones).join(', ')}.`);
   }
+  if (colors !== undefined) {
+    if (!colors || typeof colors !== 'object' || Array.isArray(colors)) {
+      throw new Error('BentoCard colors is invalid. Expected an object with optional background, color, border and focus colors.');
+    }
+    for (const key of ['background', 'color', 'border', 'focus'] as const) {
+      if (colors[key] !== undefined) assertCssValue(`BentoCard colors.${key}`, 'color', colors[key], 'a CSS color string');
+    }
+  }
   const {background, color, border} = {...tones[tone], ...colors};
   const outline = colors?.focus ? `color-mix(in srgb, ${colors.focus} ${focus * 100}%, transparent)` : `rgb(234 189 119 / ${focus})`;
   return <section style={{
@@ -107,6 +124,10 @@ export function BentoBars({
   valueSize?: number;
   legendGap?: number;
 }) {
+  assertSize('BentoBars axisSize', axisSize);
+  assertSize('BentoBars legendSize', legendSize);
+  assertSize('BentoBars valueSize', valueSize);
+  assertSize('BentoBars legendGap', legendGap, 'nonnegative');
   const x = 72 + 3 * Math.max(0, axisSize - 19);
   const y = 38 + Math.max(0, valueSize - 25);
   const field = {x, y, height: viewHeight - y - 54 - Math.max(0, legendSize - 24) - (legendGap - 11), width: viewWidth - x - 24};
@@ -198,6 +219,8 @@ export function BentoSparkline({values, max, progress, color = bento.green, labe
 export function BentoLine({values, max, progress, color = bento.green, label, labels, dark = false, axisSize = 19, legendSize = 22}: LineProps & {
   labels: readonly string[]; dark?: boolean; axisSize?: number; legendSize?: number;
 }) {
+  assertSize('BentoLine axisSize', axisSize);
+  assertSize('BentoLine legendSize', legendSize);
   const left = 60 + 3 * Math.max(0, axisSize - 19);
   const floor = 258 - Math.max(0, legendSize - 22);
   const atX = (i: number, count: number) => left + (748 - left) * i / Math.max(1, count - 1);
@@ -221,6 +244,7 @@ export function BentoLine({values, max, progress, color = bento.green, label, la
 export function BentoRing({value, progress = 1, label, color = bento.green, trackColor = '#dce5d8'}: {
   value: number; progress?: number; label: string; color?: string; trackColor?: string;
 }) {
+  assertCssValue('BentoRing trackColor', 'color', trackColor, 'a CSS color string');
   return <svg viewBox="0 0 120 120" role="img" aria-label={label} style={{display: 'block', width: '100%', height: '100%'}}>
     <circle cx="60" cy="60" r="49" fill="none" stroke={trackColor} strokeWidth="11" />
     <circle cx="60" cy="60" r="49" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
@@ -234,6 +258,7 @@ const segmentColors = [bento.green, '#bb7d36', '#789b87', '#695b45', '#526970'];
  * @example <BentoDonut items={[{name: "Bread", share: 65}, {name: "Rolls", share: 35}]} progress={1} />
  */
 export function BentoDonut({items, progress, legendGap = '11px 14px'}: {items: readonly {name: string; share: number}[]; progress: number; legendGap?: string}) {
+  assertCssValue('BentoDonut legendGap', 'gap', legendGap, 'a CSS gap string such as "11px 14px"');
   let offset = 0;
   const segments = items.map(({name, share}, i) => {
     const start = offset;
