@@ -29,7 +29,7 @@ function BlockClip() {
     <div className="tight-mask">
       <GlyphRise {...{frame, palette, fonts}} at={0} x={60} y={40} size={64} text="TIGHT" />
     </div>
-    <GlyphRise {...{frame, palette, fonts}} at={0} x={60} y={140} size={64} text="FIT" />
+    <GlyphRise {...{frame, palette, fonts}} at={0} x={60} y={140} size={64} rise={14} text="FIT" />
   </AbsoluteFill>;
 }
 

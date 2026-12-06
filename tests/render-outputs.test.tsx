@@ -237,7 +237,7 @@ test('built-in glyph masks allow a fitting reveal but report a tight mask in mot
   assert.equal(render.status, 0, render.stderr);
   const check = spawnSync(process.execPath, ['bin/frameforge.mjs', 'check', video], {cwd: ENGINE, encoding: 'utf8', env});
   assert.equal(check.status, 1, check.stderr);
-  assert.match(check.stdout, /text-clip\s+INFO\s+"F" bottom in <GlyphRise>: allowed clipping at frames 1-\d+; final frame 11: clear/);
+  assert.match(check.stdout, /text-clip\s+INFO\s+"F" bottom in <GlyphRise>: allowed clipping at frames 1(?:-\d+)?; final frame 11: clear/);
   assert.match(check.stdout, /text-clip\s+FAIL\s+"T" bottom in <GlyphRise>: unmarked clipping.*frames 1-11; final frame 11: clipped/);
 });
 
