@@ -7,5 +7,6 @@ renders/*
 /public/audio/
 .cache/
 public/assets/generated/
+/public/assets/host/
 __pycache__/
 *.pyc

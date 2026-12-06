@@ -11,6 +11,12 @@ description: 'Find a named Frameforge look and apply its reusable kit to a new v
 4. Read `frameforge-check` for the review workflow. Look at a full-size representative frame, then the key movement and the final rendered video. Check subject recognition, collisions, cropping, legibility and the start and end compositions. Use two renders of the same frame to check determinism.
 
 
+## Prompt for the kit's material
+
+- **Paper cutout.** Prompt for cut cardstock, visible fibers, and light from one direction. Generate far and near plates plus transparent actors and props. Use alpha-shaped paper edges and overlapping pivots.
+- **Glow sketch.** Prompt for sparse luminous marks, deep shadow, and clear silhouettes. Generate environment and characters. Use `NeonStroke` and frame-driven glow for changes timed to actions.
+- **Bento dashboard.** Draw layout, labels, numbers, and charts with the kit. Generate a separate editorial illustration with a restricted palette and enough transparent space around the subject.
+
 Spring tokens from `frameforge` define physical response. Use `spring({frame, fps, config: springTokens.gentle})` and pick the token by motion character.
 
 | Token | Stiffness | Damping | Mass | Settled at 30 fps | Peak overshoot |

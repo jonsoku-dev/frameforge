@@ -255,9 +255,9 @@ def reject_engine_generated_asset_read(engine, path, allow_engine):
     if allow_engine:
         return
     target = os.path.realpath(path)
-    if not _is_within_entity(_engine_generated_root(engine, 'assets'), target):
-        return
-    raise SystemExit(f'External project access to engine public/assets/generated/ is disabled: {path}')
+    for folder in ('generated', 'host'):
+        if _is_within_entity(os.path.join(engine, 'public', 'assets', folder), target):
+            raise SystemExit(f'External project access to engine public/assets/{folder}/ is disabled: {path}')
 
 
 def reject_engine_generated_asset_request(engine, request, allow_engine):

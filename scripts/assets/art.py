@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audio_guard import (  # noqa: E402
-    _is_within_entity, assert_safe_entry, ensure_safe_dir, ensure_safe_subdir,
+    _is_within_entity, assert_safe_entry, authorize_destination, ensure_safe_dir, ensure_safe_subdir,
     is_engine_project, is_safe_regular_file, open_in_dir, remove_in_dir,
     reject_engine_generated_asset_read, reject_engine_generated_asset_request,
     resolve_assets_output, safe_generated_folder, safe_subdir,
@@ -212,6 +212,12 @@ def host_file(entry, folder, prior, base=ROOT, engine=None, project_root=None, a
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in HOST_TYPES:
             raise ValueError(f"{entry['name']}: file {entry['file']} is missing or not one of {', '.join(HOST_TYPES)}")
         reject_engine_generated_asset_read(ROOT, path, allow_engine)
+        if os.path.splitext(path)[1].lower() != '.svg':
+            if not _is_within_entity(base, path):
+                raise ValueError('Host raster must stay inside the project.')
+            parent, filename = os.path.split(os.path.abspath(path))
+            authorize_destination(ROOT, project_root or ROOT, parent, category='assets')
+            assert_safe_entry(parent, filename, engine=engine, allow_engine=allow_engine, category='assets')
         return path
     folder_real = os.path.realpath(folder)
     for ext in HOST_TYPES:

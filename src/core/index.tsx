@@ -434,3 +434,5 @@ export * from '../packages/annotations';
 export * from '../packages/seekable';
 export * from '../packages/ambient';
 export * from '../packages/stream';
+
+export * from './sprite';

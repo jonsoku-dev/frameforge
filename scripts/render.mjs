@@ -324,7 +324,8 @@ const liveBrowsers = new Set();
 /** One headless Chrome with its own profile, connected over DevTools, navigated to the render page and configured with `inputProps`. */
 async function openPage(chrome, url, inputProps, profile) {
   // shortcut: window starts at 1920x1080 because the composition size is only known after configure; the device-metrics override sets the real size.
-  const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1', '--disable-background-networking', '--no-first-run', '--enable-blink-features=CanvasDrawElement', 'about:blank'], {stdio: 'ignore'});
+  // GPU raster tiles can reuse a different sampling of a transformed image after a frame seek.
+  const browser = spawn(chrome, ['--headless=new', '--disable-gpu-rasterization', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1', '--disable-background-networking', '--no-first-run', '--enable-blink-features=CanvasDrawElement', 'about:blank'], {stdio: 'ignore'});
   liveBrowsers.add(browser);
   browser.once('exit', () => liveBrowsers.delete(browser));
   browser.on('error', () => {});

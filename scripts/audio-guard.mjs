@@ -465,8 +465,12 @@ function rejectGeneratedRead(engine, file, targetPath, checkAssets) {
   if (symlinkError || isWithinEntity(audioRoot, file) || isWithinEntity(resolve(audioRoot, 'generated'), file)) {
     throw new Error('External project access to engine public/audio/ is disabled. Place audio under the project public/ directory or use a full-mix snapshot.');
   }
-  if (!checkAssets || !isWithinEntity(resolve(engine, 'public/assets/generated'), file)) return;
-  throw new Error('External project access to engine public/assets/generated/ is disabled. Use project-generated assets.');
+  if (!checkAssets) return;
+  for (const folder of ['public/assets/generated', 'public/assets/host']) {
+    if (isWithinEntity(resolve(engine, folder), file)) {
+      throw new Error(`External project access to engine ${folder}/ is disabled. Use project-local assets.`);
+    }
+  }
 }
 
 /** Keep the audio-only policy for generated write targets. */
