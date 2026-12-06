@@ -395,8 +395,13 @@ async function renderFrame(page, id, frame, inputProps) {
   if (page.pageErrors.length) throw new Error(`Composition error: ${page.pageErrors.join('; ')}`);
   return rendered.result?.value ?? {skip: false, clip: null};
 }
-// shortcut: clipped frames are not composited back onto a full frame, so every frame of one render must share the clip size; composite them if partial clipping is needed
-const capture = async (page, hints) => Buffer.from((await page.send('Page.captureScreenshot', {format: 'png', ...(hints.clip ? {clip: {...hints.clip, scale: 1}} : {})})).data, 'base64');
+// Whole-document recording avoids history-dependent pixels seen in viewport-only screenshots.
+const capture = async (page, hints, {width, height}) => {
+  const clip = hints.clip ?? {x: 0, y: 0, width, height};
+  const screenshot = await page.send('Page.captureScreenshot', {format: 'png',
+    captureBeyondViewport: true, clip: {...clip, scale: 1}});
+  return Buffer.from(screenshot.data, 'base64');
+};
 
 /** Renders `list` in order into `sink(index, png, sameAsPrevious)`; with `collect`, also gathers audio segments and writes artifacts.
  * Layout findings go into `audit` through noteFinding. */
@@ -422,7 +427,7 @@ async function renderList(page, {id, selected, inputProps, list, collect, outDir
       await run(ffmpegPath(), ['-n', '-f', 'lavfi', '-i', `color=c=${transparent ? 'black@0' : 'black'}:s=${size.width}x${size.height},format=${transparent ? 'rgba' : 'rgb24'}`, '-frames:v', '1', file]);
       blank = await readFile(file);
     }
-    const png = hints.skip ? blank : await capture(page, hints);
+    const png = hints.skip ? blank : await capture(page, hints, selected);
     // Static stretches capture the same bytes; the sink stores them once (a hard link on disk).
     const hash = createHash('sha1').update(png).digest('hex');
     if (hash === previous) identical++;
@@ -528,7 +533,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       const shots = [];
       for (const pass of [0, 1]) for (const [index, frame] of probe.entries()) {
         const hints = await renderFrame(page, id, frame, inputProps);
-        const png = hints.skip ? Buffer.alloc(0) : await capture(page, hints);
+        const png = hints.skip ? Buffer.alloc(0) : await capture(page, hints, selected);
         if (pass === 0) shots.push(png);
         else if (!png.equals(shots[index])) throw new Error(`frame_not_idempotent: frame ${frame} produced different PNG bytes on a second capture.`);
       }

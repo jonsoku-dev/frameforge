@@ -98,7 +98,7 @@ test('sprites name invalid image dimensions and empty pose lists', () => {
   }, emptyPoses)), /requires at least one pose/);
 });
 
-test('parented sprites and a lazy large raster decode before repeated capture', {timeout: 60000}, t => {
+test('parented sprites and overlapping offscreen rasters decode before repeated capture', {timeout: 90000}, t => {
   const root = mkdtempSync(join(tmpdir(), 'ff-raster-render-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], {
@@ -114,9 +114,12 @@ test('parented sprites and a lazy large raster decode before repeated capture', 
   mkdirSync(join(root, 'public'));
   raster('large.png', 'testsrc2=size=1536x1024,format=rgb24');
   raster('dot.png', 'color=c=red:size=32x32,format=rgb24');
+  for (let index = 0; index < 5; index++) {
+    raster(`part-${index}.png`, `testsrc2=size=2400x2400,hue=h=${index * 61},format=rgb24`);
+  }
   writeFileSync(join(root, 'public/lazy.png'), readFileSync(join(root, 'public/large.png')));
   writeFileSync(join(root, 'entry.tsx'), `
-    import {Composition, Img, Sprite, SpritePoses, useCurrentFrame, registerRoot, staticFile} from 'frameforge';
+    import {AbsoluteFill, Composition, Img, Sprite, SpritePoses, useCurrentFrame, registerRoot, staticFile} from 'frameforge';
     const large = staticFile('large.png');
     const dot = {src:staticFile('dot.png'),width:32,height:32};
     const Picture = () => {
@@ -128,10 +131,30 @@ test('parented sprites and a lazy large raster decode before repeated capture', 
         </Sprite>
       </>;
     };
-    registerRoot(()=><Composition id="SpriteDecode" component={Picture} fps={30} durationInFrames={3} width={1920} height={1080}/>);
+    const LargeRaster = () => {
+      const frame = useCurrentFrame();
+      return <AbsoluteFill style={{background:'#14344c'}}>{[0,1,2,3,4].map(i =>
+        <Img key={i} src={staticFile('part-'+i+'.png')} style={{
+          position:'absolute', width:1227+i*17, height:1191+i*23,
+          left:i*342-370 + Math.sin(frame/17+i)*285,
+          top:i%2*430-380 + Math.cos(frame/21+i)*245,
+          transform:'rotate('+(frame*(i%2 ? -2.1 : 1.7)+i*31)+'deg)',
+          opacity:.68+i*.04,
+        }}/>
+      )}</AbsoluteFill>;
+    };
+    registerRoot(()=><>
+      <Composition id="SpriteDecode" component={Picture} fps={30} durationInFrames={3} width={1920} height={1080}/>
+      <Composition id="LargeRaster" component={LargeRaster} fps={30} durationInFrames={90} width={1920} height={1080}/>
+    </>);
   `);
   const rendered = run('render', 'entry.tsx', 'SpriteDecode', 'renders/', '--check-idempotent');
   assert.equal(rendered.status, 0, rendered.stderr);
   assert.match(rendered.stdout, /"idempotent": true,\s*"idempotentFrames": \[\s*0,\s*1,\s*2\s*\]/);
   assert.notDeepEqual(readFileSync(join(root, 'renders/00000.png')), readFileSync(join(root, 'renders/00002.png')));
+  const frames = '47,5,89,13,0,30';
+  const sheet = run('render', 'entry.tsx', 'LargeRaster', 'renders/large.png',
+    '--frames', frames, '--check-idempotent', '--idempotent-frames', frames);
+  assert.equal(sheet.status, 0, sheet.stderr);
+  assert.match(sheet.stdout, /"idempotent": true/);
 });
