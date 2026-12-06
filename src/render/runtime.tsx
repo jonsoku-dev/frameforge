@@ -75,13 +75,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 export async function settle() {
   await withTimeout(whenGoogleFontsSettled(), 30000);
   await withTimeout(whenRenderReady(), 30000);
-  await withTimeout(Promise.all([...document.images].map(async img => {
-    if (!img.complete) await new Promise<void>((resolve, reject) => {
-      img.addEventListener('load', () => resolve(), {once: true});
-      img.addEventListener('error', () => reject(new Error(`Image failed: ${img.currentSrc}`)), {once: true});
-    });
-    if (!img.naturalWidth) throw new Error(`Image failed: ${img.currentSrc}`);
-    await img.decode();
+  await withTimeout(Promise.all([...document.images].map(async image => {
+    // An offscreen lazy sprite can still enter the clip on the next sampled frame.
+    if (image.loading === 'lazy') image.loading = 'eager';
+    try {
+      await image.decode();
+    } catch (cause) {
+      throw new Error(`Image failed: ${image.currentSrc || image.src}`, {cause});
+    }
   })), 30000);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   // A component error comes first: its fallback text may itself sit in a clipping box.

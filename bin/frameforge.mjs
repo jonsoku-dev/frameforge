@@ -19,6 +19,8 @@ const USAGE = `frameforge <command>
                                    [--audio-snapshot <wav> --audio-snapshot-manifest <manifest.json>]
   audio-snapshot-prepare <wav> <Id> <fps> <frames> --output <manifest.json>
                                    기존 전체 음향의 매니페스트를 새로 만든다
+  raster-sheet <sheet.png> <output> [--grid 4x2] [--background plate.png]
+                                   투명 PNG 조각을 public/assets/host/<output>/에 저장한다
   art <slug>                       assets.json으로 에셋을 해결한다
   seam-check <video>.motion.json [--prompt prompt.md|--scenes a,b]
   lint <slug|entry.tsx>            결정성 린트
@@ -337,6 +339,10 @@ export function main(argv) {
     case 'audio-snapshot-prepare': {
       if (positional.length !== 4 || flags.length !== 2 || flags[0] !== '--output' || !flags[1] || flags[1].startsWith('--')) throw new Error('audio-snapshot-prepare requires <wav> <Id> <fps> <frames> --output <manifest.json>.');
       return run('python3', [join(ENGINE, 'scripts/audio-snapshot.py'), 'prepare', project?.root ?? ENGINE, ...positional, ...flags], project);
+    }
+    case 'raster-sheet': {
+      if (positional.length !== 2) throw new Error('raster-sheet requires <project-relative sheet.png> <new host output folder>.');
+      return run('python3', [join(ENGINE, 'scripts/assets/raster-sheet.py'), project?.root ?? ENGINE, ...positional, ...flags], project);
     }
     case 'art': return run('python3', [join(ENGINE, 'scripts/assets/art.py'), filmFile(project, positional[0], 'assets.json')], project);
     case 'seam-check': return run(node, [join(ENGINE, 'scripts/seam-check.mjs'), ...positional, ...flags], project);
