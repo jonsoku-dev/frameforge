@@ -28,6 +28,11 @@ for (const directory of ['examples/samples', 'styles']) {
     const check = spawnSync(process.execPath, ['bin/frameforge.mjs', 'check', video, '--film', dirname(join(ENGINE, entry))], {cwd: ENGINE, stdio: 'inherit'});
     console.log(`${composition}: check exit ${check.status}`);
     if (check.status !== 0) process.exitCode = 1;
+    const motion = `${video}.motion.json`;
+    if (!existsSync(motion) || !Array.isArray(JSON.parse(readFileSync(motion, 'utf8')).audit)) {
+      console.error(`${composition}: missing text-clip audit`);
+      process.exitCode = 1;
+    }
   }
 }
 if (requested.size) throw new Error(`Unknown sample composition: ${[...requested].join(', ')}`);
