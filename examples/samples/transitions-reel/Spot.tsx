@@ -54,7 +54,7 @@ function Title({frame}: {frame: number}) {
   return <AbsoluteFill style={{background: ink, ...center, flexDirection: 'column', gap: 48}}>
     <Glyphs text="하루길" frame={frame} at={14} size={260} color={paper} stagger={4} />
     <div style={{width: 720, height: 20, background: accent, transform: `scaleX(${bar})`}} />
-    <div style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: span(frame, 74, 20)}}>네 도시, 하루 한 장의 여행</div>
+    <div data-clip={frame >= AT.seoul ? 'allow' : undefined} style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: span(frame, 74, 20)}}>네 도시, 하루 한 장의 여행</div>
   </AbsoluteFill>;
 }
 
