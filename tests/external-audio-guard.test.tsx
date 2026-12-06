@@ -198,11 +198,12 @@ syncBuiltinESMExports();`);
           assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /Audio file not found: .*Looked in .*public/, `encodeArgs ${item.label}`);
         }
       }
+      const mediaBytes = readFileSync(engineMedia);
       for (const src of [`/${basename(engineMedia)}`, `/footage/${basename(engineMedia)}`]) {
         const engineOnly = join(engine, 'public', src);
         if (src.startsWith('/footage/')) {
           mkdirSync(join(engine, 'public/footage'), {recursive: true});
-          copyFileSync(engineMedia, engineOnly);
+          writeFileSync(engineOnly, mediaBytes);
         } else {
           rmSync(join(temp, 'public', src));
         }
