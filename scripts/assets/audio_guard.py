@@ -367,7 +367,7 @@ def authorize_destination(engine, project_root, target_dir, category='audio'):
     - Orphan spec (project_root is None, --out only): target_dir must not be symlinked, must not lie inside
       the engine, and must not lie inside ANY Frameforge project.
     """
-    label = 'generated audio' if category == 'audio' else 'generated assets'
+    label = 'generated audio' if category == 'audio' else 'asset'
     engine_root = os.path.realpath(engine)
     engine_out = _engine_generated_root(engine_root, category)
     engine_audio_out = _engine_generated_root(engine_root, 'audio')

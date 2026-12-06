@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 
 from audio_guard import (_is_within_entity, authorize_destination, ensure_safe_dir,
@@ -20,9 +21,16 @@ PNG_HEADER = b'\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR'
 MAX_BYTES = 64 * 1024 * 1024
 
 
-def ffmpeg(args, data):
-    return subprocess.run([FFMPEG, '-hide_banner', '-loglevel', 'error', *args],
-                          input=data, stdout=subprocess.PIPE, check=True, timeout=45).stdout
+def ffmpeg(args, data, operation):
+    try:
+        return subprocess.run([FFMPEG, '-hide_banner', '-loglevel', 'error', *args],
+                              input=data, capture_output=True, check=True, timeout=45).stdout
+    except FileNotFoundError:
+        raise ValueError('FFmpeg was not found. Install it or set FFMPEG_PATH.') from None
+    except subprocess.TimeoutExpired:
+        raise ValueError(f'FFmpeg timed out while trying to {operation}.') from None
+    except subprocess.CalledProcessError:
+        raise ValueError(f'Could not {operation}.') from None
 
 
 def load_png(project, relative):
@@ -45,7 +53,7 @@ def load_png(project, relative):
     if not (0 < width * height <= 16_777_216):
         raise ValueError('PNG must have 1–16,777,216 pixels.')
     rgba = ffmpeg(['-f', 'png_pipe', '-i', 'pipe:0', '-frames:v', '1',
-                   '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], data)
+                   '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], data, f'decode PNG "{relative}"')
     if len(rgba) != width * height * 4:
         raise ValueError('Could not decode the PNG at its advertised dimensions.')
     return width, height, rgba, hashlib.sha256(data).hexdigest()
@@ -102,9 +110,25 @@ def crop(rgba, stride, box):
     return b''.join(rgba[4 * (y * stride + left):4 * (y * stride + right)] for y in range(top, bottom))
 
 
+def cuts_soft_edge(alpha, width, height, left, top, right, bottom):
+    def crosses(start, stop, offset):
+        return any(alpha[i] and alpha[i + offset]
+                   and (alpha[i] < 255 or alpha[i + offset] < 255) for i in range(start, stop))
+
+    if top and crosses(top * width + left, top * width + right, -width):
+        return True
+    if bottom < height and crosses((bottom - 1) * width + left, (bottom - 1) * width + right, width):
+        return True
+    return any(
+        (left and crosses(y * width + left, y * width + left + 1, -1))
+        or (right < width and crosses(y * width + right - 1, y * width + right, 1))
+        for y in range(top, bottom)
+    )
+
+
 def encode(width, height, rgba):
     return ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{width}x{height}', '-i', 'pipe:0',
-                   '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1'], rgba)
+                   '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1'], rgba, 'encode the output PNG')
 
 
 def sample(src, width, height, x, y):
@@ -158,12 +182,16 @@ def main():
     if target.exists():
         raise ValueError(f'Output already exists: {target}')
     width, height, rgba, digest = load_png(project, args.sheet)
+    alpha = rgba[3::4]
     table = bytes(int(i >= args.alpha) for i in range(256))
-    mask = bytearray(rgba[3::4].translate(table))
+    mask = bytearray(alpha.translate(table))
     if all(mask):
         raise ValueError('Sheet has no transparent pixels at the chosen alpha threshold.')
-    if args.grid:
-        columns, rows = (int(value) for value in args.grid.split('x'))
+    if args.grid is not None:
+        try:
+            columns, rows = (int(value) for value in args.grid.split('x'))
+        except ValueError:
+            raise ValueError('Use --grid CxR, for example --grid 4x2.') from None
         if not (0 < columns <= width and 0 < rows <= height and columns * rows <= 64):
             raise ValueError('Use a nonempty grid of at most 64 cells.')
         boxes = list(grid_boxes(mask, width, height, columns, rows, args.min_pixels))
@@ -188,6 +216,9 @@ def main():
             bottom = min(cell[3], bounds[3] + args.padding)
             w, h = right - left, bottom - top
             file = f'piece-{index:02d}.png'
+            if cuts_soft_edge(alpha, width, height, left, top, right, bottom):
+                print(f'Warning: {file} crops a soft alpha edge. Lower --alpha, increase --padding, or adjust the grid.',
+                      file=sys.stderr)
             pixels = crop(rgba, width, (left, top, right, bottom))
             pieces.append((w, h, pixels))
             manifest['pieces'].append({'file': file, 'x': left, 'y': top, 'width': w, 'height': h,
@@ -236,5 +267,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        raise SystemExit(str(error)) from error
+    except (ValueError, OSError) as error:
+        raise SystemExit(str(error)) from None

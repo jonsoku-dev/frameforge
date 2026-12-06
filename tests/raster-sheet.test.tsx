@@ -4,8 +4,12 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {ENGINE} from '../bin/frameforge.mjs';
 import {rejectEngineGeneratedMedia} from '../scripts/audio-guard.mjs';
+import {FrameProvider} from '../src/core/index';
+import {Sprite, SpritePoses} from '../src/core/sprite';
 
 const CLI = join(ENGINE, 'bin/frameforge.mjs');
 
@@ -23,6 +27,7 @@ test('raster-sheet cuts alpha, compares poses, and preserves project boundaries'
       for (let x = left; x < left + 6; x++) input.set([255, 180, 50, 255], (y * width + x) * 4);
     }
   }
+  input.set([255, 180, 50, 40], (5 * width + 1) * 4);
   const png = spawnSync(ffmpeg, ['-v', 'error', '-f', 'rawvideo', '-pixel_format', 'rgba', '-s', '24x12',
     '-i', 'pipe:0', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1'], {input});
   assert.equal(png.status, 0, png.stderr.toString());
@@ -33,6 +38,8 @@ test('raster-sheet cuts alpha, compares poses, and preserves project boundaries'
   const folder = join(cwd, 'public/assets/host/review');
   const output = sheet('sheet.png', 'review', '--grid', '2x1', '--background', 'sheet.png', '--padding', '0');
   assert.equal(output.status, 0, output.stderr);
+  assert.match(output.stderr, /piece-01\.png crops a soft alpha edge/);
+  assert.doesNotMatch(output.stderr, /piece-02\.png crops/);
   const {pieces, similar, sha256} = JSON.parse(readFileSync(join(folder, 'sheet.json'), 'utf8'));
   assert.match(sha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(pieces, [
@@ -44,6 +51,19 @@ test('raster-sheet cuts alpha, compares poses, and preserves project boundaries'
   const islands = sheet('sheet.png', 'automatic', '--padding', '0');
   assert.equal(islands.status, 0, islands.stderr);
   assert.deepEqual(JSON.parse(islands.stdout).pieces, pieces);
+  const padded = sheet('sheet.png', 'padded', '--padding', '1');
+  assert.equal(padded.status, 0, padded.stderr);
+  assert.doesNotMatch(padded.stderr, /soft alpha edge/);
+
+  for (const grid of ['4', 'axb', '']) {
+    const badGrid = sheet('sheet.png', 'bad-grid', '--grid', grid);
+    assert.notEqual(badGrid.status, 0);
+    assert.match(badGrid.stderr, /Use --grid CxR, for example --grid 4x2/);
+  }
+  writeFileSync(join(cwd, 'broken.png'), png.stdout.subarray(0, 24));
+  const broken = sheet('broken.png', 'broken');
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stderr, /^Could not decode (the PNG at its advertised dimensions|PNG "broken\.png")\.\s*$/);
 
   assert.match(sheet('sheet.png', 'review').stderr, /already exists/);
   assert.match(sheet('../outside.png', 'escape').stderr, /project-relative PNG/);
@@ -52,8 +72,30 @@ test('raster-sheet cuts alpha, compares poses, and preserves project boundaries'
   symlinkSync(root, join(cwd, 'public/assets/host/redirect'), 'dir');
   assert.match(sheet('sheet.png', 'redirect/out').stderr, /symlink|stay within/);
   assert.ok(!existsSync(join(root, 'out')));
+  mkdirSync(join(cwd, 'films/outside-host'), {recursive: true});
+  writeFileSync(join(cwd, 'films/outside-host/assets.json'), JSON.stringify({
+    slug: 'outside-host', palette: {paper: '#ffffff', ink: '#111111', accent: '#667788', soft: '#aaaaaa'},
+    assets: [{name: 'raster', intent: 'raster', source: 'host', file: '../outside.png'}],
+  }));
+  const art = spawnSync(process.execPath, [CLI, 'art', 'outside-host'], {cwd, encoding: 'utf8'});
+  assert.notEqual(art.status, 0);
+  assert.match(art.stderr, /Host raster must stay inside the project\./);
+  assert.doesNotMatch(art.stderr, /Traceback/);
   assert.throws(() => rejectEngineGeneratedMedia(ENGINE, join(ENGINE, 'public/assets/host/raster.png'), cwd),
     /External project access to engine public\/assets\/host\//);
+});
+
+test('sprites name invalid image dimensions and empty pose lists', () => {
+  const photo = {src: '/photo.png', width: 100, height: 100};
+  assert.throws(() => renderToStaticMarkup(createElement(Sprite, {image: {...photo, width: -1}})),
+    /Sprite image width must be positive/);
+  assert.throws(() => renderToStaticMarkup(createElement(Sprite, {image: {...photo, height: Infinity}})),
+    /Sprite image height must be finite/);
+  // @ts-expect-error JavaScript can pass an empty pose list at runtime.
+  const emptyPoses = createElement(SpritePoses, {poses: []});
+  assert.throws(() => renderToStaticMarkup(createElement(FrameProvider, {
+    frame: 0, config: {id: 'Poses', width: 100, height: 100, fps: 30, durationInFrames: 1},
+  }, emptyPoses)), /requires at least one pose/);
 });
 
 test('parented sprites and a lazy large raster decode before repeated capture', {timeout: 60000}, t => {

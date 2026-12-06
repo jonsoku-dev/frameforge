@@ -87,7 +87,7 @@ function resolveRenderPublicMedia(src) {
   const external = externalProject(project);
   const root = external ? projectRoot(project) : project;
   const missing = () => {
-    if ([project, root].some(directory => directory && path.startsWith(`${resolve(directory).replaceAll('\\', '/')}/`))) {
+    if ([project, root].some(directory => directory && isWithinEntity(directory, path))) {
       return new Error(`Audio src must use a project public URL such as /audio/film/music.wav: ${src}`);
     }
     return new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);

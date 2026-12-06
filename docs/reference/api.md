@@ -1,6 +1,6 @@
 # API 지원 범위
 
-이 문서는 README에서 옮긴 API 레퍼런스입니다. 내용은 2026-10-20 기준입니다. 설치는 [../install.md](../install.md), 렌더는 [rendering.md](rendering.md), 검사는 [quality-checks.md](quality-checks.md)에 있습니다.
+설치는 [../install.md](../install.md), 렌더는 [rendering.md](rendering.md), 검사는 [quality-checks.md](quality-checks.md)에 있습니다.
 
 독립 구현한 개인·사내용 React 영상 엔진입니다. 컴포지션은 `import {Composition, Sequence, useCurrentFrame} from 'frameforge'`로 코어(`src/core/`)를 쓰고, 그 이름은 Vite/TypeScript alias입니다. 외부 영상 라이브러리는 제품 의존성에 없습니다. API 형태의 참조 범위와 라이선스 검토는 아래 검증 기록과 `docs/legal/`에 있습니다.
 
@@ -9,6 +9,7 @@
 - 장면 등록: `registerRoot`, `Composition`, `Folder`
 - 타임라인: `useCurrentFrame`, `useVideoConfig`, `Sequence`, `Series`, `Loop`, `Freeze`
 - 레이아웃/이미지: `AbsoluteFill`, `Img`, `staticFile`
+- 래스터 애니메이션은 `frameforge`에서 가져옵니다. `Sprite`의 `image`에는 `src`와 양의 유한한 `width`, `height`를 넣습니다. `pivot`은 이미지의 왼쪽 위 기준이며 기본값은 중앙입니다. `SpriteJoint`는 이미지 없이 자식에게 위치, 회전, 배율을 전달합니다. `SpritePoses`는 한 개 이상의 포즈를 반복하고 각 포즈의 `centerX`와 `baseline`을 같은 관절에 맞춥니다. 재생 길이는 포즈의 `frames` 또는 공통 `hold`(기본 3)로 지정합니다. 두 값의 단위는 프레임입니다.
 - 글꼴: `googleFont('Family Name', {weights})`가 Google Fonts의 어떤 패밀리든 필요한 굵기만 불러옵니다. 없는 패밀리는 대체 글꼴로 남고, 렌더는 글꼴 로드가 끝난 뒤에 프레임을 캡처합니다.
 - 수학: `interpolate`, `spring`(`durationInFrames`, `durationRestThreshold`, `reverse`, `delay`, `overshootClamping` 포함), `measureSpring`, 주요 `Easing`, `random`(기준 엔진 4.0.537과 같은 값)
 - 시퀀스 타이밍: `Sequence`의 `playbackRate`, `trimBefore`, `freeze`. `premountFor`/`postmountFor`는 받아들이지만 아무 일도 하지 않습니다. 이 엔진에는 미리 올려 둘 미디어가 없고 프레임 출력은 같기 때문입니다.

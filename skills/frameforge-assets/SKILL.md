@@ -30,11 +30,13 @@ frameforge raster-sheet films/stall/originals/vendor.png stall/vendor \
   --grid 4x2 --background public/assets/host/stall/alley.png
 ```
 
-The output folder in this example is `public/assets/host/stall/vendor/`. Pick a new folder for each cut. Use `--alpha` to reject faint noise and `--padding` to leave room at crop edges. Transparent pixels show whether a layer can be composited. A painted checkerboard is opaque.
+The output folder in this example is `public/assets/host/stall/vendor/`. Pick a new folder for each cut. Use `--alpha` to reject faint noise and `--padding` to leave room at crop edges. If a crop warns about a soft alpha edge, lower the threshold, add padding, or adjust the grid and check the preview. Transparent pixels show whether a layer can be composited. A painted checkerboard is opaque.
 
 ## Use the project paths and animate
 
 Set each host asset's `file` to a **project-relative** path in the film's `assets.json`, for example `{"name":"head","intent":"vendor head","source":"host","file":"public/assets/host/stall/vendor/piece-01.png"}`. Run `frameforge art <slug>` or MCP `art` and read the returned URL. In TSX pass the path **relative to public/** to `staticFile`, for example `staticFile("assets/host/stall/vendor/piece-01.png")`. The resolver writes its manifest under `public/assets/generated/<slug>/`. The host PNG stays at its declared path.
+
+Import `Sprite`, `SpriteJoint`, and `SpritePoses` from `frameforge`. Place them in a DOM layer alongside the kit SVG. For a full-frame 1440×810 viewBox in a 1920×1080 composition, multiply SVG positions by 4/3 to place a sprite at the same point in composition pixels. If the aspect ratios differ, include the SVG's letterbox offset.
 
 Start with the crop dimensions and place the pivot at the overlapping joint. Nest the forearm under the upper arm at the elbow. Put a hand prop under the forearm so it moves with the hand. Use `SpriteJoint` when a joint has children and no image of its own. Use a negative scale to mirror a piece when that fits its lighting and shape.
 

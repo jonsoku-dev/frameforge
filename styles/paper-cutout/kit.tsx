@@ -119,7 +119,7 @@ export function PaperWake({x, y, fill, scale = 1}: {x: number; y: number; fill: 
 }
 
 /** rise는 종이 레이어 안착 진행도, travel은 duration초 동안 이동한 비율 0–1, bob은 피사체의 흔들림 값.
- * @example paperDrift({frame, fps, duration: 8, intensity: 1})
+ * @example paperDrift({frame, fps, duration: 8, intensity: 1}).bob
  */
 export function paperDrift({frame, fps, duration, intensity}: {frame: number; fps: number; duration: number; intensity: number}) {
   const time = frame / fps;

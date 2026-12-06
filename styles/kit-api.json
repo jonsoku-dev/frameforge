@@ -1211,7 +1211,7 @@
     "paperDrift": {
       "description": "rise는 종이 레이어 안착 진행도, travel은 duration초 동안 이동한 비율 0–1, bob은 피사체의 흔들림 값.",
       "call": "object",
-      "example": "paperDrift({frame, fps, duration: 8, intensity: 1})",
+      "example": "paperDrift({frame, fps, duration: 8, intensity: 1}).bob",
       "returns": "{ rise: number; travel: number; bob: number; }",
       "args": [
         {

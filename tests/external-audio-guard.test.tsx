@@ -42,7 +42,7 @@ test('Vite absolute paths retain POSIX roots and Windows drive letters', () => {
   assert.equal(viteFsPath('/@fs//server/share/audio.wav'), '//server/share/audio.wav');
 });
 
-test('outside project Vite cannot fall through to shared generated audio', {timeout: 60000}, async () => {
+test('outside project Vite cannot fall through to shared generated audio', {timeout: 60000}, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-audio-http-'));
   const generated = join(engine, 'public/audio/generated'); mkdirSync(generated, {recursive: true});
   const shared = mkdtempSync(join(generated, 'guard-')), slug = basename(shared);
@@ -182,6 +182,12 @@ syncBuiltinESMExports();`);
       assert.ok(encodeArgs([], [], 30, 1, clip(`/${mediaName}`), 'out.mp4').includes(realpathSync.native(join(temp, 'public', mediaName))));
       if (engine.startsWith('/')) {
         assert.throws(() => encodeArgs([], [], 30, 1, clip(engineMedia), 'out.mp4'), /Audio src must use a project public URL/);
+        const aliasRoot = mkdtempSync(join(tmpdir(), 'ff-audio-alias-'));
+        t.after(() => rmSync(aliasRoot, {recursive: true, force: true}));
+        const projectAlias = join(aliasRoot, 'project');
+        symlinkSync(temp, projectAlias, 'dir');
+        assert.throws(() => encodeArgs([], [], 30, 1, clip(join(projectAlias, 'public', mediaName)), 'out.mp4'),
+          /Audio src must use a project public URL/);
       }
       assert.throws(() => encodeArgs([], [], 30, 1, clip('/unsupported.unknown'), 'out.mp4'), /Unsupported project media format/);
       // Direct rejectSharedAudio, encodeArgs, and projectPublicMedia matrix for case, Unicode, alias, and canonical variants.

@@ -568,4 +568,7 @@ if __name__ == '__main__':  # self-check: python3 scripts/assets/art.py --self-c
         fail('art.py', 'usage: art.py <assets.json> [...] | --self-check')
     else:
         for path in args:
-            generate(path)
+            try:
+                generate(path)
+            except (ValueError, OSError, ET.ParseError) as error:
+                fail(path, str(error))

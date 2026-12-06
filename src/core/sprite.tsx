@@ -1,5 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react';
 import {useCurrentFrame} from './index';
+import {positive} from './math';
 
 export type SpriteImage = {
   src: string;
@@ -31,6 +32,8 @@ export function Sprite({image, alt = '', style, children, ...joint}: JointProps 
   style?: CSSProperties;
 }) {
   const {src, width, height, pivot = {x: width / 2, y: height / 2}} = image;
+  positive(width, 'Sprite image width');
+  positive(height, 'Sprite image height');
   return <SpriteJoint {...joint}>
     <img src={src} alt={alt} draggable={false} style={{...style, position: 'absolute',
       left: -pivot.x, top: -pivot.y, width, height}} />
@@ -54,6 +57,7 @@ export function SpritePoses({poses, hold = 3, start = 0, ...joint}: JointProps &
   style?: CSSProperties;
 }) {
   const frame = useCurrentFrame();
+  if (poses.length === 0) throw new Error('SpritePoses requires at least one pose.');
   const ends = poses.map(({frames = hold}) => {
     if (!(Number.isSafeInteger(frames) && frames > 0)) throw new Error('Sprite pose holds must be positive integer frames.');
     return frames;

@@ -24,7 +24,7 @@ frameforge seam-check out.mp4.motion.json --prompt films/demo-spot/prompt.md
 frameforge mcp --project ~/my-films             # MCP 서버(stdio). --http --port 4319는 http://127.0.0.1:4319/mcp, --allow-host는 터널 호스트 허용
 ```
 
-`raster-sheet`는 CLI에서 실행합니다. 자른 조각과 매니페스트는 프로젝트의 `public/assets/host/<output>/`에 저장됩니다.
+`raster-sheet`는 CLI에서 실행합니다. 자른 조각과 매니페스트는 프로젝트의 `public/assets/host/<output>/`에 저장됩니다. 자르기 경계가 반투명 가장자리를 가로지르면 해당 조각 이름을 경고에 표시합니다. `--alpha`, `--padding` 또는 격자를 조정한 뒤 미리보기를 확인하세요.
 
 ## 스타일 카탈로그
 
