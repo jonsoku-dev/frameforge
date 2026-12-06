@@ -5,7 +5,7 @@
 - Grammar: use a continuous morph, joined scenes, or a deliberate cut when it communicates the change. Continuity can come from a form, position, direction, color or meaning; it need not be the same object.
 - Retargeted values: `springTrack({frame, fps, from, keys: [{at, to}], config})` sums one spring per change, so a value that moves on every beat stays a pure function of the frame. Stretchy indicators: leading and trailing edges on different springs.
 - When motion blur serves the shot, `<CameraMotionBlur shutterAngle={180} samples={4}>` is an option; keep `MotionProbe` and `Audio` outside it (frozen copies report nothing).
-- Glyph rise masks: use `blockMask` and `MASK_DROP` from `@/blocks` (0.1em above, 0.4em below, 0.3em beside each glyph, layout height unchanged), spaces as `'\u00A0'`. A clip fails the render with the block's name and the fix.
+- Glyph rise masks: use `blockMask` and `MASK_DROP` from `@/blocks` (0.1em above, 0.4em below, 0.3em beside each glyph, layout height unchanged), spaces as `'\u00A0'`. The render records clipping and continues. `check` reports unmarked clipping as FAIL with the block name and a repair hint.
 - Preserve meaningful readable text during its reading interval; entrance and exit motion must not obscure that interval. `GlyphRise`, `Typewriter` and `ZoomSwap` are options, not the only allowed choreography. Inspect the actual glyphs and settled words.
 - Use the diagnostic size and margin guidance as a starting point, then inspect at delivery size. Report actual audit findings and any deliberate conflict; do not treat a percentage as proof of legibility or composition quality.
 - Shape the opening for the requested mood and information; inspect it at delivery size.
