@@ -189,6 +189,7 @@ export function noteFinding(audit, finding, frame) {
   const key = JSON.stringify([finding.code, finding.text, finding.side, finding.block]);
   const seen = audit.get(key);
   if (seen) {
+    if (textClip(finding)) seen.px = Math.max(seen.px, finding.px);
     if (seen.at.at(-1) !== frame) { seen.frames++; seen.at.push(frame); }
   } else audit.set(key, {frame, frames: 1, at: [frame], ...finding});
 }
@@ -214,8 +215,9 @@ export function persistentFindings(audit, {fps, total, sheet, lastFrame, include
       const clippedAtLastFrame = includesLastFrame ? frames.at(-1) === lastFrame : null;
       const ending = clippedAtLastFrame === null ? 'not rendered' : clippedAtLastFrame ? 'clipped' : 'clear';
       const allowed = item.code === 'allowed_text_clipped';
+      const fix = allowed ? '' : `. Max overflow ${item.px}px. Fix: ${item.block ? 'widen the block mask or choose a font that fits' : 'widen the mask or move the text inside the frame'}.`;
       return {...item, frame: frames[0], frames: frames.length, status: allowed ? 'INFO' : 'FAIL', clippedAtLastFrame,
-        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: ${allowed ? 'allowed' : 'unmarked'} clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}`};
+        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: ${allowed ? 'allowed' : 'unmarked'} clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}${fix}`};
     });
 }
 

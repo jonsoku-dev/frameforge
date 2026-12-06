@@ -210,7 +210,8 @@ test('render and check report every allowed text clip, including the final frame
     const clip = audit.find((item: {code: string}) => item.code === (unmarked ? 'text_clipped' : 'allowed_text_clipped'));
     assert.equal(clip.status, unmarked ? 'FAIL' : 'INFO');
     assert.equal(clip.clippedAtLastFrame, ending === 'clipped');
-    assert.match(clip.message, new RegExp(`frames ${range}; final frame 11: ${ending}$`));
+    assert.match(clip.message, new RegExp(`frames ${range}; final frame 11: ${ending}(?:\\.|$)`));
+    if (unmarked) assert.match(clip.message, /Max overflow [\d.]+px\. Fix: widen the mask/);
     const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', join(out, `${mode}.mp4`), '--json'], {cwd: ENGINE, encoding: 'utf8', env});
     const rows = JSON.parse(check.stdout);
     assert.deepEqual(rows.find((row: {check: string}) => row.check === 'text-clip'), {check: 'text-clip', status: clip.status, detail: clip.message});
