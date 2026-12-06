@@ -92,6 +92,8 @@ test('the render master preserves quiet sections, reports peak-limited gain, and
   const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], output, 0, AUDIO.aac);
   assert.equal(master?.status, 'PEAK_LIMITED');
   assert.equal(master.targetLufs, -14);
+  assert.ok(master.outputLufs < -15);
+  assert.match(master.reason, /Gain was capped/);
   assert.ok(master.gainDb < master.targetLufs - master.inputLufs);
   assert.ok(Math.abs(master.inputTruePeakDbtp + master.gainDb - 3) < 0.02);
   const pcm = ff('-i', output, '-map', '0:a', '-f', 'f32le', '-');
@@ -115,6 +117,20 @@ test('the render master preserves quiet sections, reports peak-limited gain, and
     const peak = /Peak:\s+(-?\d+\.\d+) dBFS/.exec(probe.stderr.split('True peak:').at(-1) ?? '');
     assert.ok(peak && Number(peak[1]) <= -1, probe.stderr);
   }
+});
+
+test('the render master warns about a measured loudness miss even when gain was not capped', async t => {
+  const folder = mkdtempSync(join(process.cwd(), 'public', '_transients-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const source = join(folder, 'bed.wav'), video = join(folder, 'video.mp4'), output = join(folder, 'out.mp4');
+  const ff = (...args: string[]) => execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-v', 'error', ...args]);
+  ff('-f', 'lavfi', '-i', 'aevalsrc=0.15*sin(2*PI*220*t)+0.96*sin(2*PI*500*t)*lt(mod(t\\,0.5)\\,0.005):s=48000:d=8', '-ac', '2', source);
+  ff('-f', 'lavfi', '-i', 'color=s=64x64:r=30:d=8', '-c:v', 'libx264', video);
+  const segment = {clip: {src: `/${basename(folder)}/bed.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 239};
+  const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30, 240, [segment], output, 0, AUDIO.aac);
+  assert.equal(master?.status, 'TARGET_MISSED');
+  assert.ok(master.outputLufs < -15);
+  assert.match(master.reason, /true-peak limiter/);
 });
 
 test('frame-check fails a picture frozen over 1 s outside the final hold, a still end, a blank transition frame run, counts a slow drift as motion, and takes --hold', () => {

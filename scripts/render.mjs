@@ -159,17 +159,30 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
 }
 
 export async function encodeMixed(video, encode, fps, count, segments, output, offset, audio) {
-  let gainDb = 0, audioMaster;
-  if (segments.length && audio.length) {
-    const {inputI, inputTp} = parseLoudnorm(await run(ffmpegPath(), encodeArgs([], [], fps, count, segments, output, offset, audio, null)));
-    // Below the loudness gate (including digital silence), default to unity gain.
-    const targetGain = Number.isFinite(inputI) ? audioTarget.I - inputI : 0;
-    const gainCap = Number.isFinite(inputTp) ? limiterCeiling(audio) - inputTp + maxLimiterReduction : Infinity;
-    gainDb = Math.min(targetGain, gainCap);
-    if (gainDb < targetGain) audioMaster = {status: 'PEAK_LIMITED', targetLufs: audioTarget.I, inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: inputTp, gainDb: Number(gainDb.toFixed(2))};
+  if (!segments.length || !audio.length) {
+    await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio));
+    return;
   }
+  const {inputI, inputTp} = parseLoudnorm(await run(ffmpegPath(), encodeArgs([], [], fps, count, segments, output, offset, audio, null)));
+  // Below the loudness gate (including digital silence), default to unity gain.
+  const targetGain = Number.isFinite(inputI) ? audioTarget.I - inputI : 0;
+  const ceiling = limiterCeiling(audio);
+  const gainCap = Number.isFinite(inputTp) ? ceiling - inputTp + maxLimiterReduction : Infinity;
+  const gainDb = Math.min(targetGain, gainCap);
   await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio, gainDb));
-  return audioMaster;
+  const {inputI: measured} = parseLoudnorm(await run(ffmpegPath(), [
+    '-hide_banner', '-nostats', '-i', output, '-map', '0:a:0', '-af', 'loudnorm=print_format=json', '-f', 'null', '-',
+  ]));
+  const outputLufs = Number.isFinite(measured) ? measured : null;
+  const peakLimited = gainDb < targetGain;
+  if (!peakLimited && outputLufs !== null && Math.abs(outputLufs - audioTarget.I) <= 1) return;
+  const reason = outputLufs === null ? 'The encoded mix is below the loudness gate.'
+    : peakLimited ? `Gain was capped to keep limiter reduction within ${maxLimiterReduction} dB.`
+    : inputTp + gainDb > ceiling ? `The true-peak limiter used a ${ceiling} dBTP ceiling, including any codec headroom.`
+    : 'The measured encoded mix fell outside the loudness tolerance.';
+  return {status: peakLimited ? 'PEAK_LIMITED' : 'TARGET_MISSED', targetLufs: audioTarget.I, outputLufs,
+    inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: Number.isFinite(inputTp) ? inputTp : null,
+    gainDb: Number(gainDb.toFixed(2)), reason};
 }
 /** Adds a finding to the audit with its first frame, count and observed frames. */
 export function noteFinding(audit, finding, frame) {
