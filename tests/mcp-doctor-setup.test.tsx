@@ -49,7 +49,7 @@ function makeMinimalEngine(dest: string, {includeSource = false} = {}) {
     'scripts/lint.mjs',
     'scripts/text-clip-audit.mjs',
     'mcpb/server/index.mjs',
-    ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs', 'scripts/audio-guard.mjs'] : []),
+    ...(includeSource ? ['mcp/server.mjs', 'mcp/doctor.mjs', 'mcp/video-frames.mjs', 'scripts/audio-guard.mjs', 'scripts/render-audio-target.json'] : []),
   ];
   for (const rel of files) {
     cpSync(join(ENGINE, rel), join(dest, rel), {recursive: true});

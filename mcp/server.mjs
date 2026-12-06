@@ -11,6 +11,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {z} from 'zod';
 import {inspectMediaInfo, inspectVideoFrames, resolveProjectMp4} from './video-frames.mjs';
+import audioTarget from '../scripts/render-audio-target.json' with {type: 'json'};
 import {getStyle, listStyles} from '../styles/catalog.mjs';
 import {checkNodeModules, runDoctor} from './doctor.mjs';
 
@@ -360,7 +361,7 @@ export function buildServer(state) {
       ...images.map(({data}) => ({type: 'image', data: data.toString('base64'), mimeType: 'image/png'})),
     ], isError: false};
   });
-  tool('media_info', 'Inspect stream metadata (codecs, resolution, frame counts, duration, audio channels and sample rate) and audio loudness/silence measurements (integrated LUFS, true peak dBTP, mean/max dB and silent segments) of an existing project-local MP4 (POSIX only). Returns source SHA-256 and refuses paths outside the project, .., and symlinks. Reports audio presence and volume only; it does not establish musical mood, rhythm, synchronization, or perceptual listening.', {
+  tool('media_info', `Inspect stream metadata (codecs, resolution, frame counts, duration, audio channels and sample rate) and audio loudness/silence measurements (integrated LUFS, true peak dBTP, mean/max dB and silent segments) of an existing project-local MP4 (POSIX only). Returns source SHA-256 and refuses paths outside the project, .., and symlinks. The default render mix targets ${audioTarget.I} LUFS; this tool measures the saved file. Reports audio presence and volume only; it does not establish musical mood, rhythm, synchronization, or perceptual listening.`, {
     video: z.string().describe('Existing MP4 path inside the project; symlink paths are refused'),
     project: projectArg,
   }, ro, async ({video, project}, extra) => {
