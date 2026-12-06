@@ -161,12 +161,12 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
     try {
       const {audit} = JSON.parse(readFileSync(motion, 'utf8'));
       for (const finding of Array.isArray(audit) ? audit : []) {
-        if (finding?.code === 'allowed_text_clipped' && typeof finding.message === 'string') {
+        if (['allowed_text_clipped', 'text_clipped'].includes(finding?.code) && typeof finding.message === 'string') {
           // Older motion sidecars include the full range list in both fields.
           const detail = Array.isArray(finding.frameRanges)
             ? finding.message.replace(/(allowed clipping at frames )[\d, -]+(?=; final frame \d+:)/, (_, prefix) => prefix + summarizeClipRanges(finding.frameRanges))
             : finding.message;
-          rows.push({check: 'text-clip', status: 'INFO', detail});
+          rows.push({check: 'text-clip', status: finding.code === 'text_clipped' ? 'FAIL' : 'INFO', detail});
         }
       }
     } catch (error) {

@@ -178,10 +178,12 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
     const mp4 = join(out, 'kit.mp4');
     const render = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'examples/samples/kit-launch/entry.tsx', 'KitLaunch', mp4, '--frame-range', '0-29'], {cwd: ENGINE, encoding: 'utf8', env});
     assert.equal(render.status, 0, render.stderr);
-    assert.ok(!render.stdout.includes('{"audit"'), `kit-launch should audit clean: ${render.stdout}`);
+    const kitAudit = JSON.parse(render.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit;
+    assert.ok(kitAudit.length > 0 && kitAudit.every((item: {code: string}) => item.code === 'allowed_text_clipped'), render.stdout);
     const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4, '--film', 'kit-launch', '--json'], {cwd: ENGINE, encoding: 'utf8', env});
     const rows = JSON.parse(check.stdout) as {check: string; status: string; detail: string}[];
-    assert.deepEqual(rows.map(row => row.check), ['frame-check', 'flash-check', 'seam-check']);
+    assert.deepEqual(rows.slice(0, 3).map(row => row.check), ['frame-check', 'flash-check', 'seam-check']);
+    assert.ok(rows.slice(3).every(row => row.check === 'text-clip' && row.status === 'INFO'));
     assert.equal(rows[0]!.status, 'PASS'); assert.equal(rows[1]!.status, 'PASS');
     assert.ok(['PASS', 'INFO', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
     assert.equal(check.status, rows.some(row => row.status === 'FAIL') ? 1 : 0);
@@ -191,7 +193,7 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
   } finally { rmSync(out, {recursive: true, force: true}); }
 });
 
-test('render and check report every allowed text clip, including the final frame, and reject unmarked clips', {timeout: 120000}, t => {
+test('render and check report every allowed text clip, including the final frame, without aborting on unmarked clips', {timeout: 120000}, t => {
   const out = mkdtempSync(join(tmpdir(), 'ff-clip-'));
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const env = {...process.env, FRAMEFORGE_PORT: PORT};
@@ -200,22 +202,27 @@ test('render and check report every allowed text clip, including the final frame
     JSON.stringify({mode}),
   ], {cwd: ENGINE, encoding: 'utf8', env});
 
-  for (const [mode, range, ending] of [['moving', '0-3', 'clear'], ['stationary', '0-11', 'clipped'], ['last', '11', 'clipped']]) {
+  for (const [mode, range, ending] of [['moving', '0-3', 'clear'], ['stationary', '0-11', 'clipped'], ['last', '11', 'clipped'], ['unmarked', '0-11', 'clipped'], ['unmarked-last', '11', 'clipped']]) {
     const result = render(mode!);
     assert.equal(result.status, 0, result.stderr);
     const audit = JSON.parse(result.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit;
-    const clip = audit.find((item: {code: string}) => item.code === 'allowed_text_clipped');
-    assert.equal(clip.status, 'INFO');
+    const unmarked = mode!.startsWith('unmarked');
+    const clip = audit.find((item: {code: string}) => item.code === (unmarked ? 'text_clipped' : 'allowed_text_clipped'));
+    assert.equal(clip.status, unmarked ? 'FAIL' : 'INFO');
     assert.equal(clip.clippedAtLastFrame, ending === 'clipped');
     assert.match(clip.message, new RegExp(`frames ${range}; final frame 11: ${ending}$`));
     const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', join(out, `${mode}.mp4`), '--json'], {cwd: ENGINE, encoding: 'utf8', env});
     const rows = JSON.parse(check.stdout);
-    assert.deepEqual(rows.find((row: {check: string}) => row.check === 'text-clip'), {check: 'text-clip', status: 'INFO', detail: clip.message});
+    assert.deepEqual(rows.find((row: {check: string}) => row.check === 'text-clip'), {check: 'text-clip', status: clip.status, detail: clip.message});
+    assert.equal(check.status, unmarked ? 1 : 0);
   }
-  const result = render('unmarked');
-  assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /Clipped text: "CLIPPED TEXT" left .*For intentional clipping/);
-  assert.ok(!existsSync(join(out, 'unmarked.mp4')));
+  const still = spawnSync(process.execPath, [
+    join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'Clipping', join(out, 'still') + '/',
+    JSON.stringify({mode: 'unmarked-last'}), '--frame-range', '11-11',
+  ], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(still.status, 0, still.stderr);
+  assert.match(still.stdout, /"code":"text_clipped","status":"FAIL","clippedAtLastFrame":true/);
+  assert.ok(existsSync(join(out, 'still/00011.png')));
 });
 
 test('real HLS render: a 30-frame playlist with a supplied WAV of h264 + aac with its one segment published beside it by bare name', {timeout: 240000}, () => {

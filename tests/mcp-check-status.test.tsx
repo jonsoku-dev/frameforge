@@ -52,6 +52,15 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
       check: 'text-clip', status: 'INFO', detail: '"LABEL" left: allowed clipping at frames 0, 2, 4, 6, 8 (6 ranges total); final frame 59: clipped',
     });
 
+    const unmarked = await check({...clean, audit: [{
+      code: 'text_clipped', message: '"LABEL" left: unmarked clipping at frames 59; final frame 59: clipped',
+    }]}, 'Cuts: 30\n');
+    assert.equal(unmarked.result.isError, true);
+    assert.equal(unmarked.value.noFailures, false);
+    assert.deepEqual(unmarked.value.rows.find(row => row.check === 'text-clip'), {
+      check: 'text-clip', status: 'FAIL', detail: '"LABEL" left: unmarked clipping at frames 59; final frame 59: clipped',
+    });
+
     const noCuts = await check({...clean, samples: []}, 'Cuts: none\n');
     assert.equal(noCuts.result.isError, false);
     assert.equal(noCuts.value.pass, false, 'an intentional no-cuts skip is not a measured pass');

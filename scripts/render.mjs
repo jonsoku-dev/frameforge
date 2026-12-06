@@ -1,4 +1,4 @@
-import {existsSync, constants, openSync, closeSync, readSync, fstatSync, mkdtempSync} from 'node:fs';
+import {existsSync, constants, statSync, openSync, closeSync, readSync, fstatSync, mkdtempSync} from 'node:fs';
 import {mkdir, mkdtemp, rm, link, copyFile, readdir, readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {once} from 'node:events';
@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity, viteFsPath} from './audio-guard.mjs';
 import {parseLoudnorm} from './silence-detect.mjs';
 import {summarizeClipRanges} from './text-clip-audit.mjs';
 import audioTarget from './render-audio-target.json' with {type: 'json'};
@@ -81,14 +81,31 @@ export function videoArgs({codec, pixFmt, crf, gifFps, transparent}, count, size
 }
 /** Resolve a public media path for render audio inputs via the shared generated-asset policy before falling back to project/engine public/. */
 function resolveRenderPublicMedia(src) {
+  const path = decodeURIComponent(src.split(/[?#]/, 1)[0]);
+  const publicDirectory = join(project, 'public');
+  const engineFile = resolve(publicDirectory, '.' + path);
+  const external = externalProject(project);
+  const root = external ? projectRoot(project) : project;
+  const missing = () => new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);
+  if (external && /^\/+@fs\//i.test(path)) {
+    rejectEngineGeneratedMedia(project, resolve(viteFsPath(path.replace(/^\/+/, '/'))));
+    throw missing();
+  }
   const asset = resolveGeneratedAsset(project, src, {allowedTypes: PROJECT_MEDIA_TYPES});
-  if (asset) return asset.file;
+  if (asset) {
+    if (!asset.file) throw missing();
+    return asset.file;
+  }
   const projectFile = projectPublicMedia(project, src);
   if (projectFile) return projectFile;
-  const publicDirectory = join(project, 'public');
-  const engineFile = resolve(publicDirectory, '.' + decodeURIComponent(src.split(/[?#]/, 1)[0] ?? ''));
+  if (external && /^\/+public\/+audio(?:\/|$)/i.test(path)) {
+    rejectEngineGeneratedMedia(project, resolve(project, '.' + path));
+  }
+  // External /audio URLs name project files. Never look for their engine namesakes.
+  if (external && /^\/+audio(?:\/|$)/i.test(path)) throw missing();
   rejectEngineGeneratedMedia(project, engineFile);
-  return isWithinEntity(publicDirectory, engineFile) && existsSync(engineFile) ? engineFile : null;
+  if (!isWithinEntity(publicDirectory, engineFile) || !statSync(engineFile, {throwIfNoEntry: false})?.isFile()) throw missing();
+  return engineFile;
 }
 
 // Lossy codecs can raise peaks after the limiter.
@@ -167,12 +184,14 @@ export function noteFinding(audit, finding, frame) {
 /** The longest run of consecutive frames in `at` (any order; parallel chunks note frames out of order). */
 const longestRun = at => { let best = 0, run = 0, last = NaN; for (const f of [...at].sort((a, b) => a - b)) { run = f === last + 1 ? run + 1 : 1; best = Math.max(best, run); last = f; } return best; };
 
-/** Allowed text clips are always reported. Other findings use the layout persistence thresholds. */
+const textClip = item => item.code === 'allowed_text_clipped' || item.code === 'text_clipped';
+
+/** Text clips are always reported. Other findings use the layout persistence thresholds. */
 export function persistentFindings(audit, {fps, total, sheet, lastFrame, includesLastFrame}) {
   const persist = sheet ? 1 : Math.min(total, Math.ceil(fps * 0.3));
-  return [...audit.values()].filter(item => item.code === 'allowed_text_clipped' || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
+  return [...audit.values()].filter(item => textClip(item) || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
     .map(({at, ...item}) => {
-      if (item.code !== 'allowed_text_clipped') return {...item, status: 'INFO'};
+      if (!textClip(item)) return {...item, status: 'INFO'};
       const frames = [...new Set(at)].sort((a, b) => a - b);
       const frameRanges = [];
       for (const frame of frames) {
@@ -182,8 +201,9 @@ export function persistentFindings(audit, {fps, total, sheet, lastFrame, include
       }
       const clippedAtLastFrame = includesLastFrame ? frames.at(-1) === lastFrame : null;
       const ending = clippedAtLastFrame === null ? 'not rendered' : clippedAtLastFrame ? 'clipped' : 'clear';
-      return {...item, frame: frames[0], frames: frames.length, status: 'INFO', clippedAtLastFrame,
-        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: allowed clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}`};
+      const allowed = item.code === 'allowed_text_clipped';
+      return {...item, frame: frames[0], frames: frames.length, status: allowed ? 'INFO' : 'FAIL', clippedAtLastFrame,
+        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: ${allowed ? 'allowed' : 'unmarked'} clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}`};
     });
 }
 
@@ -540,13 +560,13 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     }
     const lastFrame = selected.durationInFrames - 1;
     const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames, lastFrame, includesLastFrame: wanted.includes(lastFrame)});
-    const allowedTextClips = findings.filter(item => item.code === 'allowed_text_clipped');
+    const textClips = findings.filter(textClip);
     if (!frames) {
       // Motion probes are collected on one page, so the first page walks the other chunks' frames without capturing.
       for (const frame of wanted.slice(chunks[0].end - from + 1)) await renderFrame(lead, id, frame, inputProps);
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], ...(allowedTextClips.length ? {audit: allowedTextClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], ...(textClips.length ? {audit: textClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
     }
     if (findings.length) console.log(JSON.stringify({audit: findings}));
     await mkdir(outDir, {recursive: true});
@@ -628,7 +648,7 @@ Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b
 --transparent renders over a clear page and keeps alpha (webm yuva420p, mov yuva444p10le, gif palette, png rgba; an error for h264). --scale S multiplies the output size (device scale factor; width and height must stay integers, even for h264 and vp9).
 --frames writes a PNG contact sheet of those frames instead of a video. --frame-range renders an inclusive range; --concurrency N splits it across N Chromes (chunks of at least 2 s; gif, m3u8 and PNG sequences render in one chunk); --pipe streams frames to ffmpeg instead of writing PNGs; --check-idempotent compares two captures of the first, middle and last output frames. --idempotent-frames selects output frames to check instead and requires --check-idempotent. The result lists the tested frames; untested frames are not checked.
 --audio-snapshot and --audio-snapshot-manifest use a project-local PCM WAV full mix in a partial --frame-range; they require audio output and disable automatic asset generation. The source's semantic match to the current composition is not verified.
-Render reports allowed text clipping and persistent layout findings as INFO in {"audit": [...]}. Layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) have a threshold of 0.3 s (one run for text outside the safe area). A corner_hud must be present for more than half the frames (mark an intended HUD with data-hud="allow"). A video render writes <output>.motion.json for seam-check and text-clip reporting. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
+Render audits unmarked text clips as FAIL, and marked clips and persistent layout findings as INFO in {"audit": [...]}. Layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) have a threshold of 0.3 s (one run for text outside the safe area). A corner_hud must be present for more than half the frames (mark an intended HUD with data-hud="allow"). A video render writes <output>.motion.json for seam-check and text-clip reporting. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
     return;
   }
   if (frames) requireContactSheetFile(output);

@@ -13,6 +13,7 @@ import {BentoBars, BentoCard} from '../styles/bento-dashboard/kit';
 import {PaperLayer, PaperTerrain, StyleCanvas as PaperCanvas} from '../styles/paper-cutout/kit';
 import {buildStyleKitApi} from '../scripts/style-kit-api.mjs';
 
+const styleCli = (...args: string[]) => execFileSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'style', ...args], {encoding: 'utf8'});
 const label = z.string().trim().min(1);
 const range = z.object({min: z.number(), default: z.number(), max: z.number()})
   .refine(({min, default: value, max}) => min <= value && value <= max);
@@ -57,7 +58,7 @@ test('style kit controls reach the SVG palette, parallax and chart labels', () =
 
 test('style folders satisfy the catalog schema and resolve through the CLI by ID, number and name', async () => {
   const root = join(ENGINE, 'styles');
-  const cli = (...args: string[]) => execFileSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'style', ...args], {encoding: 'utf8'});
+  const cli = styleCli;
   const entries = readdirSync(root, {withFileTypes: true}).filter(entry => entry.isDirectory());
   const listed = JSON.parse(cli('list'));
   const ids = new Set<string>();
@@ -99,6 +100,50 @@ test('style folders satisfy the catalog schema and resolve through the CLI by ID
   const glow = JSON.parse(cli('get', 'glow-sketch')).kit.exports;
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'width'), {name: 'width', type: 'number', optional: true, default: '2'});
   assert.deepEqual(glow.NeonTrace.args.find((arg: {name: string}) => arg.name === 'intensity'), {name: 'intensity', type: 'number', optional: true, default: '1'});
+});
+
+test('every expression from style get renders in Chrome across all three kits', {timeout: 120000}, t => {
+  const project = mkdtempSync(join(tmpdir(), 'ff-kit-expressions-'));
+  t.after(() => rmSync(project, {recursive: true, force: true}));
+  writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'films'}));
+  const entries = z.array(z.object({id: label})).parse(JSON.parse(styleCli('list')));
+  assert.equal(entries.length, 3);
+  for (const {id} of entries) {
+    const {importPath, exports} = z.object({
+      importPath: label,
+      exports: z.record(label, z.object({call: z.enum(['jsx', 'object', 'property']), example: label})),
+    }).parse(JSON.parse(styleCli('get', id)).kit);
+    const jsx: string[] = [];
+    const values: string[] = [];
+    for (const [name, {call, example}] of Object.entries(exports)) {
+      if (name === 'StyleCanvas') jsx.unshift(example);
+      else if (call === 'jsx') jsx.push(example);
+      else values.push(`[${JSON.stringify(name)}, ${example}]`);
+    }
+    const entry = join(project, `${id}.tsx`);
+    const group = id === 'bento-dashboard' ? 'div' : 'svg';
+    writeFileSync(entry, `import {Composition, registerRoot, useCurrentFrame, useVideoConfig} from 'frameforge';
+import {${Object.keys(exports).join(', ')}} from '${importPath}';
+function Scene() {
+  const frame = useCurrentFrame();
+  const {fps, durationInFrames} = useVideoConfig();
+  for (const [name, result] of [${values.join(', ')}]) {
+    const fields = typeof result === 'object' ? Object.values(result) : [result];
+    if (!fields.length || fields.some(field => !(typeof field === 'string' || Number.isFinite(field)))) {
+      throw new Error(name + ' returned an invalid example value');
+    }
+  }
+  return <>${jsx[0]}<${group}>${jsx.slice(1).join('')}</${group}></>;
+}
+registerRoot(() => <Composition id="Examples" component={Scene} width={1440} height={810} fps={30} durationInFrames={240} />);
+`);
+    const render = spawnSync(process.execPath, [
+      join(ENGINE, 'scripts/render.mjs'), entry, 'Examples', join(project, `${id}.png`), '--frames', '36', '--scale', '.5',
+    ], {encoding: 'utf8', env: {...process.env, FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: process.env.FRAMEFORGE_PORT ?? '4458'}});
+    assert.equal(render.status, 0, `${id}: ${render.stdout}\n${render.stderr}`);
+    assert.equal(readFileSync(join(project, `${id}.png`)).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    t.diagnostic(`${id}: rendered ${Object.keys(exports).length} published expressions`);
+  }
 });
 
 test('style kits report the allowed values for each invalid enum', () => {

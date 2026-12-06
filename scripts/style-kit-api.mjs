@@ -40,6 +40,8 @@ export function buildStyleKitApi(engine) {
       const name = symbol.getName();
       const description = ts.displayPartsToString(symbol.getDocumentationComment(checker));
       if (!description || description.includes('\n')) throw new Error(`${id}/${name} needs a one-line JSDoc description.`);
+      const example = ts.displayPartsToString(symbol.getJsDocTags(checker).find(tag => tag.name === 'example')?.text ?? []);
+      if (!example) throw new Error(`${id}/${name} needs a working @example expression.`);
       if (declaration && ts.isFunctionDeclaration(declaration) && declaration.parameters.length === 1 && ts.isObjectBindingPattern(declaration.parameters[0].name)) {
         const parameter = declaration.parameters[0];
         const inheritedDefaults = bindings(parameter).some(binding => binding.dotDotDotToken);
@@ -54,10 +56,12 @@ export function buildStyleKitApi(engine) {
           const value = defaultFor(argName, parameter) ?? (inheritedDefaults ? defaultFor(argName, declaringParameter(property)) : undefined);
           return {name: argName, type, optional, ...(optional ? {default: value ?? 'undefined'} : {})};
         });
-        return [name, {description, args}];
+        const returns = typeText(checker.getReturnTypeOfSignature(checker.getSignatureFromDeclaration(declaration)));
+        const call = /^[A-Z]/.test(name) ? 'jsx' : 'object';
+        return [name, {description, call, example, returns, args}];
       }
       if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isObjectLiteralExpression(declaration.initializer)) {
-        return [name, {description, args: [], properties: checker.getPropertiesOfType(checker.getTypeAtLocation(declaration)).map(property => property.getName())}];
+        return [name, {description, call: 'property', example, args: [], properties: checker.getPropertiesOfType(checker.getTypeAtLocation(declaration)).map(property => property.getName())}];
       }
       throw new Error(`Unsupported style kit export: ${id}/${name}`);
     }))];

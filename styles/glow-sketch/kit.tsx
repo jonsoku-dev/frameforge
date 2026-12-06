@@ -1,10 +1,14 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
 
-/** 먹빛, 청록, 보라, 호박색 네온 팔레트. */
+/** 먹빛, 청록, 보라, 호박색 네온 팔레트.
+ * @example neon.cyan
+ */
 export const neon = {black: '#040611', ink: '#091527', cyan: '#57eaff', ice: '#e1faff', violet: '#b594ff', amber: '#ffb476'};
 
-/** 1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐. */
+/** 1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐.
+ * @example <StyleCanvas />
+ */
 export function StyleCanvas({children, glowColor = '#1f284c', midColor = '#10182e', background = neon.black}: {
   children?: ReactNode; glowColor?: string; midColor?: string; background?: string;
 }) {
@@ -27,7 +31,9 @@ const stars = Array.from({length: 144}, () => ({
   x: skyRandom() * 1480, y: 16 + skyRandom() * 775, r: .45 + skyRandom() * 1.65, energy: .18 + skyRandom() * .52,
 }));
 
-/** 프레임에 따라 천천히 반짝이는 별밭. */
+/** 프레임에 따라 천천히 반짝이는 별밭.
+ * @example <StarField frame={frame} />
+ */
 export function StarField({shift = 0, opacity = 1, frame = 0}: {shift?: number; opacity?: number; frame?: number}) {
   return <g transform={'translate(' + shift + ' 0)'} opacity={opacity}>
     {stars.map(({x, y, r, energy}, i) => <circle key={i} cx={x} cy={y + Math.sin(frame * .017 + i) * (i % 4 + 1)}
@@ -35,7 +41,9 @@ export function StarField({shift = 0, opacity = 1, frame = 0}: {shift?: number; 
   </g>;
 }
 
-/** SVG 경로에 발광 테두리와 밝은 중심선을 그림. */
+/** SVG 경로에 발광 테두리와 밝은 중심선을 그림.
+ * @example <NeonStroke d="M300 340Q530 120 780 270" color="#ff71bf" />
+ */
 export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity = 1, glow = 1}: {
   d: string; color?: string; width?: number; draw?: number; opacity?: number; glow?: number;
 }) {
@@ -51,7 +59,9 @@ export function NeonStroke({d, color = neon.cyan, width = 2, draw = 1, opacity =
   </g>;
 }
 
-/** SVG 경로를 따라 움직이는 짧은 빛. */
+/** SVG 경로를 따라 움직이는 짧은 빛.
+ * @example <NeonPulse d="M300 400H850" phase={0.4} />
+ */
 export function NeonPulse({d, phase, color = neon.ice, width = 3.5, length = .16, opacity = 1}: {
   d: string; phase: number; color?: string; width?: number; length?: number; opacity?: number;
 }) {
@@ -59,7 +69,9 @@ export function NeonPulse({d, phase, color = neon.ice, width = 3.5, length = .16
     pathLength={1} strokeDasharray={[length, 1 - length].join(' ')} strokeDashoffset={-phase} opacity={opacity} />;
 }
 
-/** 지정 좌표에 작은 광점과 후광을 그림. */
+/** 지정 좌표에 작은 광점과 후광을 그림.
+ * @example <NeonDot x={620} y={350} />
+ */
 export function NeonDot({x, y, radius = 2, color = neon.ice, opacity = 1}: {
   x: number; y: number; radius?: number; color?: string; opacity?: number;
 }) {
@@ -73,20 +85,26 @@ export function NeonDot({x, y, radius = 2, color = neon.ice, opacity = 1}: {
   </g>;
 }
 
-/** 프레임과 지연값을 선을 그리는 진행도로 변환. */
+/** 선이 그려진 비율 0–1을 반환. delay는 시작 프레임, intensity는 남은 미완성 비율의 배율.
+ * @example neonDraw({frame, fps, delay: 12})
+ */
 export function neonDraw({frame, fps, delay = 0, intensity = 1}: {frame: number; fps: number; delay?: number; intensity?: number}) {
   const drawn = spring({frame, fps, delay, config: springTokens.gentle});
   return Math.max(0, Math.min(1, 1 - (1 - drawn) * intensity));
 }
 
-/** 지정 프레임부터 SVG 경로를 스프링으로 그림. */
+/** 지정 프레임부터 SVG 경로를 스프링으로 그림.
+ * @example <NeonTrace d="M300 450Q530 200 780 370" frame={frame} fps={fps} from={12} />
+ */
 export function NeonTrace({frame, fps, from, intensity = 1, ...line}: Omit<Parameters<typeof NeonStroke>[0], 'draw'> & {
   frame: number; fps: number; from: number; intensity?: number;
 }) {
   return <NeonStroke {...line} draw={neonDraw({frame, fps, delay: from, intensity})} />;
 }
 
-/** 수평선 부근에 퍼지는 색 안개. */
+/** 수평선 부근에 퍼지는 색 안개.
+ * @example <NeonHaze />
+ */
 export function NeonHaze({y = 565, color = neon.violet}: {y?: number; color?: string}) {
   const id = useId();
   return <g>
@@ -98,7 +116,9 @@ export function NeonHaze({y = 565, color = neon.violet}: {y?: number; color?: st
   </g>;
 }
 
-/** 깊이에 따라 이동하는 원경 윤곽선. */
+/** 깊이에 따라 이동하는 원경 윤곽선.
+ * @example <NeonContours paths={["M0 650L650 480L1440 650"]} frame={frame} />
+ */
 export function NeonContours({paths, frame, depth = 1, color = neon.violet}: {
   paths: readonly string[]; frame: number; depth?: number; color?: string;
 }) {
@@ -111,7 +131,9 @@ export function NeonContours({paths, frame, depth = 1, color = neon.violet}: {
   </g>;
 }
 
-/** 마지막 1초 전에 끝나는 여정 진행도와 도착 프레임을 계산. */
+/** travel은 여정 진행도 0–1, arrival은 도착 프레임. 기본 도착점은 마지막 1초의 시작.
+ * @example neonJourney({frame, fps, durationInFrames, from: 12})
+ */
 export function neonJourney({frame, fps, durationInFrames, from = 0}: {
   frame: number; fps: number; durationInFrames: number; from?: number;
 }) {
@@ -120,7 +142,9 @@ export function neonJourney({frame, fps, durationInFrames, from = 0}: {
   return {travel: t * t * (3 - 2 * t), arrival};
 }
 
-/** 도착 좌표를 밝히는 타원형 빛과 고리. */
+/** 도착 좌표를 밝히는 타원형 빛과 고리.
+ * @example <NeonArrival x={900} y={580} />
+ */
 export function NeonArrival({x, y, rx = 160, ry = 65, progress = 1, color = neon.amber}: {
   x: number; y: number; rx?: number; ry?: number; progress?: number; color?: string;
 }) {
@@ -136,7 +160,9 @@ export function NeonArrival({x, y, rx = 160, ry = 65, progress = 1, color = neon
   </g>;
 }
 
-/** 벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다. */
+/** 벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다.
+ * @example <NeonLight x={900} y={580} rx={120} ry={35} color="#ffbb64" surface="reflection" />
+ */
 export function NeonLight({x, y, rx, ry, color, opacity = .5, surface = 'wash'}: {
   x: number; y: number; rx: number; ry: number; color: string; opacity?: number; surface?: 'wash' | 'reflection';
 }) {
@@ -160,7 +186,9 @@ export function NeonLight({x, y, rx, ry, color, opacity = .5, surface = 'wash'}:
   </g>;
 }
 
-/** 지평선을 기준으로 흐르는 원근 격자. */
+/** 지평선을 기준으로 흐르는 원근 격자.
+ * @example <NeonGrid frame={frame} />
+ */
 export function NeonGrid({frame, horizon = 533, focus = 720, color = neon.violet}: {
   frame: number; horizon?: number; focus?: number; color?: string;
 }) {
@@ -177,7 +205,9 @@ export function NeonGrid({frame, horizon = 533, focus = 720, color = neon.violet
   </g>;
 }
 
-/** 기울어진 타원 궤도와 그려지는 궤도선. */
+/** 기울어진 타원 궤도와 그려지는 궤도선.
+ * @example <NeonOrbit x={600} y={350} rx={230} ry={84} frame={frame} fps={fps} />
+ */
 export function NeonOrbit({x, y, rx, ry, tilt = 0, frame, fps, from = 0, color = neon.violet}: {
   x: number; y: number; rx: number; ry: number; tilt?: number; frame: number; fps: number; from?: number; color?: string;
 }) {

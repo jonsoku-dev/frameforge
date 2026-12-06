@@ -242,7 +242,7 @@
   "text_guard": {
     "date": "2026-10-20",
     "file": "src/studio/textGuard.ts",
-    "render_mode": "frame fails with Clipped text: ... when ink exceeds nearest overflow/clip-path ancestor by more than 0.5px",
+    "render_mode": "render audits clipping beyond 0.5px at the painted position; check reports FAIL for unmarked clips and INFO for allowed clips",
     "studio": "red outline plus footer line",
     "skips": "translation transforms between text and clipper (reveal in motion); data-clip=\"allow\" opt-out",
     "root_cause_fixed": "Gothic A1 ink ascent 0.87em vs font ascent 0.80em; glyph masks pad 0.1em top and 0.06em sides (the Glyphs pattern in examples/samples/_template)",

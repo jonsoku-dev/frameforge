@@ -183,16 +183,17 @@ syncBuiltinESMExports();`);
       assert.throws(() => encodeArgs([], [], 30, 1, clip('/unsupported.unknown'), 'out.mp4'), /Unsupported project media format/);
       // Direct rejectSharedAudio, encodeArgs, and projectPublicMedia matrix for case, Unicode, alias, and canonical variants.
       const directSharedPaths = [
-        {label: 'canonical', file, src: `/audio/generated/${slug}/voice.wav`, mustForbid: true},
+        {label: 'canonical', file, src: `/audio/generated/${slug}/voice.wav`, mustForbid: true, projectUrl: true},
         {label: 'alias', file: alias, src: `/${slug}.wav`, mustForbid: true},
-        {label: 'case-upper', file: join(engine, 'PUBLIC/AUDIO/GENERATED', slug, 'voice.wav'), src: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive},
+        {label: 'case-upper', file: join(engine, 'PUBLIC/AUDIO/GENERATED', slug, 'voice.wav'), src: `/AUDIO/GENERATED/${slug}/voice.wav`, mustForbid: traits.caseInsensitive, projectUrl: true},
         {label: 'nfd-alias', file: join(engine, 'public', nfdAliasName), src: `/${nfdAliasName}`, mustForbid: traits.nfdEquivalent},
       ];
       for (const item of directSharedPaths) {
         assert.equal(projectPublicMedia(engine, item.src), null, `projectPublicMedia must not return engine file for ${item.label}`);
         if (item.mustForbid) {
           assert.throws(() => rejectSharedAudio(engine, item.file), /External project access to engine public\/audio\/ is disabled/, `rejectSharedAudio ${item.label}`);
-          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), /External project access to engine public\/audio\/ is disabled/, `encodeArgs ${item.label}`);
+          const error = item.projectUrl ? /Audio file not found: .*Looked in .*public/ : /External project access to engine public\/audio\/ is disabled/;
+          assert.throws(() => encodeArgs([], [], 30, 1, clip(item.src), 'out.mp4'), error, `encodeArgs ${item.label}`);
         }
       }
     } finally { if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject; }
@@ -202,7 +203,7 @@ syncBuiltinESMExports();`);
   }
 });
 
-test('external render and still reject engine film audio and accept project-local media', {timeout: 120000}, async () => {
+test('external render and still distinguish missing project audio from explicit engine audio', {timeout: 120000}, async () => {
   const temp = mkdtempSync(join(tmpdir(), 'ff-project-wav-'));
   const project = join(temp, 'project'); mkdirSync(project); mkdirSync(join(project, 'public'));
   writeFileSync(join(project, 'frameforge.json'), JSON.stringify({films: 'films'}));
@@ -220,7 +221,7 @@ test('external render and still reject engine film audio and accept project-loca
   assert.equal(picture.status, 0, picture.stderr);
   const entry = join(project, 'entry.tsx');
   writeFileSync(entry, `import {AbsoluteFill, Audio, Img, Composition, registerRoot} from 'frameforge';
-function Film(){return <AbsoluteFill style={{background:'#345'}}><Img src="/hero.png" style={{width:'100%',height:'100%'}}/><Audio src="/audio/${slug}/music.wav" /></AbsoluteFill>}
+function Film({src = "/audio/${slug}/music.wav"}){return <AbsoluteFill style={{background:'#345'}}><Img src="/hero.png" style={{width:'100%',height:'100%'}}/><Audio src={src} /></AbsoluteFill>}
 registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} durationInFrames={30} width={128} height={128}/>);`);
   const socket = createServer(); await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
   const address = socket.address(); assert.ok(address && typeof address !== 'string'); const port = address.port;
@@ -228,13 +229,27 @@ registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} duration
   const env: NodeJS.ProcessEnv = {...process.env, FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(port)}; delete env.VIDEO_ENTRY;
   const output = join(project, 'own.mp4');
   try {
+    const attempt = (target: string, src: string) => spawnSync(process.execPath, [
+      join(engine, 'scripts/render.mjs'), entry, 'OwnMusic', join(project, target) + (target.endsWith('/') ? '/' : ''),
+      JSON.stringify({src}), '--frame-range', '0-0',
+    ], {cwd: engine, env, encoding: 'utf8', timeout: 25000});
+    const projectSrc = `/audio/${slug}/music.wav`;
+    const engineSrc = `/@fs/${wav.replace(/^\//, '')}`;
     for (const target of ['shared.mp4', 'shared-still/']) {
-      const path = join(project, target);
-      const blocked = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'OwnMusic', path, '--frame-range', '0-0'], {cwd: engine, env, encoding: 'utf8', timeout: 25000});
-      assert.equal(blocked.status, 1, `${target}: ${blocked.stdout}\n${blocked.stderr}`);
+      const missing = attempt(target, projectSrc);
+      assert.equal(missing.status, 1, missing.stdout);
+      assert.ok(missing.stderr.includes(`Audio file not found: ${projectSrc}. Looked in ${realpathSync(project)}/public${projectSrc}.`), missing.stderr);
+      const blocked = attempt(target, engineSrc);
+      assert.equal(blocked.status, 1, blocked.stdout);
       assert.match(blocked.stderr, /External project access to engine public\/audio\/ is disabled/);
-      assert.ok(!existsSync(path), `${target} must not be published`);
+      assert.ok(!existsSync(join(project, target)), `${target} must not be published`);
     }
+    const wavBytes = readFileSync(wav);
+    rmSync(wav);
+    const missing = attempt('shared.mp4', projectSrc);
+    assert.equal(missing.status, 1);
+    assert.ok(missing.stderr.includes(`Audio file not found: ${projectSrc}. Looked in ${realpathSync(project)}/public${projectSrc}.`), missing.stderr);
+    writeFileSync(wav, wavBytes);
     const localAudio = join(project, 'public/audio', slug);
     mkdirSync(localAudio, {recursive: true});
     copyFileSync(wav, join(localAudio, 'music.wav'));

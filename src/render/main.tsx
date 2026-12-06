@@ -1,10 +1,12 @@
 import {flushSync} from 'react-dom';
 import {setInputProps, setStaticFiles, collectAudio, collectFrameHints, collectMotion, type AudioClip, type ClipRect, type StaticFile, type MotionSample} from '../core/index';
 import {collectArtifacts, collectVideos, type ArtifactEntry, type VideoClip} from '../core/index';
-import {clippedTextMessage, findClippedText, type ClippedText} from './textGuard';
+import {findClippedText, type ClippedText} from './textGuard';
 import {findLayoutFaults, type LayoutFault} from './audit';
 import {activeInput, Boundary, definitions, discover, info, root, Scene, settle, target, type Info, type Props} from './runtime';
 import './style.css';
+
+type TextClipFinding = Omit<ClippedText, 'element' | 'allowed'> & {code: 'allowed_text_clipped' | 'text_clipped'};
 
 declare global {
   interface Window {
@@ -15,8 +17,8 @@ declare global {
       configure: (props: Props) => Promise<Info[]>;
       /** skip: the frame rendered Experimental.Null; clip: the Experimental.Clipper rectangle to capture. */
       renderFrame: (id: string, frame: number, props?: Props) => Promise<{skip: boolean; clip: ClipRect | null}>;
-      /** Allowed text clips and layout findings of the last rendered frame. */
-      audit: () => (Omit<ClippedText, 'element' | 'allowed'> & {code: 'allowed_text_clipped'} | LayoutFault)[];
+      /** Text clips and layout findings of the last rendered frame. */
+      audit: () => (TextClipFinding | LayoutFault)[];
       audio: () => AudioClip[];
       /** The <Video> elements rendered since the last call; read-only, the frame server extracts on demand. */
       video: () => VideoClip[];
@@ -38,7 +40,7 @@ async function start() {
     document.body.classList.add('render-mode');
     const motion: MotionSample[] = [];
     let shown: {width: number; height: number} | null = null;
-    let allowedClips: (Omit<ClippedText, 'element' | 'allowed'> & {code: 'allowed_text_clipped'})[] = [];
+    let textClips: TextClipFinding[] = [];
     window.__FRAMEFORGE__ = {
       compositions: [...definitions.values()].map(info),
       configure: async input => {
@@ -54,22 +56,21 @@ async function start() {
         setInputProps(input);
         if (frame === 0) motion.length = 0;
         shown = composition;
-        allowedClips = [];
+        textClips = [];
         window.__FRAMEFORGE_ERROR__ = undefined;
         collectAudio();
         collectFrameHints();
         collectMotion();
         flushSync(() => root.render(<Boundary key={id} resetKey={`${frame}:${composition.durationInFrames}:${JSON.stringify(input)}`}><Scene composition={composition} frame={frame} /></Boundary>));
         await settle();
-        const clipped = findClippedText(target);
-        const unmarked = clipped.filter(item => !item.allowed);
-        if (unmarked.length) throw new Error(clippedTextMessage(unmarked));
-        allowedClips = clipped.map(({element, allowed, ...item}) => ({...item, code: 'allowed_text_clipped'}));
+        textClips = findClippedText(target).map(({element, allowed, ...item}) => ({
+          ...item, code: allowed ? 'allowed_text_clipped' : 'text_clipped',
+        }));
         motion.push(...collectMotion());
         return collectFrameHints();
       },
       motion: () => motion,
-      audit: () => [...allowedClips, ...(shown ? findLayoutFaults(target, shown) : [])],
+      audit: () => [...textClips, ...(shown ? findLayoutFaults(target, shown) : [])],
       audio: collectAudio,
       video: collectVideos,
       artifacts: collectArtifacts,

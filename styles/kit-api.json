@@ -2,6 +2,9 @@
   "bento-dashboard": {
     "StyleCanvas": {
       "description": "벤토 보고서의 배경과 기본 글꼴.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
       "args": [
         {
           "name": "children",
@@ -13,6 +16,9 @@
     },
     "ReportHeader": {
       "description": "제목, 부제, 기간을 배치하는 헤더.",
+      "call": "jsx",
+      "example": "<ReportHeader title=\"Weekly report\" subtitle=\"Sales\" period=\"Week 12\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "title",
@@ -33,6 +39,9 @@
     },
     "BentoCard": {
       "description": "등장 진행도와 테두리 강조를 받는 카드.",
+      "call": "jsx",
+      "example": "<BentoCard title=\"Revenue\">₩28,000</BentoCard>",
+      "returns": "Element",
       "args": [
         {
           "name": "title",
@@ -77,7 +86,10 @@
       ]
     },
     "bentoCue": {
-      "description": "프레임과 지연값으로 카드 등장, 이동, 채움의 진행도를 계산.",
+      "description": "enter는 카드 등장 진행도, fill은 차트 채움 진행도, offset은 세로 이동 거리(px).",
+      "call": "object",
+      "example": "bentoCue({frame, fps, delay: 12})",
+      "returns": "{ enter: number; fill: number; offset: number; }",
       "args": [
         {
           "name": "frame",
@@ -105,6 +117,9 @@
     },
     "BentoBars": {
       "description": "실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기도 같은 좌표 단위.",
+      "call": "jsx",
+      "example": "<BentoBars bars={[{label: \"Mon\", value: 20}]} progress={[1]} max={30} unit=\"sales\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "bars",
@@ -166,6 +181,9 @@
     },
     "BentoShares": {
       "description": "항목별 비중을 가로 막대로 표시.",
+      "call": "jsx",
+      "example": "<BentoShares items={[{name: \"Bread\", share: 65}]} progress={[1]} />",
+      "returns": "Element",
       "args": [
         {
           "name": "items",
@@ -180,7 +198,10 @@
       ]
     },
     "bentoFocus": {
-      "description": "지정한 프레임 구간의 카드 강조 정도를 계산.",
+      "description": "지정 프레임 구간에서 카드 강조 강도 0–1을 반환.",
+      "call": "object",
+      "example": "bentoFocus({frame, from: 30, to: 90})",
+      "returns": "number",
       "args": [
         {
           "name": "frame",
@@ -201,6 +222,9 @@
     },
     "BentoSparkline": {
       "description": "숫자 옆에 두는 작은 추이선.",
+      "call": "jsx",
+      "example": "<BentoSparkline values={[12, 20, 16]} max={24} progress={1} label=\"Sales trend\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "values",
@@ -232,6 +256,9 @@
     },
     "BentoLine": {
       "description": "축과 눈금이 있는 꺾은선 차트.",
+      "call": "jsx",
+      "example": "<BentoLine values={[12, 20, 16]} max={24} progress={1} label=\"Sales trend\" labels={[\"Mon\", \"Tue\", \"Wed\"]} />",
+      "returns": "Element",
       "args": [
         {
           "name": "values",
@@ -274,6 +301,9 @@
     },
     "BentoRing": {
       "description": "단일 달성률을 표시하는 고리.",
+      "call": "jsx",
+      "example": "<BentoRing value={65} label=\"65 percent\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "value",
@@ -301,6 +331,9 @@
     },
     "BentoDonut": {
       "description": "부채꼴과 범례로 구성비를 표시.",
+      "call": "jsx",
+      "example": "<BentoDonut items={[{name: \"Bread\", share: 65}, {name: \"Rolls\", share: 35}]} progress={1} />",
+      "returns": "Element",
       "args": [
         {
           "name": "items",
@@ -316,6 +349,9 @@
     },
     "BentoRank": {
       "description": "항목과 수치를 순위 목록으로 표시.",
+      "call": "jsx",
+      "example": "<BentoRank items={[{name: \"Bread\", value: \"65\"}]} />",
+      "returns": "Element",
       "args": [
         {
           "name": "items",
@@ -332,6 +368,8 @@
     },
     "bento": {
       "description": "대시보드 팔레트와 글꼴 설정.",
+      "call": "property",
+      "example": "bento.ink",
       "args": [],
       "properties": [
         "background",
@@ -353,6 +391,9 @@
   "glow-sketch": {
     "StyleCanvas": {
       "description": "1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
       "args": [
         {
           "name": "children",
@@ -382,6 +423,9 @@
     },
     "StarField": {
       "description": "프레임에 따라 천천히 반짝이는 별밭.",
+      "call": "jsx",
+      "example": "<StarField frame={frame} />",
+      "returns": "Element",
       "args": [
         {
           "name": "shift",
@@ -405,6 +449,9 @@
     },
     "NeonStroke": {
       "description": "SVG 경로에 발광 테두리와 밝은 중심선을 그림.",
+      "call": "jsx",
+      "example": "<NeonStroke d=\"M300 340Q530 120 780 270\" color=\"#ff71bf\" />",
+      "returns": "Element | null",
       "args": [
         {
           "name": "d",
@@ -445,6 +492,9 @@
     },
     "NeonPulse": {
       "description": "SVG 경로를 따라 움직이는 짧은 빛.",
+      "call": "jsx",
+      "example": "<NeonPulse d=\"M300 400H850\" phase={0.4} />",
+      "returns": "Element",
       "args": [
         {
           "name": "d",
@@ -484,6 +534,9 @@
     },
     "NeonDot": {
       "description": "지정 좌표에 작은 광점과 후광을 그림.",
+      "call": "jsx",
+      "example": "<NeonDot x={620} y={350} />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -516,7 +569,10 @@
       ]
     },
     "neonDraw": {
-      "description": "프레임과 지연값을 선을 그리는 진행도로 변환.",
+      "description": "선이 그려진 비율 0–1을 반환. delay는 시작 프레임, intensity는 남은 미완성 비율의 배율.",
+      "call": "object",
+      "example": "neonDraw({frame, fps, delay: 12})",
+      "returns": "number",
       "args": [
         {
           "name": "frame",
@@ -544,6 +600,9 @@
     },
     "NeonTrace": {
       "description": "지정 프레임부터 SVG 경로를 스프링으로 그림.",
+      "call": "jsx",
+      "example": "<NeonTrace d=\"M300 450Q530 200 780 370\" frame={frame} fps={fps} from={12} />",
+      "returns": "Element",
       "args": [
         {
           "name": "d",
@@ -599,6 +658,9 @@
     },
     "NeonHaze": {
       "description": "수평선 부근에 퍼지는 색 안개.",
+      "call": "jsx",
+      "example": "<NeonHaze />",
+      "returns": "Element",
       "args": [
         {
           "name": "y",
@@ -616,6 +678,9 @@
     },
     "NeonContours": {
       "description": "깊이에 따라 이동하는 원경 윤곽선.",
+      "call": "jsx",
+      "example": "<NeonContours paths={[\"M0 650L650 480L1440 650\"]} frame={frame} />",
+      "returns": "Element",
       "args": [
         {
           "name": "paths",
@@ -642,7 +707,10 @@
       ]
     },
     "neonJourney": {
-      "description": "마지막 1초 전에 끝나는 여정 진행도와 도착 프레임을 계산.",
+      "description": "travel은 여정 진행도 0–1, arrival은 도착 프레임. 기본 도착점은 마지막 1초의 시작.",
+      "call": "object",
+      "example": "neonJourney({frame, fps, durationInFrames, from: 12})",
+      "returns": "{ travel: number; arrival: number; }",
       "args": [
         {
           "name": "frame",
@@ -669,6 +737,9 @@
     },
     "NeonArrival": {
       "description": "도착 좌표를 밝히는 타원형 빛과 고리.",
+      "call": "jsx",
+      "example": "<NeonArrival x={900} y={580} />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -708,6 +779,9 @@
     },
     "NeonLight": {
       "description": "벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다.",
+      "call": "jsx",
+      "example": "<NeonLight x={900} y={580} rx={120} ry={35} color=\"#ffbb64\" surface=\"reflection\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -750,6 +824,9 @@
     },
     "NeonGrid": {
       "description": "지평선을 기준으로 흐르는 원근 격자.",
+      "call": "jsx",
+      "example": "<NeonGrid frame={frame} />",
+      "returns": "Element",
       "args": [
         {
           "name": "frame",
@@ -778,6 +855,9 @@
     },
     "NeonOrbit": {
       "description": "기울어진 타원 궤도와 그려지는 궤도선.",
+      "call": "jsx",
+      "example": "<NeonOrbit x={600} y={350} rx={230} ry={84} frame={frame} fps={fps} />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -831,6 +911,8 @@
     },
     "neon": {
       "description": "먹빛, 청록, 보라, 호박색 네온 팔레트.",
+      "call": "property",
+      "example": "neon.cyan",
       "args": [],
       "properties": [
         "black",
@@ -845,6 +927,9 @@
   "paper-cutout": {
     "StyleCanvas": {
       "description": "1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
       "args": [
         {
           "name": "children",
@@ -880,6 +965,9 @@
     },
     "PaperSun": {
       "description": "지정한 위치와 크기로 태양이나 달을 그림.",
+      "call": "jsx",
+      "example": "<PaperSun x={250} y={160} />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -907,6 +995,9 @@
     },
     "PaperPiece": {
       "description": "SVG 경로에 색지 단면과 두께를 더함.",
+      "call": "jsx",
+      "example": "<PaperPiece d=\"M100 120L230 110L210 215Z\" fill=\"#976477\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "d",
@@ -934,6 +1025,9 @@
     },
     "CloudBank": {
       "description": "크기와 방향을 바꿀 수 있는 겹친 종이 구름.",
+      "call": "jsx",
+      "example": "<CloudBank x={180} y={100} />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -961,6 +1055,9 @@
     },
     "PaperWake": {
       "description": "바람이나 물의 흐름을 나타내는 종이 곡선.",
+      "call": "jsx",
+      "example": "<PaperWake x={500} y={430} fill=\"#badafa\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "x",
@@ -986,7 +1083,10 @@
       ]
     },
     "paperDrift": {
-      "description": "프레임을 안착, 이동, 흔들림 값으로 변환.",
+      "description": "rise는 종이 레이어 안착 진행도, travel은 duration초 동안 이동한 비율 0–1, bob은 피사체의 흔들림 값.",
+      "call": "object",
+      "example": "paperDrift({frame, fps, duration: 8, intensity: 1})",
+      "returns": "{ rise: number; travel: number; bob: number; }",
       "args": [
         {
           "name": "frame",
@@ -1012,6 +1112,9 @@
     },
     "PaperLayer": {
       "description": "깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정.",
+      "call": "jsx",
+      "example": "<PaperLayer depth={0.5} travel={0.4}><circle cx={420} cy={280} r={26} /></PaperLayer>",
+      "returns": "Element",
       "args": [
         {
           "name": "children",
@@ -1056,6 +1159,9 @@
     },
     "PaperTerrain": {
       "description": "단면이 보이는 언덕, 물결, 모래 언덕 레이어.",
+      "call": "jsx",
+      "example": "<PaperTerrain y={600} fill=\"#718068\" edge=\"#425548\" />",
+      "returns": "Element",
       "args": [
         {
           "name": "y",
@@ -1100,6 +1206,8 @@
     },
     "paper": {
       "description": "종이 풍경과 피사체의 기본 팔레트.",
+      "call": "property",
+      "example": "paper.ivory",
       "args": [],
       "properties": [
         "sky",

@@ -764,7 +764,7 @@ test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints e
           }
         }
         for (const suffix of ['?', '#']) {
-          assert.throws(() => runEncode(`/missing${suffix}/..${engWavUrl}`), /Audio src must name a file under public/);
+          assert.throws(() => runEncode(`/missing${suffix}/..${engWavUrl}`), /Audio file not found: .*Looked in/);
           if (isValid) assert.ok(runEncode(`${ownWavUrl}${suffix}v=1`).includes(realpathSync.native(projWav)));
         }
 

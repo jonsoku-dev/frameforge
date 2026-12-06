@@ -1,32 +1,11 @@
 export type ClippedText = {text: string; side: 'top' | 'bottom' | 'left' | 'right'; px: number; element: Element; allowed: boolean; /** The block whose mask clips it (`data-block`), or null for scene code. */ block: string | null};
 
-/** The render failure for clipped text: where it is clipped, by which block, and what to change. */
-export function clippedTextMessage(clipped: Pick<ClippedText, 'text' | 'side' | 'px' | 'block'>[]): string {
-  const where = clipped.slice(0, 3).map(item => `"${item.text}" ${item.side} ${item.px}px${item.block ? ` in <${item.block}>` : ''}`).join(', ');
-  const block = clipped.find(item => item.block)?.block;
-  const fix = block
-    ? `this font's ink leaves the <${block}> mask (0.4em below and 0.3em beside each glyph); pick a display face that fits it, or widen blockMask in src/blocks/text.tsx by the clipped amount with an equal negative margin`
-    : 'grow the clipping box by the clipped px on that side (padding with an equal negative margin keeps the layout)';
-  return `Clipped text: ${where}. Fix: ${fix}. For intentional clipping, set data-clip="allow" on the text or its wrapper. The render audit reports it as INFO.`;
-}
-
 let ctx: CanvasRenderingContext2D | null = null;
 
-type Clipper = {element: Element; moving: HTMLElement[]; allowed: boolean};
-
-function clipperOf(parent: Element, root: Element): Clipper | null {
-  const moving: HTMLElement[] = [];
+function clipperOf(parent: Element, root: Element): Element | null {
   for (let node: Element | null = parent; node; node = node.parentElement) {
     const style = getComputedStyle(node);
-    const clips = node === root || style.clipPath !== 'none' || [style.overflow, style.overflowX, style.overflowY].some(value => value !== 'visible');
-    if (!clips) {
-      // A transform between text and its mask is a reveal in motion; the check is made with those transforms removed.
-      if (style.transform !== 'none' && node instanceof HTMLElement) moving.push(node);
-      continue;
-    }
-    const allow = parent.closest('[data-clip="allow"]');
-    const allowed = !!allow && root.contains(allow);
-    return {element: node, moving: allowed ? [] : moving, allowed};
+    if (node === root || style.clipPath !== 'none' || [style.overflow, style.overflowX, style.overflowY].some(value => value !== 'visible')) return node;
   }
   return null;
 }
@@ -43,20 +22,17 @@ export function findClippedText(root: Element, {x = 1, y = 1} = {}): ClippedText
     const clipper = clipperOf(parent, root);
     if (!clipper) continue;
     const style = getComputedStyle(parent);
+    if (style.visibility !== 'visible') continue;
     ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     const ink = ctx.measureText(content);
     const contentArea = ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent;
     const range = document.createRange();
     range.selectNodeContents(node);
     if (!contentArea) continue;
-    // Unmarked reveals are checked at rest. Marked text is checked in its rendered position.
-    const saved = clipper.moving.map(element => [element, element.style.transform] as const);
-    for (const [element] of saved) element.style.transform = 'none';
     const lines = [...range.getClientRects()].filter(line => line.width > 0 && line.height > 0);
-    const clip = clipper.element.getBoundingClientRect();
+    const clip = clipper.getBoundingClientRect();
     const text = content.trim().slice(0, 24);
     const over: Record<ClippedText['side'], number> = {top: 0, bottom: 0, left: 0, right: 0};
-    for (const [element, transform] of saved) element.style.transform = transform;
     if (!lines.length) continue;
     lines.forEach((line, index) => {
       // Range rects span the font's content area whatever the line-height, and scale with CSS transforms above the clipper.
@@ -73,7 +49,9 @@ export function findClippedText(root: Element, {x = 1, y = 1} = {}): ClippedText
     for (const side of ['left', 'right'] as const) over[side] /= x;
     const sides = (['top', 'bottom', 'left', 'right'] as const).filter(side => over[side] > 0.5);
     if (!sides.length) continue;
-    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, allowed: clipper.allowed});
+    const allowance = parent.closest('[data-clip="allow"]');
+    const allowed = !!allowance && root.contains(allowance);
+    for (const side of sides) found.push({text, side, px: Math.round(over[side] * 10) / 10, element: parent, block: parent.closest('[data-block]')?.getAttribute('data-block') ?? null, allowed});
   }
   return found;
 }

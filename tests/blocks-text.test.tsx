@@ -1,7 +1,6 @@
 import React from 'react';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {clippedTextMessage} from '../src/render/textGuard';
 import {CATALOG} from '../src/blocks/catalog';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {FrameProvider} from '../src/core/index';
@@ -86,7 +85,7 @@ test('GlyphRise moves each word as one unit by default, so a word never shows le
 
 test('word masks keep descenders and side hooks: the clip edge sits 0.4em below the line box, 0.3em beside it, and a hidden word waits past it', () => {
   const markup = render(34, <text.GlyphRise {...base} frame={34} text="jumpy gig" />);
-  const mask = /<span style="display:inline-block;overflow:hidden;height:([\d.]+)em;padding-top:([\d.]+)em;margin-top:-[\d.]+em;margin-bottom:-([\d.]+)em;padding-inline:([\d.]+)em;margin-inline:-([\d.]+)em/.exec(markup);
+  const mask = /<span data-clip="allow" style="display:inline-block;overflow:hidden;height:([\d.]+)em;padding-top:([\d.]+)em;margin-top:-[\d.]+em;margin-bottom:-([\d.]+)em;padding-inline:([\d.]+)em;margin-inline:-([\d.]+)em/.exec(markup);
   assert.ok(mask, 'every glyph sits in the shared mask');
   const [height, top, bottom, side, sideBack] = mask.slice(1).map(Number);
   // Under border-box the clip edge is height − top below the line top; content-box puts it lower still.
@@ -100,7 +99,7 @@ test('word masks keep descenders and side hooks: the clip edge sits 0.4em below 
 test('LogoOutro centres the brand on the rule and tagline: the spacer is the brand row itself, centred by default', () => {
   const markup = render(100, <cards.LogoOutro {...base} frame={100} out={undefined} brand="AVA Tova" tagline="calm water" />);
   assert.ok(/^<div style="position:absolute;display:flex;visibility:visible;left:0;right:0;padding-inline:5%;justify-content:center/.test(markup), 'centred in the safe area without align');
-  const glyphSpans = (part: string) => [...part.matchAll(/<span style="(display:inline-block;overflow:hidden[^"]*)">/g)].map(m => m[1]);
+  const glyphSpans = (part: string) => [...part.matchAll(/<span[^>]* style="(display:inline-block;overflow:hidden[^"]*)">/g)].map(m => m[1]);
   const [row, spacer] = markup.split('visibility:hidden');
   assert.deepEqual(glyphSpans(spacer!), glyphSpans(row!), 'the spacer repeats the per-glyph masks, so a kerned text run cannot make it narrower than the brand');
   assert.equal(glyphSpans(row!).length, Array.from('AVA Tova').length);
@@ -134,11 +133,7 @@ test('catalogue ids are unique and name every exported block', () => {
   for (const entry of entries) assert.ok(entry.when && entry.props.length, `${entry.id} carries props and when-to-use`);
 });
 
-test('a clipped-text failure names the block whose mask clips it and says what to change', () => {
-  const inBlock = clippedTextMessage([{text: 'j', side: 'left', px: 8, block: 'GlyphRise'}]);
-  assert.match(inBlock, /^Clipped text: "j" left 8px in <GlyphRise>\. Fix: .*widen blockMask/);
-  assert.match(inBlock, /intentional clipping, set data-clip="allow"/);
-  assert.match(clippedTextMessage([{text: 'jam', side: 'bottom', px: 3, block: null}]), /^Clipped text: "jam" bottom 3px\. Fix: grow the clipping box/);
+test('GlyphRise identifies its mask for the clipping audit', () => {
   assert.match(render(34, <text.GlyphRise {...base} frame={34} text="jam" />), /^<div data-block="GlyphRise"/);
 });
 

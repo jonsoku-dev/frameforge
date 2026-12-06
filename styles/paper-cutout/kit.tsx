@@ -1,7 +1,9 @@
 import {useId, type ReactNode} from 'react';
 import {rng, spring, springTokens} from 'frameforge';
 
-/** 종이 풍경과 피사체의 기본 팔레트. */
+/** 종이 풍경과 피사체의 기본 팔레트.
+ * @example paper.ivory
+ */
 export const paper = {
   sky: '#a95377', horizon: '#ffbd88', sun: '#ffe2a5',
   cloud: '#ffd3a3', rose: '#dc8f91', lilac: '#a67498',
@@ -23,7 +25,9 @@ const skies = {
   snow: {top: '#8097ac', middle: '#b9cad5', horizon: '#e8eff0', light: null},
 };
 
-/** 1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표. */
+/** 1440×810 하늘과 종이 섬유. skyColors는 위·중간·수평선 색, sun은 선택 광원 좌표.
+ * @example <StyleCanvas />
+ */
 export function StyleCanvas({children, sun, skyPalette = sun ? 'sunset' : 'snow', skyColors, sunRadius = 112}: {
   children?: ReactNode;
   sun?: readonly [number, number];
@@ -58,7 +62,9 @@ export function StyleCanvas({children, sun, skyPalette = sun ? 'sunset' : 'snow'
   </svg>;
 }
 
-/** 지정한 위치와 크기로 태양이나 달을 그림. */
+/** 지정한 위치와 크기로 태양이나 달을 그림.
+ * @example <PaperSun x={250} y={160} />
+ */
 export function PaperSun({x, y, radius = 112, color = paper.sun}: {x: number; y: number; radius?: number; color?: string}) {
   return <g>
     <circle cx={x} cy={y} r={radius * 1.41} fill={color} opacity=".13" />
@@ -68,7 +74,9 @@ export function PaperSun({x, y, radius = 112, color = paper.sun}: {x: number; y:
   </g>;
 }
 
-/** SVG 경로에 색지 단면과 두께를 더함. */
+/** SVG 경로에 색지 단면과 두께를 더함.
+ * @example <PaperPiece d="M100 120L230 110L210 215Z" fill="#976477" />
+ */
 export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string; fill: string; edge?: string; depth?: number}) {
   return <>
     <path d={d} fill={paper.ink} opacity={Math.min(.31, .12 + depth * .017)} transform={'translate(' + depth * .72 + ' ' + depth * 1.65 + ')'} />
@@ -77,7 +85,9 @@ export function PaperPiece({d, fill, edge = paper.ivory, depth = 5}: {d: string;
   </>;
 }
 
-/** 크기와 방향을 바꿀 수 있는 겹친 종이 구름. */
+/** 크기와 방향을 바꿀 수 있는 겹친 종이 구름.
+ * @example <CloudBank x={180} y={100} />
+ */
 export function CloudBank({x, y, scale = 1, flip = false}: {x: number; y: number; scale?: number; flip?: boolean}) {
   return <g transform={`translate(${x + (flip ? 315 * scale : 0)} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
     <PaperPiece d="M-22 126Q-5 74 61 80Q87 26 133 35Q173 37 186 68Q224 45 253 77Q286 74 309 114Q328 152 298 158Q263 169 221 160Q177 184 132 172Q95 178 73 165Q0 181 -22 151Z" fill={paper.rose} edge="#985d85" />
@@ -86,7 +96,9 @@ export function CloudBank({x, y, scale = 1, flip = false}: {x: number; y: number
   </g>;
 }
 
-/** 바람이나 물의 흐름을 나타내는 종이 곡선. */
+/** 바람이나 물의 흐름을 나타내는 종이 곡선.
+ * @example <PaperWake x={500} y={430} fill="#badafa" />
+ */
 export function PaperWake({x, y, fill, scale = 1}: {x: number; y: number; fill: string; scale?: number}) {
   return <g transform={['translate(', x, ' ', y, ') scale(', scale, ')'].join(' ')} fill={fill}>
     <path d="M0 4Q63 -11 141 8Q67 1 0 10Z" opacity=".82" />
@@ -94,7 +106,9 @@ export function PaperWake({x, y, fill, scale = 1}: {x: number; y: number; fill: 
   </g>;
 }
 
-/** 프레임을 안착, 이동, 흔들림 값으로 변환. */
+/** rise는 종이 레이어 안착 진행도, travel은 duration초 동안 이동한 비율 0–1, bob은 피사체의 흔들림 값.
+ * @example paperDrift({frame, fps, duration: 8, intensity: 1})
+ */
 export function paperDrift({frame, fps, duration, intensity}: {frame: number; fps: number; duration: number; intensity: number}) {
   const time = frame / fps;
   return {
@@ -104,7 +118,9 @@ export function paperDrift({frame, fps, duration, intensity}: {frame: number; fp
   };
 }
 
-/** 깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정. */
+/** 깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정.
+ * @example <PaperLayer depth={0.5} travel={0.4}><circle cx={420} cy={280} r={26} /></PaperLayer>
+ */
 export function PaperLayer({children, depth, travel, rise = 1, sweep = 180, lift = 0, verticalTravel = 24}: {
   children: ReactNode; depth: number; travel: number; rise?: number; sweep?: number; lift?: number; verticalTravel?: number;
 }) {
@@ -119,7 +135,9 @@ const terrain = {
   wave: 'M-360 156Q-164 89 33 154T425 148T826 118T1242 148T1800 120',
 };
 
-/** 단면이 보이는 언덕, 물결, 모래 언덕 레이어. */
+/** 단면이 보이는 언덕, 물결, 모래 언덕 레이어.
+ * @example <PaperTerrain y={600} fill="#718068" edge="#425548" />
+ */
 export function PaperTerrain({y, fill, edge, form = 'hill', depth = 6, height = 1, flip = false}: {
   y: number; fill: string; edge: string; form?: keyof typeof terrain; depth?: number; height?: number; flip?: boolean;
 }) {
