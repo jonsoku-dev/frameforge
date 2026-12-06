@@ -6,6 +6,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {addFilm, ENGINE, filmId, findProject, parseArgs, renameTemplate} from '../bin/frameforge.mjs';
 
+test('CLI reference count matches the commands shown by help', () => {
+  const help = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'help'], {encoding: 'utf8'});
+  assert.equal(help.status, 0, help.stderr);
+  const commands = [...help.stdout.matchAll(/^ {2}([a-z][a-z-]*) /gm)].map(match => match[1]);
+  const reference = readFileSync(join(ENGINE, 'docs/reference/cli.md'), 'utf8');
+  assert.match(reference, new RegExp(`CLI 작업 명령 ${commands.length}개`));
+  assert.ok(commands.includes('raster-sheet'));
+});
+
 test('findProject walks up to frameforge.json and reads its films folder', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ff-cli-')));
   writeFileSync(join(root, 'frameforge.json'), JSON.stringify({engine: ENGINE, films: 'videos'}));

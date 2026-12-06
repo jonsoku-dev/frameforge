@@ -1,6 +1,6 @@
 # 저장소 밖 프로젝트 CLI
 
-`bin/frameforge.mjs` 레퍼런스입니다. 설치는 [../install.md](../install.md), 지우는 법은 [../uninstall.md](../uninstall.md)에 있습니다. 전체 명령은 `frameforge help`로 봅니다.
+`bin/frameforge.mjs` 레퍼런스입니다. 설치는 [../install.md](../install.md), 지우는 법은 [../uninstall.md](../uninstall.md)에 있습니다. `frameforge help`는 CLI 작업 명령 11개를 표시합니다.
 
 기존 전체 믹스를 부분 렌더에 쓰는 스냅샷의 준비 조건과 제한은 [rendering.md](rendering.md#기존-전체-믹스로-부분-렌더하기)를 참고하세요.
 
@@ -14,6 +14,7 @@ frameforge new demo-spot                         # films/demo-spot, 컴포지션
 frameforge new night-harbor --style glow-sketch # 키트와 스타일의 기본 길이로 시작
 frameforge render demo-spot DemoSpot out.mp4 --frame-range 0-59
 frameforge audio-snapshot-prepare snapshots/full.wav DemoSpot 30 300 --output snapshots/full.json
+frameforge raster-sheet films/demo-spot/originals/sheet.png demo-spot/parts --grid 2x1
 frameforge render demo-spot DemoSpot part.mov --frame-range 30-59 --audio-snapshot snapshots/full.wav --audio-snapshot-manifest snapshots/full.json
 frameforge render demo-spot DemoSpot checked.mp4 --check-idempotent --idempotent-frames 0,30,59 # 지정한 전환 프레임 반복 캡처
 frameforge render demo-spot DemoSpot out.webm --transparent     # .webm/.mov/.gif/폴더/ 는 rendering.md "출력 형식"
@@ -22,6 +23,8 @@ frameforge art demo-spot / frameforge lint demo-spot
 frameforge seam-check out.mp4.motion.json --prompt films/demo-spot/prompt.md
 frameforge mcp --project ~/my-films             # MCP 서버(stdio). --http --port 4319는 http://127.0.0.1:4319/mcp, --allow-host는 터널 호스트 허용
 ```
+
+`raster-sheet`는 CLI에서 실행합니다. 자른 조각과 매니페스트는 프로젝트의 `public/assets/host/<output>/`에 저장됩니다.
 
 ## 스타일 카탈로그
 
