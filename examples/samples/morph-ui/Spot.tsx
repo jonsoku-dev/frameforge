@@ -169,7 +169,7 @@ function Name({f}: {f: number}) {
   const tag = interpolate(f, [AT.name + 22, AT.name + 46], [1, 0], {...clamp, easing: Easing.out(Easing.cubic)});
   return <>
     <div style={{...at(0, rise), ...shown(f, AT.name + 4, 1e6), fontFamily: display, fontWeight: 800, fontSize: 150, color: paper, letterSpacing: '-0.04em', lineHeight: 1, whiteSpace: 'nowrap'}}>똑딱</div>
-    <div style={{...at(0, 182 + 24 * tag), opacity: 1 - tag, ...label(SIZES.label, ink, 500)}}>하루 루틴을 한 번에 · 가상 브랜드</div>
+    <div style={{...at(0, 182 + 24 * tag), opacity: 1 - tag, visibility: tag === 1 ? 'hidden' : 'visible', ...label(SIZES.label, ink, 500)}}>하루 루틴을 한 번에 · 가상 브랜드</div>
   </>;
 }
 
