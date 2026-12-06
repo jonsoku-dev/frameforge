@@ -566,7 +566,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       for (const frame of wanted.slice(chunks[0].end - from + 1)) await renderFrame(lead, id, frame, inputProps);
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], ...(textClips.length ? {audit: textClips} : {}), audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], audit: textClips, audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
     }
     if (findings.length) console.log(JSON.stringify({audit: findings}));
     await mkdir(outDir, {recursive: true});

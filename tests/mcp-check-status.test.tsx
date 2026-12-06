@@ -27,7 +27,8 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
     const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30', '-t', '2', '-pix_fmt', 'yuv420p', '-y', video], {encoding: 'utf8'});
     assert.equal(encoded.status, 0, encoded.stderr);
     await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp', '--project', project], stderr: 'pipe'}));
-    const clean = fixture('clean');
+    const legacy = fixture('clean');
+    const clean = {...legacy, audit: []};
     const check = async (motion: unknown, cuts: string) => {
       writeFileSync(sidecar, JSON.stringify(motion));
       writeFileSync(prompt, cuts);
@@ -39,6 +40,13 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
     assert.equal(allPass.value.pass, true);
     assert.equal(allPass.value.noFailures, true);
     assert.ok(allPass.value.rows.every(row => row.status === 'PASS'));
+
+    const unaudited = await check(legacy, 'Cuts: 30\n');
+    assert.equal(unaudited.value.pass, false);
+    assert.equal(unaudited.value.noFailures, true);
+    assert.deepEqual(unaudited.value.rows.find(row => row.check === 'text-clip'), {
+      check: 'text-clip', status: 'SKIP', detail: 'Motion sidecar has no text-clip audit; text clipping was not measured.',
+    });
 
     const warn = await check({...clean, samples: [], audit: [{
       code: 'allowed_text_clipped', frameRanges: [[0, 0], [2, 2], [4, 4], [6, 6], [8, 8], [59, 59]],
@@ -87,6 +95,9 @@ test('MCP check separates all-pass, advisories, intentional skips and failures',
       assert.equal(row?.status, 'SKIP');
       assert.match(row?.detail ?? '', /video\.mp4\.motion\.json 없음/);
     }
+    assert.deepEqual(skipped.rows.find((row: {check: string}) => row.check === 'text-clip'), {
+      check: 'text-clip', status: 'SKIP', detail: 'No video.mp4.motion.json sidecar; text clipping was not measured.',
+    });
 
     await t.test('MCP check keeps legacy path resolution on win32', async () => {
       const windows = new Client({name: 'mcp-check-win32-test', version: '0'});

@@ -368,7 +368,7 @@ export function buildServer(state) {
     const info = await inspectMediaInfo(pick(project).root, video, extra?.signal);
     return text({...info, observation: 'stream metadata and audio volume measurement only; does not establish musical mood, rhythm, synchronization, or perceptual listening'});
   });
-  tool('check', 'Run frame-check, flash-check, seam-check and expected audio on a rendered video. Reports recorded unmarked text clipping as FAIL and clipping marked with data-clip="allow" as INFO. Missing motion metadata yields SKIP for seam and audio. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes. Video must be inside the project.', {
+  tool('check', 'Run frame-check, flash-check, seam-check and expected audio on a rendered video. Reports recorded unmarked text clipping as FAIL and clipping marked with data-clip="allow" as INFO. Missing motion metadata yields SKIP for seam and audio. Missing text-clip audit yields SKIP for text clipping. pass is true only when every row passes; noFailures is true when no check failed. INFO and SKIP are not passes. Video must be inside the project.', {
     video: z.string().describe(process.platform === 'win32'
       ? 'Path of the rendered video (absolute, or relative to the project)'
       : 'Existing project-local MP4 path (absolute or relative)'),

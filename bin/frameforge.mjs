@@ -157,9 +157,14 @@ export function runChecks(video, {fps, folder, prompt, project} = {}) {
     const present = probe.status === 0 && !!probe.stdout.trim();
     rows.push({check: 'audio', status: present ? 'PASS' : 'FAIL', detail: present ? 'Audio stream present' : probe.error?.message || probe.stderr?.trim() || 'Expected audio stream is missing'});
   }
-  if (existsSync(motion)) {
+  if (!existsSync(motion)) {
+    rows.push({check: 'text-clip', status: 'SKIP', detail: `No ${basename(motion)} sidecar; text clipping was not measured.`});
+  } else {
     try {
       const {audit} = JSON.parse(readFileSync(motion, 'utf8'));
+      if (!Array.isArray(audit)) {
+        rows.push({check: 'text-clip', status: 'SKIP', detail: 'Motion sidecar has no text-clip audit; text clipping was not measured.'});
+      }
       for (const finding of Array.isArray(audit) ? audit : []) {
         if (['allowed_text_clipped', 'text_clipped'].includes(finding?.code) && typeof finding.message === 'string') {
           // Older motion sidecars include the full range list in both fields.
