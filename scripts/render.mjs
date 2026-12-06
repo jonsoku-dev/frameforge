@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity, viteFsPath} from './audio-guard.mjs';
+import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, projectRoot, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
 import {parseLoudnorm} from './silence-detect.mjs';
 import {summarizeClipRanges} from './text-clip-audit.mjs';
 import audioTarget from './render-audio-target.json' with {type: 'json'};
@@ -88,8 +88,7 @@ function resolveRenderPublicMedia(src) {
   const root = external ? projectRoot(project) : project;
   const missing = () => new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);
   if (external && /^\/+@fs\//i.test(path)) {
-    rejectEngineGeneratedMedia(project, resolve(viteFsPath(path.replace(/^\/+/, '/'))));
-    throw missing();
+    throw new Error('External render audio cannot use /@fs paths. Place audio under the project public/ directory or use a full-mix snapshot.');
   }
   const asset = resolveGeneratedAsset(project, src, {allowedTypes: PROJECT_MEDIA_TYPES});
   if (asset) {
@@ -99,7 +98,7 @@ function resolveRenderPublicMedia(src) {
   const projectFile = projectPublicMedia(project, src);
   if (projectFile) return projectFile;
   if (external && /^\/+public\/+audio(?:\/|$)/i.test(path)) {
-    rejectEngineGeneratedMedia(project, resolve(project, '.' + path));
+    throw new Error('External project access to engine public/audio/ is disabled. Place audio under the project public/ directory or use a full-mix snapshot.');
   }
   // A project URL always names a project file, regardless of the engine's public tree.
   if (external) throw missing();

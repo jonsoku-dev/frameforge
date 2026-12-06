@@ -254,7 +254,7 @@ registerRoot(() => <Composition id="OwnMusic" component={Film} fps={30} duration
       assert.ok(missing.stderr.includes(`Audio file not found: ${projectSrc}. Looked in ${realpathSync(project)}/public${projectSrc}.`), missing.stderr);
       const blocked = attempt(target, engineSrc);
       assert.equal(blocked.status, 1, blocked.stdout);
-      assert.match(blocked.stderr, /External project access to engine public\/audio\/ is disabled/);
+      assert.match(blocked.stderr, /External render audio cannot use \/@fs paths/);
       assert.ok(!existsSync(join(project, target)), `${target} must not be published`);
     }
     const wavBytes = readFileSync(wav);
