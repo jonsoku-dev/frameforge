@@ -108,7 +108,8 @@ function Slider({f}: {f: number}) {
   const x = knobX(f);
   const steps = Math.round(2000 + (x + 500) / 1000 * 10000);
   const value = Math.round(steps / 100) * 100;
-  return <div style={shown(f, AT.slider, AT.tabs)}>
+  // Let the camera pull back before the slider's label fades in.
+  return <div style={shown(f, AT.slider + 6, AT.tabs)}>
     <div style={{...at(0, -232), ...label(SIZES.label, ink, 500)}}>하루 목표</div>
     <div style={{...at(0, -140), fontFamily: display, fontWeight: 800, fontSize: SIZES.headline, color: ink, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', lineHeight: 1}}>{value.toLocaleString('en-US')}보</div>
     <div style={{...at(x, 0), width: 72, height: 72, borderRadius: 36, background: ink}} />
