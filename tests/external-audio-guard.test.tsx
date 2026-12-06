@@ -180,6 +180,9 @@ syncBuiltinESMExports();`);
       assert.throws(() => projectPublicMedia(engine, '/sub%5c..%5coutside.png'), /must stay within public/);
       const clip = (src: string) => [{clip: {src, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 0}];
       assert.ok(encodeArgs([], [], 30, 1, clip(`/${mediaName}`), 'out.mp4').includes(realpathSync.native(join(temp, 'public', mediaName))));
+      if (engine.startsWith('/')) {
+        assert.throws(() => encodeArgs([], [], 30, 1, clip(engineMedia), 'out.mp4'), /Audio src must use a project public URL/);
+      }
       assert.throws(() => encodeArgs([], [], 30, 1, clip('/unsupported.unknown'), 'out.mp4'), /Unsupported project media format/);
       // Direct rejectSharedAudio, encodeArgs, and projectPublicMedia matrix for case, Unicode, alias, and canonical variants.
       const directSharedPaths = [

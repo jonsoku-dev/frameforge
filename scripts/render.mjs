@@ -86,7 +86,12 @@ function resolveRenderPublicMedia(src) {
   const engineFile = resolve(publicDirectory, '.' + path);
   const external = externalProject(project);
   const root = external ? projectRoot(project) : project;
-  const missing = () => new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);
+  const missing = () => {
+    if ([project, root].some(directory => directory && path.startsWith(`${resolve(directory).replaceAll('\\', '/')}/`))) {
+      return new Error(`Audio src must use a project public URL such as /audio/film/music.wav: ${src}`);
+    }
+    return new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);
+  };
   if (external && /^\/+@fs\//i.test(path)) {
     throw new Error('External render audio cannot use /@fs paths. Place audio under the project public/ directory or use a full-mix snapshot.');
   }
