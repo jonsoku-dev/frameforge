@@ -3,7 +3,7 @@ import {finite, integer, positive} from './math';
 export {Easing, interpolate, interpolateColors, assertValidInterpolateEasingOption, assertValidInterpolatePosterizeOption, spring, springTokens, springTrack, measureSpring, random, rng} from './math';
 export type {EasingFunction, InterpolateColorsOptions, InterpolateOptions, SpringOptions} from './math';
 /** Frameforge's own version, kept equal to package.json by a test. */
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 /** Render settings live in `npm run render` arguments; this stays empty for import compatibility. */
 export const Config: Readonly<Record<string, never>> = Object.freeze({});
 export {googleFont, googleFontHref, whenGoogleFontsSettled} from './fonts';
