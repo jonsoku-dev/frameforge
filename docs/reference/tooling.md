@@ -2,45 +2,13 @@
 
 세 도구의 레퍼런스입니다. 출력 형식(webm, mov, gif, PNG 시퀀스, 알파, 배율)은 [rendering.md](rendering.md), `frameforge check` 표는 [cli.md](cli.md)에 있습니다.
 
-## 박자 격자 (`beatGrid`, `beatsFromSpec`, `loadBeats`)
+## 박자 격자 (`beatGrid`, `loadBeats`)
 
-`src/packages/beats.ts`, `frameforge`에서 가져옵니다. 프레임 값은 정확한 실수입니다(110 BPM의 한 박은 16.36프레임). 컷처럼 정수가 필요한 곳에서 반올림합니다.
-
-```ts
-import {beatsFromSpec, useCurrentFrame, useVideoConfig} from 'frameforge';
-import spec from './audio.json';
-
-const grid = beatsFromSpec(spec, 30);           // 모듈 수준에서 한 번
-const cuts = grid.bars(0, 599).map(Math.round);  // 마디선에 컷
-export function Spot() {
-  const frame = useCurrentFrame();
-  const kick = grid.pulse(frame, 8);             // 박마다 1에서 8프레임에 걸쳐 0으로
-  const bar = grid.barAt(frame);                 // 몇 번째 마디인가
-  return <div style={{transform: `scale(${1 + 0.04 * kick})`}}>…</div>;
-}
-```
-
-| 함수 | 뜻 |
-| --- | --- |
-| `beatGrid({bpm, fps, offsetFrames = 0, beatsPerBar = 4})` | 규칙 격자. `framesPerBeat = fps × 60 / bpm` |
-| `beatAt(frame)` / `nextBeat(frame)` | 직전(같은 프레임 포함) 박과 다음 박의 프레임 |
-| `beatIndex(frame)` / `barAt(frame)` | 직전 박의 번호(첫 박이 0, 그 앞은 음수)와 그 박이 든 마디 번호 |
-| `phase(frame)` | 박 안의 위치 0..1 |
-| `pulse(frame, decayFrames)` | 박에서 1, `decayFrames` 뒤 0까지 직선으로 |
-| `onBeat(frame, toleranceFrames = 0)` | 박에서 허용 프레임 안인가 |
-| `bars(fromFrame, toFrame)` | 구간 안의 마디선 프레임 목록 |
-| `beatsFromSpec(audioSpec, fps, beatsPerBar = 4)` | `audio.json` 객체의 `bpm`으로 격자를 만든다. `offsetMs`가 있으면 그 위상, 없으면 아래 "마디선 위상" |
-| `loadBeats(json, fps, beatsPerBar = 4)` | `beats.py`가 쓴 `{bpm, offsetMs, beats: ms[]}`. 박 목록을 그대로 쓰고(불규칙해도 됨) 앞뒤는 평균 간격으로 늘린다. 목록이 없으면 규칙 격자 |
-
-마디선 위상. `scripts/assets/score.py`는 편성(어느 악기가 연주하는가)을 마디선에서만 바꾸고, 그 마디선의 위상은 `hits`(가중치 2)와 섹션 시작(가중치 1)이 마디선에 가장 가깝게 오도록 고릅니다. `beatsFromSpec`은 같은 규칙(`barPhaseSeconds`)으로 위상을 계산하므로 Spot의 `bars()`가 음악의 편성 변화와 같은 프레임에 떨어집니다. 예를 들어 120 BPM에 `hits: [2.5, 12.5]`면 마디선은 0.5초부터이고 30 fps에서 `bars(0, 120)`은 `[15, 75]`입니다. kit-launch(`hits: [3, 14]`)는 위상 0이라 `[0, 60, 120, …]`입니다. `audio.json`의 `offsetMs`를 적으면 그 값이 이깁니다.
-
-`hits`와의 관계. `hits`는 음악이 스스로 치는 타격의 초 단위 시각이고 `audio.json`에 적습니다. 타격 자체는 마디선으로 당겨지지 않고 적힌 자리에서 납니다. 그래서 큰 등장은 `hits`의 프레임(`Math.round(hit × fps)`)에 두고, 그 앞뒤 반 초에는 `MotionSound`의 `quiet`로 도출 효과음을 비웁니다([audio-score.md](../audio-score.md)). 박마다 되풀이되는 작은 움직임(살짝 커짐, 밝아짐, 흔들림)은 `pulse`로, 장면 전환은 `bars()`로 맞추면 컷이 음악의 편성 변화와 함께 옵니다. 템포가 바뀌는 음악이나 외부 음원은 `npm run beats -- <파일> --out beats.json`으로 박을 검출해 `loadBeats`로 읽습니다.
-
-`scripts/assets/beats.py <파일> [--out beats.json]`. numpy만 씁니다(파일 디코딩은 ffmpeg). 1024 창·256 홉의 STFT에서 로그 스펙트럼 플럭스를 구하고, 1초 창의 평균과 편차를 넘는 봉우리를 온셋으로 고르며(50 ms 간격), 자기상관에서 60–200 BPM 사이의 주기를 고릅니다(120 BPM 쪽으로 약하게 가중, 반 주기의 증거가 80% 이상이면 빠른 쪽, 포물선 보간). 첫 박 위상은 빗 모양 필터로 온셋 에너지를 가장 많이 모으는 자리이고, 각 박은 박의 1/8 안에 검출된 온셋이 있으면 그리로 붙습니다. 출력은 `{"bpm", "offsetMs", "beats": [ms], "onsets": [ms]}`. `--self-check`는 120·93·150 BPM 클릭 트랙을 합성해 BPM 1 안, 오프셋 25 ms 안, 박 30 ms 안을 확인합니다. 한계: 4/4 고정, 스윙과 박자 변화는 온셋 스냅으로만 따라갑니다.
+작품이 정한 박자에 맞춰 화면을 움직일 때 `beatGrid({bpm, fps, offsetFrames, beatsPerBar})`로 일정한 격자를 만듭니다. 직접 준비한 밀리초 단위 시점은 `loadBeats({bpm, offsetMs, beats}, fps, beatsPerBar)`로 읽습니다. 결과의 `beatAt`, `nextBeat`, `barAt`, `phase`, `pulse`, `onBeat`, `bars`는 프레임 기준으로 동작합니다.
 
 ## 레이아웃 감사 (`findLayoutFaults`)
 
-`src/studio/audit.ts`. 렌더는 프레임마다 `window.__FRAMEFORGE__.audit()`를 불러 글자 잘림(`Clipped text`, 그 프레임은 바로 실패)과 아래 일곱 가지를 모으고, 렌더 끝에 한 줄 `{"audit": [...]}`로 찍습니다(`code`+`text`로 중복 제거, 첫 프레임 `frame`과 본 프레임 수 `frames`). 영상 렌더에서는 0.3초(30 fps에서 9프레임) 미만으로 보인 지적은 움직임(글자가 들어오는 중, 디졸브)으로 보고 버립니다. `text_outside_safe`는 한 번에 이어서 0.3초 넘게 밖에 있을 때만 셉니다(글자가 여백을 가로질러 꽂혔다가 나중에 또 지나가는 것은 지적이 아닙니다). 컨택트 시트는 모든 프레임을 보고합니다. `--strict-audit`을 주면 지적이 하나라도 있으면 렌더가 실패합니다. `<CameraMotionBlur>`가 `plus-lighter`로 겹쳐 놓은 정지 복사본은 맨 위 한 장만 봅니다(나머지를 세면 모든 글자가 자기 자신과 겹친다고 나옵니다). 색수차나 잔상으로 같은 글자를 겹쳐 놓은 복사본은 `aria-hidden="true"`나 `data-fx="ghost"`를 달면 감사에서 빠지고, 표시가 없어도 글자가 똑같은 두 상자는 겹침으로 세지 않습니다. 캔버스와 WebGL에 그린 글자는 DOM 글자가 아니라 감사가 보지 못합니다. 그 글자의 크기, 여백, 대비는 컨택트 시트로 확인합니다.
+`src/render/audit.ts`. 렌더는 프레임마다 `window.__FRAMEFORGE__.audit()`를 불러 표시 여부와 관계없이 글자 잘림과 아래 일곱 가지를 모으고, 렌더 끝에 한 줄 `{"audit": [...]}`로 찍습니다. 각 지적에 첫 프레임 `frame`과 본 프레임 수 `frames`를 표시합니다. 허용된 글자 잘림은 길이와 관계없이 INFO로 기록합니다. 글자 잘림의 오류 판정은 [품질 검사](quality-checks.md)를 참고합니다. 영상 렌더에서는 0.3초(30 fps에서 9프레임) 미만으로 보인 구도 지적은 움직임(글자가 들어오는 중, 디졸브)으로 보고 버립니다. `text_outside_safe`는 한 번에 이어서 0.3초 넘게 밖에 있을 때만 셉니다(글자가 여백을 가로질러 꽂혔다가 나중에 또 지나가는 것은 지적이 아닙니다). 컨택트 시트는 모든 프레임을 보고합니다. 아래 감사 항목은 INFO입니다. `<CameraMotionBlur>`가 `plus-lighter`로 겹쳐 놓은 정지 복사본은 맨 위 한 장만 봅니다(나머지를 세면 모든 글자가 자기 자신과 겹친다고 나옵니다). 색수차나 잔상으로 같은 글자를 겹쳐 놓은 복사본은 `aria-hidden="true"`나 `data-fx="ghost"`를 달면 감사에서 빠지고, 표시가 없어도 글자가 똑같은 두 상자는 겹침으로 세지 않습니다. 캔버스와 WebGL에 그린 글자는 DOM 글자가 아니라 감사가 보지 못합니다. 그 글자의 크기, 여백, 대비는 컨택트 시트로 확인합니다.
 
 | code | 조건 | 고치는 법 |
 | --- | --- | --- |
@@ -63,24 +31,3 @@ node scripts/silence-detect.mjs <media> [--min 0.5] [--fps 30] [--json]
 두 번 지나갑니다. 먼저 `loudnorm=print_format=json`으로 입력의 게이트 문턱 `input_thresh`(통합 음량보다 약 10 LU 아래)를 재고, 그 값을 `silencedetect`의 잡음 바닥 `n`으로 써서 `--min`초 이상 이어지는 무음을 찾습니다. 그래서 음성 밑의 룸톤이나 음악 꼬리는 소리로 칩니다. 출력은 앞 무음(초와 시작 프레임), 뒤 무음(초와 끝 프레임), 구간 목록(초와 프레임 범위), 그리고 소리 나는 부분만 남기는 `--frame-range` 제안입니다. `silencedetect`의 경계는 실제 컷에서 몇 ms 어긋나므로 프레임 환산에 10 ms 여유를 둡니다. `--json`은 같은 내용을 `{duration, loudness: {integrated, truePeak}, noiseFloorDb, leading, trailing, segments, trim}`으로 냅니다. 전체가 무음이면 바닥은 -60 dB입니다.
 
 2026-10-24 측정. 1초 무음 + 2초 440 Hz + 1초 무음(4초) 파일에서 바닥 -32.57 dB, 앞 무음 1 s(프레임 30), 뒤 무음 1 s(끝 프레임 89), 구간 `0-1 s (frames 0-29), 3-4 s (frames 90-119)`, 제안 `--frame-range 30-89`.
-
-## 음성 자막 (`scripts/transcribe.mjs`)
-
-```sh
-npm run transcribe -- <media> [--model base|small] [--language ko|en|ja|auto] [--out captions.srt] [--json]
-node scripts/transcribe.mjs --self-check
-```
-
-whisper.cpp로 말소리를 자막으로 바꿉니다. `WHISPER_CLI`가 있으면 그 경로를, 없으면 PATH의 `whisper-cli` 또는 `whisper-cpp`를 씁니다(macOS: `brew install whisper-cpp`). 모델은 `.cache/whisper/ggml-<model>.bin`에 있으면 그대로 쓰고, 없으면 `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-<model>.bin`에서 한 번 받습니다(base 약 148 MB, small 약 488 MB, `.part`로 받은 뒤 크기가 맞을 때만 이름을 바꿈). 매체는 ffmpeg로 16 kHz 모노 wav가 되고, whisper는 토큰별 시간이 담긴 전체 JSON(`-ojf`)을 냅니다.
-
-- 공백으로 시작하는 토큰이 새 단어를 열고, 나머지 토큰(조사, 문장부호)은 앞 단어에 붙습니다. `[_BEG_]` 같은 특수 토큰은 버립니다. 결과는 엔진의 `Caption`(`{text, startMs, endMs, timestampMs, confidence}`)이며 `text`는 앞 공백을 유지하고 `confidence`는 단어 안 토큰 확률의 최솟값입니다. whisper 구간의 마지막 단어에 `pageBreakAfter`가 붙습니다.
-- SRT는 whisper 구간 하나당 큐 하나이고 `parseSrt`로 다시 읽힙니다. `--out`이 없으면 매체 옆 `<이름>.srt`에 씁니다. `--json`은 단어 `Caption[]`을 표준 출력으로 냅니다.
-- 바이너리나 모델이 없거나, 모델·언어 이름이 틀리거나, ffmpeg가 매체를 못 읽으면 설치 방법이나 허용값을 담은 오류로 끝납니다. `--self-check`는 `tests/fixtures/transcribe/yuna.json`(실제 whisper 출력)으로 변환을 검사합니다.
-
-2026-10-24 실행 결과. `say -v Yuna -o /tmp/t.aiff "하루결은 하루를 한 결로 모읍니다"` 뒤 `--language ko`(base 모델)의 SRT입니다.
-
-```
-1
-00:00:00,050 --> 00:00:02,000
-하루결은 하루를 한 결로 모읍니다.
-```

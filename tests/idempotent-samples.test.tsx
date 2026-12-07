@@ -8,6 +8,25 @@ import {join, resolve} from 'node:path';
 import {renderMedia} from '../scripts/render.mjs';
 
 const engine = resolve(import.meta.dirname, '..');
+const port = process.env.FRAMEFORGE_PORT ?? String(20000 + process.pid % 20000);
+
+for (const [style, composition, frames] of [
+  ['glow-sketch', 'GlowSketch', '0,3'],
+  ['paper-cutout', 'PaperCutout', '0,3,47,89,13'],
+  ['bento-dashboard', 'BentoDashboard', '47,5,89,13,0,30'],
+]) {
+  test(`${composition} captures identical PNGs when seeking between frames`, {timeout: 90000}, t => {
+    const directory = mkdtempSync(join(tmpdir(), 'ff-style-idempotent-'));
+    t.after(() => rmSync(directory, {recursive: true, force: true}));
+    const result = spawnSync(process.execPath, [
+      'scripts/render.mjs', `styles/${style}/sample/entry.tsx`, composition, join(directory, 'sheet.png'),
+      '--frames', frames, '--check-idempotent', '--idempotent-frames', frames,
+    ], {cwd: engine, env: {...process.env, FRAMEFORGE_PORT: port},
+      encoding: 'utf8', timeout: 80000});
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /"idempotent": true/);
+  });
+}
 
 test('renderMedia validates requested idempotency frames before opening a browser', async () => {
   const base = {serveUrl: 'http://127.0.0.1:1', composition: 'Stable', outputLocation: 'unused.mp4'};
@@ -19,7 +38,6 @@ test('renderMedia validates requested idempotency frames before opening a browse
 
 test('render checks the requested idempotency frames and reports the exact coverage', {timeout: 240000}, () => {
   const project = mkdtempSync(join(tmpdir(), 'frameforge-idempotent-'));
-  const port = String(20000 + process.pid % 20000);
   const entry = join(project, 'entry.tsx');
   mkdirSync(join(project, 'public'));
   writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));

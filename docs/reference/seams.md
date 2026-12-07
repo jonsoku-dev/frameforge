@@ -14,7 +14,7 @@
 - `rackFocus(o)`: 같은 축으로 3 % 드리프트 + 컷에서 최대 블러.
 - `waterfallEntry({frame, at, index, weight = 1, stagger = 3, height = 1080})` → `{progress, y, opacity, transform}`: 아래에서 높이의 12 %를 올라오고, 뒤 항목과 무거운 항목이 느리다(길이 `14 + 2·index + 6·(weight − 1)`).
 - `nudge({frame, at, duration, from, to})` → number: 시간 10/65/25, 거리 6/79/15의 느림-빠름-느림 세 구간, 속도가 끊기지 않는다.
-- `<Seam at duration technique axis direction travel subject id from to fromBackground toBackground>`: 컷 전에는 `from`, 컷부터 `to`를 하나의 absolute 래퍼 안에 그리고(블러는 래퍼에만), `fromBackground`/`toBackground`에 각 장면의 배경색을 주면 그 색을 이동 거리만큼(z는 변의 12 %) 프레임 밖까지 칠해 무대 색이 테두리로 보이지 않게 하며, 래퍼의 값을 `family="camera"` 프로브(`<id>-out`, `<id>-in`, 축 `x`|`y`|`scale`)로 보고한다. `technique`는 `cutTheCurve`(기본) | `zoomThrough` | `inverseZoom` | `rackFocus`. 래퍼가 움직이는 동안만 `data-clip="allow"`가 붙어 세이프 영역 감사가 쉬고, 정지 상태에서는 글자 검사가 그대로 적용된다. `to`에 다음 `<Seam>`을 넣어 이어 붙인다.
+- `<Seam at duration technique axis direction travel subject id from to fromBackground toBackground>`: 컷 전에는 `from`, 컷부터 `to`를 하나의 absolute 래퍼 안에 그리고(블러는 래퍼에만), `fromBackground`/`toBackground`에 각 장면의 배경색을 주면 그 색을 이동 거리만큼(z는 변의 12 %) 프레임 밖까지 칠해 무대 색이 테두리로 보이지 않게 하며, 래퍼의 값을 `family="camera"` 프로브(`<id>-out`, `<id>-in`, 축 `x`|`y`|`scale`)로 보고한다. `technique`는 `cutTheCurve`(기본) | `zoomThrough` | `inverseZoom` | `rackFocus`. 래퍼가 움직이는 동안 붙는 `data-clip="allow"`는 세이프 영역 경고를 끄고 그려진 위치의 글자 잘림을 INFO로 기록한다. `to`에 다음 `<Seam>`을 넣어 이어 붙인다.
 
 ## 검사 `scripts/seam-check.mjs`
 
@@ -23,8 +23,9 @@ npm run seam-check -- renders/samples/<slug>.mp4.motion.json --prompt examples/s
 npm run seam-check -- renders/x.mp4.motion.json --scenes 90,240,390 [--window 12] [--width 1920] [--height 1080] [--json]
 ```
 
-- 입력은 렌더가 MP4 옆에 쓰는 `<output>.motion.json`(`{composition, fps, from, to, samples, sounds}`). `--frames` 콘택트 시트는 쓰지 않는다.
-- 경계(컷 프레임): `--scenes`가 있으면 그 값, `--prompt`가 있으면 장면표에서 각 표 행의 첫 `a-b` 범위를 읽어 첫 행을 뺀 나머지 행의 시작 프레임, 둘 다 없으면 프로브 키 집합이 둘 이상 바뀌는 프레임을 추정한다. 마지막 정지 구간은 마지막 장면 행에 넣는다(따로 두면 아무것도 움직이지 않는 경계가 된다).
+- 입력은 렌더가 MP4 옆에 쓰는 `<output>.motion.json`(`{composition, fps, from, to, samples}`). `--frames` 콘택트 시트는 쓰지 않는다.
+- 경계(컷 프레임): `--scenes`가 있으면 그 값, `--prompt`가 있으면 `Cuts:` 줄을 먼저 읽고(`Cuts: TODO ...` 미작성 줄이면 장면표로 넘어감), `Cuts:` 줄이 없으면 장면표에서 각 표 행의 첫 `a-b` 범위를 읽어 첫 행을 뺀 나머지 행의 시작 프레임을 쓴다. 둘 다 없으면 프로브 키 집합이 둘 이상 바뀌는 프레임을 추정한다. 마지막 정지 구간은 마지막 장면 행에 넣는다(따로 두면 아무것도 움직이지 않는 경계가 된다).
+- `Cuts:` 줄 형식(앞 `- `/`\* ` 글머리와 끝 `.` 선택): 연속 영상은 `Cuts: none`(또는 `Cuts: none (설명)`), 컷이 있으면 쉼표로 구분한 0 이상 정수 프레임과 선택적 괄호 설명(`Cuts: 120, 240`, `- Cuts: 120, 300`, `Cuts: 120 (zoomThrough, duration={24}), 240 (direction={-1})`, `Cuts: 120, 240 (cutTheCurve, duration={24}).`). 괄호 `(...)` 안의 숫자는 컷 프레임으로 읽지 않는다. 빈 `Cuts:` 줄, 괄호 밖 설명(`Cuts: 120 at 4s`), 짝이 안 맞는 괄호, 음수·소수, 끝 쉼표, `none`과 숫자 혼용처럼 형식을 벗어난 줄은 숫자를 임의로 긁지 않고 무엇이 틀렸는지 오류를 내며 종료 코드 1로 실패한다.
 - 경계마다 나가는 벡터(컷 앞 `window`프레임, 기본 12)와 들어오는 벡터(컷부터 `window`프레임)를 잰다. 값은 프레임 비율로 정규화(x/width, y/height, scale 그대로), 차이는 프로브 키별로 계산하고, 축은 |Δ| 합이 가장 큰 축, 방향은 그 축의 Δ 합 부호, 속도는 그 축의 프레임당 평균 |Δ|. 창 안에 `camera` 가족 프로브가 하나라도 있으면 그것만 본다.
 - 경계는 양쪽 창에 모두 `camera` 가족 프로브(`<Seam>`이 보고하는 것)가 있을 때만 측정하고 오류를 낸다. 한쪽이라도 없으면 다른 가족 프로브가 보여 준 벡터를 적은 경고 `seam_unmeasured`만 낸다. `<Seam>`을 쓰지 않는 작품(와이프, 하드컷)은 경고만 받고 실패하지 않으며 종료 코드 0, `PASS with n warning(s)`를 찍는다.
 - 코드와 기준: `seam_axis_swap`(축 다름), `seam_mirrored_vector`(같은 축, 반대 부호; z는 push↔pull), `seam_dead_beat`(어느 한쪽이라도 속도 0.0015/프레임 미만: 컷 전에 멈추거나 컷 뒤에 정지에서 출발), `seam_speed_mismatch`(양쪽 다 움직이는데 들어오는 속도/나가는 속도가 0.5–2 밖; 완벽한 거울도 나가는 쪽의 마지막 걸음(컷 프레임으로 가는 걸음)이 표본에 없어 약 1.4로 읽힌다), `seam_pingpong`(측정된 연속한 두 이음새가 같은 축 반대 방향), `seam_no_motion_data`(한쪽에 프로브가 전혀 없음, 경고).

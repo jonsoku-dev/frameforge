@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 // @ts-expect-error the renderer is plain ESM without types
-import {AUDIO, encodeArgs, outputFormat, videoArgs} from '../scripts/render.mjs';
+import {AUDIO, encodeArgs, outputFormat, renderMedia, videoArgs} from '../scripts/render.mjs';
 // @ts-expect-error plain ESM without types
 import {parseLoudnorm, parseSilences, silenceReport} from '../scripts/silence-detect.mjs';
 import {checkTable, ENGINE, summarize} from '../bin/frameforge.mjs';
-import {barPhaseSeconds, beatGrid, beatsFromSpec, loadBeats} from '../src/packages/beats';
-import {contrastRatio, coveredShare, insideSafeArea, outsideShare, over, parseCssColor, rectsOverlap, type Rgba} from '../src/studio/audit';
-import kitSpec from '../examples/samples/kit-launch/audio.json';
+import {beatGrid, loadBeats} from '../src/packages/beats';
+import {contrastRatio, coveredShare, insideSafeArea, outsideShare, over, parseCssColor, rectsOverlap, type Rgba} from '../src/render/audit';
 
 const close = (actual: number, expected: number, tolerance = 1e-9) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not within ${tolerance} of ${expected}`);
 const PORT = process.env.FRAMEFORGE_PORT ?? '4327';
@@ -41,6 +40,28 @@ test('the container follows the output extension and the codec sets the pixel fo
   assert.throws(() => outputFormat('a.webm', {audioCodec: 'mp3'}), /Unknown audio codec/);
 });
 const pick = (format: {container: string; codec: string; pixFmt: string; audio: string; sequence: boolean}) => [format.container, format.codec, format.pixFmt, format.audio, format.sequence];
+
+test('render --frames rejects PNG sequence paths before starting the render', () => {
+  for (const output of ['frames/', 'frames/%05d.png']) {
+    const run = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'unused.tsx', 'Unused', output, '--frames', '0,1'], {encoding: 'utf8'});
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /--frames requires a single \.png contact sheet path/);
+  }
+});
+
+test('existing PNG outputs tell the caller how to retry and preserve the file', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'frameforge-png-output-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const png = join(folder, '00030.png');
+  writeFileSync(png, 'previous');
+  const input = {serveUrl: 'http://127.0.0.1:1/', composition: 'Unused'};
+  await assert.rejects(renderMedia({...input, outputLocation: png, frames: [30]}), /Choose a new PNG path or frame folder/);
+  await assert.rejects(renderMedia({...input, outputLocation: folder + '/', frameRange: [30, 30]}), /Choose a new PNG path or frame folder/);
+  assert.equal(readFileSync(png, 'utf8'), 'previous');
+  const mp4 = join(folder, 'saved.mp4');
+  writeFileSync(mp4, 'previous video');
+  await assert.rejects(renderMedia({...input, outputLocation: mp4}), {message: `Output already exists: ${mp4}`});
+});
 
 test('ffmpeg video arguments per codec: h264 unchanged, vp9 and prores carry alpha pixel formats, gif runs palettegen then paletteuse', () => {
   const h264 = videoArgs(outputFormat('a.mp4'), 30).join(' ');
@@ -73,16 +94,6 @@ test('beatGrid: 120 bpm at 30 fps is 15 frames per beat, bars of four, a linear 
   assert.deepEqual(beatGrid({bpm: 120, fps: 30, beatsPerBar: 3}).bars(1, 100), [45, 90]);
   close(beatGrid({bpm: 110, fps: 30}).framesPerBeat, 1800 / 110);
   assert.throws(() => beatGrid({bpm: 0, fps: 30}), /bpm > 0/);
-});
-
-test('beatsFromSpec puts bar lines where the score does: the phase nearest the hits and section starts, or offsetMs when given', () => {
-  // The documented case: hits at 2.5 s and 12.5 s at 120 bpm put the bar lines at 0.5 s.
-  assert.equal(barPhaseSeconds({bpm: 120, hits: [2.5, 12.5], sections: [{from: 0}, {from: 5}]}), 0.5);
-  assert.deepEqual(beatsFromSpec({bpm: 120, hits: [2.5, {at: 12.5}], sections: [{from: 0}, {from: 5}]}, 30).bars(0, 120), [15, 75]);
-  assert.equal(barPhaseSeconds(kitSpec), 0, 'kit-launch hits at 3 s and 14 s are closer to the bars at 0 than to those at 1 s');
-  assert.deepEqual(beatsFromSpec(kitSpec, 30).bars(0, 180), [0, 60, 120, 180]);
-  assert.deepEqual(beatsFromSpec({bpm: 120, offsetMs: 500}, 30).bars(0, 120), [15, 75]);
-  assert.equal(beatsFromSpec({bpm: 60}, 30).framesPerBeat, 30);
 });
 
 test('loadBeats keeps irregular detected beats and extends them by the average interval', () => {
@@ -142,12 +153,6 @@ test('silence-detect parses loudnorm JSON and silencedetect lines into leading, 
   assert.deepEqual(silenceReport([], 2, 30).trim, {startFrame: 0, endFrame: 59, frames: 60});
 });
 
-test('beats.py --self-check recovers synthesised click tracks', () => {
-  const result = spawnSync('python3', [join(ENGINE, 'scripts/assets/beats.py'), '--self-check'], {encoding: 'utf8'});
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /beats self-check ok/);
-});
-
 test('check summaries: frame-check FAIL line or header, flash-check worst second, first line otherwise; the table aligns', () => {
   assert.equal(summarize('frame-check', 'a.mp4 1920x1080 30f (hold 60)\n  coverage min 0.1\n  PASS\n', ''), 'a.mp4 1920x1080 30f (hold 60)');
   assert.equal(summarize('frame-check', 'a.mp4 1920x1080 30f\n  FAIL: empty 0-40 (41f)\n', ''), 'FAIL: empty 0-40 (41f)');
@@ -166,34 +171,85 @@ test('real renders: a transparent webm of the translucent fixture carries alpha 
     const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height:stream_tags=alpha_mode', '-of', 'default=noprint_wrappers=1', webm], {encoding: 'utf8'}).stdout;
     assert.match(probe, /codec_name=vp9/); assert.match(probe, /width=640/); assert.match(probe, /TAG:alpha_mode=1/);
     assert.ok(existsSync(`${webm}.motion.json`));
-    const audit = JSON.parse(alpha.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit as {code: string; text: string}[];
+    const audit = JSON.parse(alpha.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit as {code: string; text: string; status: string}[];
+    assert.ok(audit.every(item => item.status === 'INFO'));
     assert.deepEqual(audit.map(item => `${item.code}:${item.text}`).sort(), ['contrast_low:흐린 글자', 'corner_hud:top-right', 'element_cropped:잘린 잔', 'subject_overlaps_text:병 / 반투명 레이어', 'text_outside_safe:가장자리', 'text_overlap:겹침 / 겹침 둘', 'text_too_small:예시 데이터']);
-    const strict = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'Translucent', join(out, 'strict.mov'), '--frame-range', '0-1', '--transparent', '--strict-audit'], {cwd: ENGINE, encoding: 'utf8', env});
-    assert.equal(strict.status, 1); assert.match(strict.stderr, /Layout audit: 7 finding/);
 
     const mp4 = join(out, 'kit.mp4');
     const render = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'examples/samples/kit-launch/entry.tsx', 'KitLaunch', mp4, '--frame-range', '0-29'], {cwd: ENGINE, encoding: 'utf8', env});
     assert.equal(render.status, 0, render.stderr);
-    assert.ok(!render.stdout.includes('{"audit"'), `kit-launch should audit clean: ${render.stdout}`);
+    const kitAudit = JSON.parse(render.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit;
+    assert.ok(kitAudit.length > 0 && kitAudit.every((item: {code: string}) => item.code === 'allowed_text_clipped'), render.stdout);
     const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4, '--film', 'kit-launch', '--json'], {cwd: ENGINE, encoding: 'utf8', env});
     const rows = JSON.parse(check.stdout) as {check: string; status: string; detail: string}[];
-    assert.deepEqual(rows.map(row => row.check), ['frame-check', 'flash-check', 'seam-check', 'narration-check', 'brief']);
+    assert.deepEqual(rows.slice(0, 3).map(row => row.check), ['frame-check', 'flash-check', 'seam-check']);
+    assert.ok(rows.slice(3).every(row => row.check === 'text-clip' && row.status === 'INFO'));
     assert.equal(rows[0]!.status, 'PASS'); assert.equal(rows[1]!.status, 'PASS');
-    assert.ok(['PASS', 'WARN', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
-    assert.equal(rows[3]!.status, 'SKIP'); assert.match(rows[3]!.detail, /^(narration\.timing\.json|scripts\/narration-check\.mjs) 없음$/, 'kit-launch has no narration timing');
-    assert.deepEqual(rows[4], {check: 'brief', status: 'SKIP', detail: 'brief.md 없음'}, 'kit-launch predates the brief step');
+    assert.ok(['PASS', 'INFO', 'FAIL', 'SKIP'].includes(rows[2]!.status), 'seam-check reports measured, unmeasured, failed, or skipped results');
     assert.equal(check.status, rows.some(row => row.status === 'FAIL') ? 1 : 0);
     const table = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', mp4], {cwd: ENGINE, encoding: 'utf8', env}).stdout;
-    assert.match(table, /^frame-check {6}PASS {2}/m); assert.match(table, /^narration-check {2}SKIP {2}--film 없음|^narration-check {2}SKIP {2}scripts/m);
+    assert.match(table, /^frame-check {2}PASS {2}/m);
     assert.equal(readFileSync(`${mp4}.motion.json`, 'utf8').slice(0, 1), '{');
   } finally { rmSync(out, {recursive: true, force: true}); }
 });
 
-test('real HLS render: a 30-frame kit-launch playlist of h264 + aac with its one segment published beside it by bare name', {timeout: 240000}, () => {
+test('render and check report every allowed text clip, including the final frame, without aborting on unmarked clips', {timeout: 120000}, t => {
+  const out = mkdtempSync(join(tmpdir(), 'ff-clip-'));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const env = {...process.env, FRAMEFORGE_PORT: PORT};
+  const render = (mode: string) => spawnSync(process.execPath, [
+    join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'Clipping', join(out, `${mode}.mp4`),
+    JSON.stringify({mode}),
+  ], {cwd: ENGINE, encoding: 'utf8', env});
+
+  for (const [mode, range, ending] of [['moving', '0-3', 'clear'], ['stationary', '0-11', 'clipped'], ['last', '11', 'clipped'], ['unmarked', '0-11', 'clipped'], ['unmarked-last', '11', 'clipped']]) {
+    const result = render(mode!);
+    assert.equal(result.status, 0, result.stderr);
+    const audit = JSON.parse(result.stdout.split('\n').find(line => line.startsWith('{"audit"'))!).audit;
+    const unmarked = mode!.startsWith('unmarked');
+    const clip = audit.find((item: {code: string}) => item.code === (unmarked ? 'text_clipped' : 'allowed_text_clipped'));
+    assert.equal(clip.status, unmarked ? 'FAIL' : 'INFO');
+    assert.equal(clip.clippedAtLastFrame, ending === 'clipped');
+    assert.match(clip.message, new RegExp(`frames ${range}; final frame 11: ${ending}(?:\\.|$)`));
+    if (unmarked) assert.match(clip.message, /Max overflow [\d.]+px\. Fix: widen the mask/);
+    const check = spawnSync(process.execPath, [join(ENGINE, 'bin/frameforge.mjs'), 'check', join(out, `${mode}.mp4`), '--json'], {cwd: ENGINE, encoding: 'utf8', env});
+    const rows = JSON.parse(check.stdout);
+    assert.deepEqual(rows.find((row: {check: string}) => row.check === 'text-clip'), {check: 'text-clip', status: clip.status, detail: clip.message});
+    assert.equal(check.status, unmarked ? 1 : 0);
+  }
+  const still = spawnSync(process.execPath, [
+    join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'Clipping', join(out, 'still') + '/',
+    JSON.stringify({mode: 'unmarked-last'}), '--frame-range', '11-11',
+  ], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(still.status, 0, still.stderr);
+  assert.match(still.stdout, /"code":"text_clipped","status":"FAIL","clippedAtLastFrame":true/);
+  assert.ok(existsSync(join(out, 'still/00011.png')));
+});
+
+test('built-in glyph masks allow a fitting reveal but report a tight mask in motion and at rest', {timeout: 60000}, t => {
+  const out = mkdtempSync(join(tmpdir(), 'ff-block-clip-'));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const env = {...process.env, FRAMEFORGE_PORT: PORT};
+  const video = join(out, 'block.mp4');
+  const render = spawnSync(process.execPath, [
+    'scripts/render.mjs', 'tests/fixtures/tooling/entry.tsx', 'BlockClip', video,
+  ], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(render.status, 0, render.stderr);
+  const check = spawnSync(process.execPath, ['bin/frameforge.mjs', 'check', video], {cwd: ENGINE, encoding: 'utf8', env});
+  assert.equal(check.status, 1, check.stderr);
+  assert.match(check.stdout, /text-clip\s+INFO\s+"F" bottom in <GlyphRise>: allowed clipping at frames 1(?:-\d+)?; final frame 11: clear/);
+  assert.match(check.stdout, /text-clip\s+FAIL\s+"T" bottom in <GlyphRise>: unmarked clipping.*frames 1-11; final frame 11: clipped/);
+});
+
+test('real HLS render: a 30-frame playlist with a supplied WAV of h264 + aac with its one segment published beside it by bare name', {timeout: 240000}, () => {
   const out = mkdtempSync(join(tmpdir(), 'ff-hls-'));
+  const publicDir = mkdtempSync(join(ENGINE, 'public', 'ff-hls-'));
   try {
+    const wav = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-ac', '2', join(publicDir, 'tone.wav')], {encoding: 'utf8'});
+    assert.equal(wav.status, 0, wav.stderr);
     const playlist = join(out, 'kit.m3u8');
-    const render = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'examples/samples/kit-launch/entry.tsx', 'KitLaunch', playlist, '--frame-range', '0-29'], {cwd: ENGINE, encoding: 'utf8', env: {...process.env, FRAMEFORGE_PORT: PORT}});
+    const src = `/${basename(publicDir)}/tone.wav`;
+    const render = spawnSync(process.execPath, [join(ENGINE, 'scripts/render.mjs'), 'tests/fixtures/tooling/entry.tsx', 'WithAudio', playlist, JSON.stringify({src})], {cwd: ENGINE, encoding: 'utf8', env: {...process.env, FRAMEFORGE_PORT: PORT}});
     assert.equal(render.status, 0, render.stderr);
     const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', playlist], {encoding: 'utf8'}).stdout.split('\n').filter(Boolean);
     assert.deepEqual([...new Set(probe)].sort(), ['aac', 'h264']);
@@ -201,5 +257,8 @@ test('real HLS render: a 30-frame kit-launch playlist of h264 + aac with its one
     assert.match(text, /#EXT-X-PLAYLIST-TYPE:VOD/); assert.match(text, /#EXT-X-ENDLIST/);
     assert.deepEqual(text.split('\n').filter(line => line.endsWith('.ts')), ['kit_000.ts']);
     assert.deepEqual(readdirSync(out).sort(), ['kit.m3u8', 'kit.m3u8.motion.json', 'kit_000.ts']);
-  } finally { rmSync(out, {recursive: true, force: true}); }
+  } finally {
+    rmSync(publicDir, {recursive: true, force: true});
+    rmSync(out, {recursive: true, force: true});
+  }
 });

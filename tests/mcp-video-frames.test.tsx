@@ -33,14 +33,13 @@ test('MCP inspects the saved MP4 rather than a later source revision', {timeout:
     symlinkSync(join(ENGINE, 'node_modules'), join(project, 'node_modules'), 'dir');
     assert.ok(!(await call('film_new', {slug: 'example'})).isError);
     const folder = join(project, 'films', 'example');
-    rmSync(join(folder, 'audio.json'));
     writeFileSync(join(folder, 'entry.tsx'), `
 import {Composition, registerRoot} from 'frameforge';
 const Spot = () => <div style={{width:128,height:128,background:'blue'}}/>;
 registerRoot(() => <Composition id="Example" component={Spot} durationInFrames={4} fps={4} width={128} height={128}/>);
 `);
     const saved = join(project, 'saved.mp4');
-    const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64:r=4', '-t', '1', '-pix_fmt', 'yuv420p', saved], {encoding: 'utf8'});
+    const encoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=1920x1080:r=4', '-t', '1', '-pix_fmt', 'yuv420p', saved], {encoding: 'utf8'});
     assert.equal(encoded.status, 0, encoded.stderr);
     const sha256 = createHash('sha256').update(readFileSync(saved)).digest('hex');
 
@@ -53,6 +52,23 @@ registerRoot(() => <Composition id="Example" component={Spot} durationInFrames={
     assert.match(metadata.observation, /not normal-speed playback or listening/);
     const sampledImages = sampled.content.filter(item => item.type === 'image');
     assert.equal(sampledImages.length, 2);
+    const dimensions = (data: string) => {
+      const png = Buffer.from(data, 'base64');
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    assert.deepEqual(dimensions(sampledImages[0]!.data!), [64, 36]);
+    for (const max_dimension of [1920, 3840]) {
+      const full = await call('video_frames', {video: saved, frames: [0], max_dimension});
+      assert.ok(!full.isError, body(full));
+      assert.deepEqual(dimensions(full.content.find(item => item.type === 'image')!.data!), [1920, 1080]);
+    }
+    const noise = join(project, 'noise.mp4');
+    const noiseEncoded = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'nullsrc=s=3840x2160:r=1,format=gbrp,noise=alls=100:allf=u',
+      '-frames:v', '1', '-c:v', 'libx264rgb', '-crf', '0', '-preset', 'ultrafast', '-threads', '1', noise], {encoding: 'utf8'});
+    assert.equal(noiseEncoded.status, 0, noiseEncoded.stderr);
+    const oversized = await call('video_frames', {video: noise, frames: [0], max_dimension: 3840});
+    assert.equal(oversized.isError, true);
+    assert.equal(body(oversized), 'Video inspection failed: Selected images exceed the 12 MiB output limit; reduce max_dimension or frame count.');
     const red = pixels(sampledImages[0]!.data!);
     assert.ok(red[0]! > 180 && red[2]! < 40, `saved MP4 is red: ${red}`);
     assert.equal(createHash('sha256').update(readFileSync(saved)).digest('hex'), sha256, 'source MP4 is unchanged');

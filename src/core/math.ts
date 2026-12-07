@@ -93,6 +93,13 @@ export type SpringOptions = {
   durationInFrames?: number; durationRestThreshold?: number; reverse?: boolean;
 };
 export type SpringConfig = {mass?: number; damping?: number; stiffness?: number; overshootClamping?: boolean};
+export const springTokens = {
+  gentle: {stiffness: 170, damping: 26, mass: 1},
+  quick: {stiffness: 300, damping: 34, mass: 1},
+  bouncy: {stiffness: 180, damping: 13, mass: 1},
+  slow: {stiffness: 72, damping: 17, mass: 1.2},
+} as const satisfies Record<string, SpringConfig>;
+
 const springShape = (config: SpringConfig) => {
   const mass = positive(config.mass ?? 1, 'mass'), stiffness = positive(config.stiffness ?? 100, 'stiffness');
   const damping = finite(config.damping ?? 10, 'damping');

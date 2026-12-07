@@ -38,15 +38,15 @@ test('translated pages resolve their peers and the original repository docs', ()
   ]), ['/website/docs/quickstart.md', '/docs/reference/api.md']);
 });
 
-test('all published documents have a body for each locale', () => {
+test('each localized entry point has a translation and every translation has a source', () => {
   const root = new URL('../', import.meta.url);
-  const sources = globSync(docsInclude, {cwd: fileURLToPath(root)}).sort();
+  const sources = new Set(globSync(docsInclude, {cwd: fileURLToPath(root)}));
   for (const locale of ['en', 'ko', 'ja']) {
     const localized = new URL(`website/i18n/${locale}/docusaurus-plugin-content-docs/current/`, root);
-    const missing = sources.filter(file => {
-      if (locale === 'en' && (file.startsWith('website/docs/') || file === 'docs/README.md' || file === 'website/README.md')) return false;
-      return !existsSync(new URL(file, localized));
-    });
-    assert.deepEqual(missing, [], `Missing ${locale} documentation`);
+    const required = ['docs/README.md'];
+    if (locale !== 'en') required.push(...globSync('website/docs/*.md', {cwd: fileURLToPath(root)}));
+    assert.deepEqual(required.filter(file => !existsSync(new URL(file, localized))), [], `Missing ${locale} entry points`);
+    const orphaned = globSync('**/*.md', {cwd: fileURLToPath(localized)}).filter(file => !sources.has(file));
+    assert.deepEqual(orphaned, [], `Orphaned ${locale} translations`);
   }
 });

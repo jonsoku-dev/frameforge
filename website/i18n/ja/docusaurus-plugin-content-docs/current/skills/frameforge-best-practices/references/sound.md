@@ -1,7 +1,0 @@
-# サウンド {#sound}
-
-`audio.json` (スキーマとムード `docs/audio-score.md`): `slug` = フォルダー名、 `durationSeconds`, `bpm`, `key`, `mood` (陽気、穏やか、ドラマチック、ミニマル、ハイテク、ウォーム、コーポレート、ローファイ、ハウス、ヒップホップ、シネマティック、アンビエント、チップチューン)、 `sections` 小節線で `energy` (最後の 2 秒 ≤ 0.15)、 `hits` (数字または `{at, weight, style: slam|lift|soft}`) ビジュアル イベント (すべてのヒットはトランジェントを運び、その前の 90 ミリ秒と後の 300 ミリ秒にわたってトラックの残りの部分を 6 ～ 10 dB ダッキングします。ヒット レイヤーのピークはベッドのリミッター天井を最大 4 dB 超えます。生成は、その前の 200 ミリ秒を超える 1.5 dB 未満またはその前の 200 ミリ秒を 4 dB 未満超えるとヒットに失敗します。密集したヒットは少なくとも 0.4 の重みを維持します。 `score-report.py --spec` プリント `transient_db` そして `over_before_db` ヒットごと)、 `sfx[]` = `{name, intent, length, preset?}`, `seed`, `loudness {I: -24, TP: -2}`.
-
-スポット内: 根元にある `<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />`。 `useMotionSound(key, value, {family: card|shape|text|wipe|camera, axis: x|y|scale|progress})` または `<MotionProbe id value family axis />` でモーションを報告します。 `<MotionSound src="/audio/generated/<slug>/<name>.wav" role="move|land|appear" families quiet={[hit frames]} />`を宣言します。手動配置 `<Sequence from={n} durationInFrames={30} layout="none"><Audio .../></Sequence>` はモーションのないイベントの場合のみ。レンダラーは、間隔が 0.5 秒未満、または 4 秒間に 3 つを超えるエフェクトを拒否します。
-
-生成および測定: `npm run score -- <audio.json>`、次に `python3 scripts/assets/score-report.py <music.wav> --spec <audio.json>` (I、LRA、連続性ステップ、配置ジャンプ、ヒットごとの数)。エフェクトは Openverse CC0 レコーディング → シンセ プリセットを解決します。ピックは`public/audio/generated/<slug>/sfx.json`に固定されています。

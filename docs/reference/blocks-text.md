@@ -17,12 +17,12 @@ import {LowerThird, GlyphRise, StatCard} from '@/blocks';
 | `out` / `duration` | 퇴장이 시작되는 절대 프레임, 또는 `at`부터의 길이. 둘 다 없으면 끝까지 머문다. 퇴장은 등장과 같은 축을 거꾸로 간다 |
 | `fps` | 기본 30. 스프링 계산에 쓴다 |
 | `palette` | `{ink, paper, accent, soft}`. 어두운 장면에서는 `{...palette, ink: paper, paper: ink}`처럼 바꿔 넘긴다 |
-| `fonts` | `{display, ui}`. `googleFont()`가 돌려준 font-family 문자열 |
+| `fonts` | `{display, ui}`. CSS font-family 문자열(로딩 규칙은 `frameforge-best-practices/bespoke`의 Fonts 절 참고) |
 | `size` | 블록의 주 글자 크기(px). 호출자가 짧은 변에서 정한다. 보조 글자는 0.7×(토스트 본문·시간과 말풍선 이니셜은 0.8×)이므로 보조 글자가 있는 블록은 짧은 변의 5% 이상, 헤드라인 블록은 10% 이상 |
 | `x`, `y` | px 위치. 없으면 `align`(`left`·`center`·`right`)으로 세이프 영역(좌우 5%) 안에 세로 가운데 놓는다. 로어서드와 티커는 기본이 아래 8% |
 | `id` | 모션 프로브 키. 기본 `<블록>-<at>`. 같은 프레임에 같은 블록을 둘 두면 다르게 준다 |
 
-모든 움직임은 `interpolate`·`spring`·`Easing`으로만 만듭니다. 블록마다 `<MotionProbe>` 하나가 움직임을 보고하므로 장면 루트에 `<MotionSound role families />`를 선언하면 효과음이 나옵니다(글자 블록은 `text`, 로어서드와 카드는 `card` 패밀리). 글자 마스크는 템플릿의 `Glyphs` 패턴(위 0.1em, 좌우 0.06em 여유)이라 글자 잘림 검사를 통과하고, 공백은 `' '`로 넣습니다.
+모든 움직임은 `interpolate`·`spring`·`Easing`으로만 만듭니다. 블록마다 `<MotionProbe>` 하나가 움직임을 보고하므로 이음새 검사에 쓸 수 있습니다(글자 블록은 `text`, 로어서드와 카드는 `card` 패밀리). 글자 마스크는 `blockMask`(위 0.1em, 아래 0.4em, 좌우 0.3em 여유)를 사용합니다. 글자가 움직이며 마스크 아래를 의도적으로 통과하면 `check`에 INFO가 나옵니다. 정착한 글자도 잘리는 마스크는 FAIL로 보고합니다. 공백은 `' '`로 넣습니다.
 
 `text.tsx`가 내보내는 보조 함수도 쓸 수 있습니다. `blockRise(frame, from, dur, easing?)`은 0..1 이징, `blockSettle(frame, at, dur, fps, settle)`은 스프링, `blockPhase(props, enter, exit)`는 등장·퇴장을 합친 `{p, leave, end, hidden}`, `blockPlace(props, hidden)`는 배치 스타일, `blockMask`는 글자 마스크 스타일입니다.
 
@@ -190,7 +190,7 @@ OS 중립 토스트. 키트 에셋 컴포넌트를 아이콘 자리에 받아(`i
 
 ### Ticker
 
-점으로 구분된 항목이 가로로 `speed` px/프레임씩 흐르는 띠. 항목마다 `cell` px 칸을 쓰므로 DOM을 재지 않고 `(frame × speed) % (cell × 항목 수)`로 끊김 없이 돕니다. 띠에 `data-clip="allow"`가 있어 잘림 검사에서 제외됩니다. 기본 위치는 아래 8%, 가로 전체.
+점으로 구분된 항목이 가로로 `speed` px/프레임씩 흐르는 띠. 항목마다 `cell` px 칸을 쓰므로 DOM을 재지 않고 `(frame × speed) % (cell × 항목 수)`로 끊김 없이 돕니다. 띠에 `data-clip="allow"`가 있어 그려진 위치의 글자 잘림이 INFO로 기록됩니다. 기본 위치는 아래 8%, 가로 전체.
 
 | prop | 기본 | 뜻 |
 | --- | --- | --- |
@@ -240,4 +240,4 @@ import {WordBeat, Thread, WhipPan} from '@/blocks';
 
 ## 카탈로그
 
-`TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS`, `KINETIC_BLOCKS`(`BlockEntry[]`)가 각 파일에서 나가고 `CATALOG`가 모읍니다. 항목은 `{id, title, family, props, when}`이며 스튜디오와 스킬이 같은 목록을 읽습니다. 검사는 `npx tsx --test tests/blocks-text.test.tsx`입니다. 등장 전 숨김, 같은 프레임 두 번 같은 마크업, 정착 뒤 정지, `out` 없이 영구 유지, 카탈로그 id 유일성과 모든 블록의 등재를 봅니다.
+`TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS`, `KINETIC_BLOCKS`(`BlockEntry[]`)가 각 파일에서 나가고 `CATALOG`가 모읍니다. 항목은 `{id, title, family, props, when}`이며 에이전트는 목록에서 블록의 ID와 입력을 확인할 수 있습니다. 검사는 `npx tsx --test tests/blocks-text.test.tsx`입니다. 등장 전 숨김, 같은 프레임 두 번 같은 마크업, 정착 뒤 정지, `out` 없이 영구 유지, 카탈로그 id 유일성과 모든 블록의 등재를 봅니다.

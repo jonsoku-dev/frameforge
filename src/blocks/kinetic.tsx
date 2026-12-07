@@ -91,7 +91,7 @@ export function Thread({frame, at, palette, fonts, points, loops = [], curl = 42
     {words.map((w, i) => {
       const lift = blockRise(frame, w.at ?? reach(w) - 4, 8);
       return <div key={i} style={{position: 'absolute', left: w.x, top: w.y, color: w.color ?? palette.paper, fontFamily: fonts.display, fontSize: w.size, fontWeight: w.weight ?? 800, lineHeight: 1, whiteSpace: 'nowrap'}}>
-        <span style={blockMask}><span style={{display: 'inline-block', transform: `translateY(${(1 - lift) * MASK_DROP}%)`, visibility: lift <= 0 ? 'hidden' : 'visible'}}>{w.text}</span></span>
+        <span data-clip-reveal={lift < 1 || undefined} style={blockMask}><span style={{display: 'inline-block', transform: `translateY(${(1 - lift) * MASK_DROP}%)`, visibility: lift <= 0 ? 'hidden' : 'visible'}}>{w.text}</span></span>
       </div>;
     })}
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{position: 'absolute', inset: 0, overflow: 'visible'}}>

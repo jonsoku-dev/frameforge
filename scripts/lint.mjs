@@ -3,7 +3,7 @@ import {dirname, extname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 // Static determinism lint over an entry's own import graph. Only relative imports are followed: `frameforge`, `@/` and packages
-// are the engine and libraries, whose timers (delayRender timeouts, the studio clock) are not composition code.
+// are the engine and libraries, whose timers (delayRender timeouts) are not composition code.
 // shortcut: whole files are scanned, not only component bodies; a module-level Date.now() differs per Chrome in a parallel render anyway.
 const project = fileURLToPath(new URL('../', import.meta.url));
 const SOURCE = ['.tsx', '.ts', '.jsx', '.js', '.mjs'];

@@ -6,22 +6,19 @@ slug: /quickstart
 
 Render a three-second extract from `CafeMorning` and verify the video and audio streams.
 
-## Preview the sample catalog
+## Install Frameforge
 
-Install Node.js 24 or later, Chrome or Chromium, FFmpeg with `ffprobe`, and Python 3 with NumPy. See the [installation reference](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md) for browser paths and environment variables.
+Install Node.js 24 or later, Chrome or Chromium, FFmpeg with `ffprobe`, and Python 3. See the [installation reference](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md) for browser paths and environment variables.
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git
 cd frameforge
 npm ci
-npm run dev
 ```
-
-Open [the local studio](http://127.0.0.1:4317/) and select `cafe-morning` in the sample catalog. Its composition ID is `CafeMorning`.
 
 ## Export and inspect an MP4
 
-In a second terminal, run these commands from the Frameforge checkout.
+Run these commands from the Frameforge checkout.
 
 ```sh
 npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/cafe-morning.mp4 --frame-range 0-89

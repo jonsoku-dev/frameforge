@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {BarChart, BarChartRace, CodeBlock, Compare, Donut, Flowchart, Heatmap, LineChart, ProcessSteps, Sparkline, Timeline} from '@/blocks';
 
 // 누리장부: a fictional household-ledger app. Every number on screen is 예시 data; every block comes from '@/blocks'.
@@ -37,7 +37,7 @@ function Glyphs({text, frame, at, size = SIZES.headline, color = ink, stagger = 
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Gothic A1 ink rises above the 1em line box, so the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.15em', paddingTop: '0.1em', marginTop: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.15em', paddingTop: '0.1em', marginTop: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -101,10 +101,6 @@ export function DataReel() {
   const hop = k < 0 ? 0 : (1 - spring({frame, fps: 30, delay: MIDDLE[k]!, durationInFrames: 16, config: {overshootClamping: true}})) * 60;
   const inkIn = span(frame, AT.name, 12);
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/data-reel/music.wav" volume={0.9} />
-    {/* Effects come from the motion probes; quiet frames are the music hits (bars landed, race end, name). */}
-    <MotionSound src="/audio/generated/data-reel/whoosh.wav" role="move" families={['wipe', 'card']} quiet={[108, 345, 840]} />
-    <MotionSound src="/audio/generated/data-reel/tick.wav" role="land" families={['shape', 'card']} quiet={[108, 345, 840]} />
     <MotionProbe id="field-wipe" value={wipe} family="wipe" axis="progress" />
     <MotionProbe id="card-hop" value={hop} family="card" axis="y" />
     {frame < AT.bar + 10 ? <Hook frame={frame} /> : null}

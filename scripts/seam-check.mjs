@@ -91,14 +91,73 @@ export function checkSeams(samples, boundaries, options = {}) {
 
 const mode = list => list.length ? [...list.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0] : null;
 
+const CUTS_HINT = 'Expected "Cuts: none" or comma-separated non-negative cut frame integers with optional parenthetical notes (e.g. "Cuts: 120, 240" or "Cuts: 120 (zoomThrough), 240").';
+
+/** Splits a `Cuts:` value on commas outside balanced parentheses; throws on unbalanced parentheses. */
+function splitCutsItems(raw, fullLine) {
+  const items = [];
+  let start = 0, depth = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') {
+      if (depth === 0) throw new Error(`Invalid Cuts: line "${fullLine}": unexpected ")". ${CUTS_HINT}`);
+      depth--;
+    } else if (ch === ',' && depth === 0) {
+      items.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (depth > 0) throw new Error(`Invalid Cuts: line "${fullLine}": unclosed "(". ${CUTS_HINT}`);
+  items.push(raw.slice(start));
+  return items;
+}
+
+/** Leading token before any parenthetical note; null if non-whitespace text appears outside parentheses after a note. */
+function cutItemHead(part) {
+  const firstParen = part.indexOf('(');
+  const head = (firstParen < 0 ? part : part.slice(0, firstParen)).trim();
+  if (firstParen >= 0) {
+    let depth = 0;
+    for (let i = firstParen; i < part.length; i++) {
+      const ch = part[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (depth === 0 && !/\s/.test(ch)) return null;
+    }
+  }
+  return head;
+}
+
+/** Parses a declared `Cuts:` line (`Cuts: none`, `Cuts: 120, 240`, or `Cuts: 120 (note), 240`); rejects malformed lines. */
+function parseCutsLine(raw, fullLine) {
+  const trimmed = raw.trim().replace(/\.$/, '').trim();
+  if (!trimmed) throw new Error(`Invalid Cuts: line "${fullLine}": missing cut frames or "none". ${CUTS_HINT}`);
+  const items = splitCutsItems(trimmed, fullLine);
+  if (items.length === 1) {
+    const head = cutItemHead(items[0].trim());
+    if (head !== null && /^`?none`?$/i.test(head)) return [];
+  }
+  const cuts = [];
+  for (const rawItem of items) {
+    const part = rawItem.trim();
+    const head = cutItemHead(part);
+    if (head === null || !/^\d+$/.test(head)) throw new Error(`Invalid Cuts: line "${fullLine}": invalid entry "${part || '(empty)'}". ${CUTS_HINT}`);
+    const frame = Number(head);
+    if (!Number.isSafeInteger(frame)) throw new Error(`Invalid Cuts: line "${fullLine}": frame out of range "${head}". ${CUTS_HINT}`);
+    cuts.push(frame);
+  }
+  return cuts;
+}
+
 /** Scene boundaries from a prompt.md: a `Cuts:` line when present, otherwise the scene table: the first `a-b` range in every table row names that scene's frames, and
  * every row start after the first is a cut. Fold the final still into the last scene's row; a separate hold row would be
  * a boundary where nothing moves. */
 export function parseScenes(markdown) {
   // A continuous film's rows are state changes, not cuts: a `Cuts: none` or `Cuts: 120, 300` line names the real cuts.
-  const declared = /^\s*(?:[-*]\s*)?Cuts:\s*(.*)$/im.exec(markdown);
+  const declared = /^[ \t]*(?:[-*][ \t]*)?Cuts:[ \t]*(.*)$/im.exec(markdown);
   // An unfilled template line (`Cuts: TODO ...`) is not a declaration: fall back to the table.
-  if (declared && !/TODO/.test(declared[1])) return (declared[1].match(/\d+/g) ?? []).map(Number);
+  if (declared && !/TODO/.test(declared[1])) return parseCutsLine(declared[1], declared[0].trim());
   const starts = [];
   for (const line of markdown.split('\n')) {
     if (!line.trimStart().startsWith('|')) continue;
@@ -137,19 +196,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log('node scripts/seam-check.mjs <render.mp4.motion.json> [--scenes 90,210,330 | --prompt examples/samples/<slug>/prompt.md] [--window frames, default 0.4 s] [--width 1920] [--height 1080] [--json]\nBoundaries are cut frames: --scenes lists them, --prompt reads the start of every scene-table row after the first, otherwise they are inferred from where the probe set changes. Exit 1 on errors.');
     process.exit(0);
   }
-  const dump = JSON.parse(readFileSync(file, 'utf8'));
-  const samples = dump.samples ?? [];
-  const boundaries = flag('--scenes') ? flag('--scenes').split(',').map(Number) : flag('--prompt') ? parseScenes(readFileSync(flag('--prompt'), 'utf8')) : inferBoundaries(samples, dump.from ?? 0);
-  const window = flag('--window') ? Number(flag('--window')) : undefined;
-  const report = checkSeams(samples, boundaries, {...(window ? {window} : {}), fps: dump.fps ?? 30, width: Number(flag('--width') ?? 1920), height: Number(flag('--height') ?? 1080), from: dump.from ?? 0, to: dump.to ?? Infinity});
-  const errors = report.findings.filter(f => f.severity === 'error').length;
-  if (args.includes('--json')) console.log(JSON.stringify({...report, source: file, errors}));
-  else {
-    console.log(`${file}: ${report.boundaries.length} seam(s) checked${report.skipped.length ? `, ${report.skipped.length} outside frames ${dump.from}-${dump.to} (${report.skipped.join(', ')})` : ''}${report.current ? `, current ${report.current}` : ''}`);
-    for (const v of report.vectors) console.log(`  frame ${v.boundary}: out ${fmt(v.out)}  in ${fmt(v.in)}`);
-    for (const f of report.findings) console.log(`${f.severity.toUpperCase()} ${f.code} @${f.boundary}: ${f.message}\n  fix: ${f.fix}`);
-    const warnings = report.findings.length - errors;
-    console.log(errors ? `FAIL: ${errors} error(s)` : warnings ? `PASS with ${warnings} warning(s)` : 'PASS');
+  try {
+    const dump = JSON.parse(readFileSync(file, 'utf8'));
+    const samples = dump.samples ?? [];
+    const boundaries = flag('--scenes') ? flag('--scenes').split(',').map(Number) : flag('--prompt') ? parseScenes(readFileSync(flag('--prompt'), 'utf8')) : inferBoundaries(samples, dump.from ?? 0);
+    const window = flag('--window') ? Number(flag('--window')) : undefined;
+    const report = checkSeams(samples, boundaries, {...(window ? {window} : {}), fps: dump.fps ?? 30, width: Number(flag('--width') ?? 1920), height: Number(flag('--height') ?? 1080), from: dump.from ?? 0, to: dump.to ?? Infinity});
+    const errors = report.findings.filter(f => f.severity === 'error').length;
+    if (args.includes('--json')) console.log(JSON.stringify({...report, source: file, errors, audioExpected: dump.audioExpected}));
+    else {
+      console.log(`${file}: ${report.boundaries.length} seam(s) checked${report.skipped.length ? `, ${report.skipped.length} outside frames ${dump.from}-${dump.to} (${report.skipped.join(', ')})` : ''}${report.current ? `, current ${report.current}` : ''}`);
+      for (const v of report.vectors) console.log(`  frame ${v.boundary}: out ${fmt(v.out)}  in ${fmt(v.in)}`);
+      for (const f of report.findings) console.log(`${f.severity.toUpperCase()} ${f.code} @${f.boundary}: ${f.message}\n  fix: ${f.fix}`);
+      const warnings = report.findings.length - errors;
+      console.log(errors ? `FAIL: ${errors} error(s)` : warnings ? `PASS with ${warnings} warning(s)` : 'PASS');
+    }
+    process.exit(errors ? 1 : 0);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
   }
-  process.exit(errors ? 1 : 0);
 }

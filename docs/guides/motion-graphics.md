@@ -1,6 +1,6 @@
 # 모션 그래픽 스팟 작성법
 
-이 문서는 Frameforge 엔진으로 15–30초 스팟 한 편을 만드는 전체 과정이다. 근거는 `docs/samples/rules.md`, 샘플 `examples/samples/cafe-morning/`와 `examples/samples/_template/`, 샘플 교차 리뷰(`docs/samples/README.md`), 그리고 실제 코드다. 파일에서 읽은 사실은 그대로 적었다. 추정은 "추정"이라고 표시했다. 에셋(소리, 아이콘, 글꼴, 화면 캡처, 색)은 `docs/guides/assets.md`에 따로 있다.
+이 문서는 Frameforge 엔진으로 15–30초 스팟 한 편을 만드는 전체 과정이다. 근거는 `docs/samples/rules.md`, 샘플 `examples/samples/cafe-morning/`와 `examples/samples/_template/`, 샘플 교차 리뷰(`docs/samples/README.md`), 그리고 실제 코드다. 파일에서 읽은 사실은 그대로 적었다. 추정은 "추정"이라고 표시했다. 글꼴 규칙은 `frameforge-best-practices/bespoke`(Fonts 절)에, 나머지 에셋(소리, 아이콘, 화면 캡처, 색)은 `docs/guides/assets.md`에 따로 있다.
 
 ## 1. 목적 한 문장과 다섯 구간
 
@@ -28,7 +28,7 @@ cafe-morning 20초는 이 표와 조금 다르게 나뉜다. 훅 0–150, 카드
 
 1. 목적 한 문장.
 2. 형식. 크기, fps, 길이, 총 프레임, 장면 ID, 그림 파일 경로, 소리 유무.
-3. 화면. 색 3–4개와 hex 값, 글꼴 2가족과 굵기, 헤드라인 최소 크기, 세이프 영역 픽셀.
+3. 화면. 색 3–4개와 hex 값, 글꼴과 굵기, 헤드라인 최소 크기, 세이프 영역 픽셀.
 4. 모션 언어. 쓰는 가족 셋과 카메라 푸시 위치, 플래시 위치.
 5. 이야기. 초 단위로 무엇이 무엇이 되는지.
 6. 참고 레퍼런스와 이유.
@@ -44,16 +44,16 @@ cafe-morning 20초는 이 표와 조금 다르게 나뉜다. 훅 0–150, 카드
 
 **색.** 3–4개로 정한다. 배경 둘, 강조 하나, 글자 하나가 상한이다(`docs/samples/rules.md`). cafe-morning은 잉크 `#1C1917`, 종이 `#FAF7F2`, 강조 `#D97706`, 연한 노랑 `#FDE68A` 네 개다. 깊이가 필요하면 같은 색의 투명도만 쓴다. 그라데이션은 배경 한 곳까지만 허용된다. cafe-morning 브리프는 그라데이션을 아예 금지했다.
 
-**글꼴.** Google Fonts에서 두 가족까지 쓴다. 디스플레이 하나, UI 하나다. 화면에 한글이 있으면 두 가족 모두 한글 글리프가 있어야 한다. 샘플 네 편이 한글 없는 글꼴(Manrope, Roboto Mono, DM Serif Display, DM Sans)을 썼다가 시스템 글꼴로 폴백했다(`docs/samples/README.md`). 샘플에서 쓴 한글 가능 가족은 아래와 같다. 여섯 가족 모두 2026-10-20에 Google Fonts CSS에 한글 `unicode-range`가 있는 것을 확인했다(검사 방법은 `docs/guides/assets.md` 3절).
+**글꼴.** 글꼴 선택·로딩(로컬 글꼴, `googleFont`, `<Canvas2D>` 대기 범위, 글리프 지원, 시스템 대체 글꼴 보고)은 `frameforge-best-practices/bespoke`(Fonts 절)의 단일 규칙을 따른다. 과거 샘플 네 편이 한글 없는 글꼴(Manrope, Roboto Mono, DM Serif Display, DM Sans)을 썼다가 시스템 글꼴로 폴백했다(`docs/samples/README.md`). 참고로 샘플에서 쓴 한글 지원 가족은 아래와 같으며, 여섯 가족 모두 2026-10-20에 Google Fonts CSS의 한글 `unicode-range`를 확인했다.
 
 | 가족 | 성격 | 쓴 곳 |
 | --- | --- | --- |
 | Noto Sans KR | UI 기본. 400–900 | 대부분의 샘플 UI |
 | Black Han Sans | 굵은 디스플레이 | cafe-morning, light-festival |
-| Do Hyeon | 둥근 디스플레이 | kit-launch, shape-noise, three-spin |
-| Jua | 부드러운 디스플레이 | route-story, video-collage |
+| Do Hyeon | 둥근 디스플레이 | kit-launch, shape-noise |
+| Jua | 부드러운 디스플레이 | video-collage |
 | Gowun Batang | 명조 디스플레이 | transitions-reel |
-| IBM Plex Sans KR | 숫자와 데이터 | kit-launch, shape-noise, three-spin |
+| IBM Plex Sans KR | 숫자와 데이터 | kit-launch, shape-noise |
 
 **세이프 영역.** 글자는 가로 5%, 세로 5% 안에 둔다. 1920×1080에서 좌우 96px, 상하 54px다.
 
@@ -101,7 +101,7 @@ cafe-morning의 헤드라인은 120–360px, 카드 제목은 52px, 훅의 컵�
 | `Date`, `performance.now` | 벽시계 시간은 프레임과 무관하다 |
 | React state, effect | 재생 기록에 의존한다. 프레임을 건너뛰어 캡처하면 값이 틀린다 |
 | CSS transition, animation | 브라우저 시계로 움직여 캡처 시점마다 다르다 |
-| 아이콘 웹폰트·아이콘 라이브러리 | 로드 시점이 비결정이거나 그려 둔 주인공과 선이 맞지 않는다. 모티프 키트(`@/assets`)나 `assets.json`을 `npm run art`로 해결해 `<Art>`로 그린 SVG, 또는 직접 그린 인라인 SVG를 쓴다. 예외는 실제 화면 설명 영상의 콜아웃 표식으로 쓰는 `lucide-react`뿐이다 |
+| 아이콘 웹폰트·아이콘 라이브러리 | 로드 시점이 비결정이거나 그려 둔 주인공과 선이 맞지 않는다. 모티프 키트(`@/assets`)나 `assets.json`을 `npm run art`로 해결해 `<Art>`로 그린 SVG, 또는 직접 그린 인라인 SVG를 쓴다. |
 | 글로우, 먼지 파티클, 렌즈 플레어 | "AI처럼 보이는" 기본값 목록(`docs/samples/rules.md`) |
 | 프레임 테두리, 가짜 휴대폰 베젤, 얼굴, 보석 | 같은 이유. `rules.md` 금지 항목 |
 | 모든 요소의 바운스 | 오버슈트는 헤드라인 글자 올리기에만 작게 허용 |
@@ -128,23 +128,20 @@ cafe-morning의 헤드라인은 120–360px, 카드 제목은 52px, 훅의 컵�
 | Gothic A1 900 | 1.15em | 0.1em | 0 | 0.06em | `examples/samples/explainer-patterns/Spot.tsx` |
 | Black Han Sans | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/cafe-morning/Spot.tsx` |
 | Do Hyeon | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/kit-launch/Spot.tsx` |
-| Jua | 1.4em | 0.3em | 0 | 0.12em | `examples/samples/route-story/Spot.tsx` |
 | Gowun Batang | 1.3em | 0.15em | 0 | 0.08em | `examples/samples/transitions-reel/Spot.tsx` |
 | Black Han Sans | 1.2em | 0.1em | 0.1em | 0.06em | `examples/samples/light-festival/Spot.tsx` |
 
 Noto Sans KR의 괄호는 1.15em 상자 아래로 내려간다. 괄호가 잘리면 아래에도 0.1em을 둔다.
 
-**가드가 하는 일.** `src/studio/textGuard.ts`의 `findClippedText`가 검사한다. 순서는 다음과 같다.
+**가드가 하는 일.** `src/render/textGuard.ts`의 `findClippedText`가 검사한다. 순서는 다음과 같다.
 
 1. 모든 텍스트 노드에서 가장 가까운 잘림 조상을 찾는다. `overflow`가 visible이 아니거나 `clip-path`가 있는 요소, 또는 컴포지션 루트다.
 2. 캔버스 `measureText`로 그 글자의 실제 잉크 범위를 잰다.
 3. 잉크가 조상 상자를 0.5px 넘게 벗어나면 위, 아래, 왼쪽, 오른쪽 중 어느 쪽인지와 픽셀 수를 보고한다.
 
-글자와 마스크 사이의 이동(translate)은 등장 애니메이션으로 보고 빼고 계산한다. 즉 글자가 쉬는 위치에서 검사한다. 확대와 회전은 그대로 검사한다.
+**보고 방식.** 렌더와 스틸은 화면에 그려진 위치에서 글자 잘림을 기록하고 계속 진행한다. CLI와 MCP의 `check`는 표시 없는 잘림을 FAIL로 보고한다. 마스크 여유가 부족하면 글자를 줄이기 전에 마스크를 넓힌다.
 
-**보고 방식.** 렌더는 프레임마다 검사하고 하나라도 걸리면 `Clipped text: "퍼즐" top 8.3px` 오류로 그 프레임을 실패시킨다(`src/studio/runtime.tsx`). 한 프레임이라도 실패하면 인코딩 없이 멈춘다. 스튜디오는 잘린 글자에 3px 빨간 테두리를 그리고 아래 막대에 `글자 잘림 N곳`을 띄운다. 웹폰트가 바뀌면 잉크 치수도 바뀌므로 `document.fonts.ready` 뒤에 한 번 더 검사한다.
-
-**`data-clip="allow"`.** 일부러 프레임 밖으로 흐르는 띠에만 붙인다. 지금 저장소의 샘플 중 이 속성을 쓰는 편은 없다. 가드는 이 속성 안쪽의 텍스트를 건너뛴다. 가드가 잡은 일반 글자에 이 속성을 붙여 오류를 끄지 않는다. 마스크 여유를 늘려 고친다(샘플 첫 라운드의 공통 브리프 규칙이다. 그 파일은 로컬 `.scratch/`에만 있고 저장소에는 없다).
+**`data-clip="allow"`.** 의도적으로 잘리는 글자나 그 래퍼에 붙이면 INFO로 남는다. 감사는 처음 다섯 구간을 표시하고, 더 있으면 전체 구간 수도 표시한다. 컴포지션의 마지막 프레임에서의 잘림 여부를 기록하며 그 프레임을 렌더하지 않았다면 미확인으로 표시한다.
 
 ## 7. 코드 패턴
 
@@ -190,12 +187,12 @@ const camera = push(frame, AT.beat2 + 36, 30, 0.04) * push(frame, AT.name, 30, 0
 
 **`Glyphs`.** 글자마다 `span`으로 0에서 1이 되는 값 `rise`를 구한다. 안쪽 span을 `translateY((1 - rise) * 120%)`로 올린다. `rise`가 0인 동안은 `visibility: hidden`이다. 바깥 span이 6절의 마스크다. `stagger`가 글자 간격(프레임)이다. 퇴장이 필요하면 `out` 프레임에서 `rise`를 다시 빼면 된다.
 
-**`Sequence`와 `Audio`.** 음악은 루트에 `Audio` 하나다. 효과음은 움직임에서 나온다. 움직이는 요소에 `<MotionProbe>`를 달고 루트에서 `<MotionSound>`로 소리 파일을 매핑하면 엔진이 움직임의 시작·착지·등장 프레임에 소리를 놓는다(`examples/samples/explainer-patterns/Spot.tsx`). 움직임이 없는 사건만 사건과 같은 프레임의 `Sequence` 안에 `Audio`를 손으로 둔다. `layout="none"`이라 화면 배치에 영향이 없다. 렌더러는 0.5초보다 가깝거나 4초 안에 3개를 넘는 효과음을 거부한다. 아래는 카운트가 끝나는 프레임에 손으로 놓는 형태다.
+**`Sequence`와 `Audio`.** 작품 폴더의 합성 스크립트로 만든 WAV를 프로젝트의 `public/audio/<slug>/`에 저장합니다. 음악은 루트의 `<Audio>`로, 효과음은 화면 사건과 같은 프레임에 시작하는 `<Sequence>` 안의 `<Audio>`로 재생합니다. `frameforge-create`의 소리 단계를 따릅니다. `layout="none"`으로 설정하면 화면 배치에 영향이 없다.
 
 ```tsx
-<Audio src="/audio/generated/<slug>/music.wav" volume={0.9} />
+<Audio src="/audio/<slug>/music.wav" volume={0.9} />
 <Sequence from={COUNT_END} durationInFrames={30} layout="none">
-  <Audio src="/audio/generated/<slug>/ding.wav" volume={0.6} />
+  <Audio src="/audio/<slug>/ding.wav" volume={0.6} />
 </Sequence>
 ```
 
@@ -265,7 +262,7 @@ ffmpeg -i renders/samples/<slug>.mp4 -vf "select='not(mod(n\,15))',scale=320:-1,
 
 **화면**
 - [ ] 색이 4개 이하이고 hex로 적혀 있다.
-- [ ] 글꼴이 2가족 이하이고 한글 문자열의 글꼴에 한글 글리프가 있다.
+- [ ] 글꼴 선택·로딩과 글리프 지원이 `frameforge-best-practices/bespoke`(Fonts 절) 규칙을 따른다.
 - [ ] 헤드라인이 짧은 변의 10% 이상이다.
 - [ ] 라벨과 보조 텍스트가 축소 뒤에도 3.5% 이상이다.
 - [ ] 아이콘이 6% 이상, 장면 주인공 형태가 35% 이상이다. 둘 다 직접 그렸고 선 굵기와 모서리가 같다.
@@ -285,15 +282,14 @@ ffmpeg -i renders/samples/<slug>.mp4 -vf "select='not(mod(n\,15))',scale=320:-1,
 **코드**
 - [ ] `useCurrentFrame()`이 루트에 한 번만 있다.
 - [ ] `Math.random`, `Date`, state, effect, CSS 애니메이션이 없다.
-- [ ] `data-clip="allow"`는 일부러 흐르는 띠에만 있다.
-- [ ] 효과음은 모션 프로브와 `MotionSound`에서 나온다. 손으로 놓은 것은 움직임 없는 사건뿐이고, 렌더 로그 `motionSounds`의 프레임이 화면 사건과 맞는다.
+- [ ] 의도한 잘림에만 `data-clip="allow"`가 붙었다. 감사에서 구간과 마지막 프레임을 확인했다.
 
 **검사**
 - [ ] `--frames` 컨택트 시트가 가드 오류 없이 나왔고 모든 칸을 봤다.
 - [ ] 15프레임 스트립을 봤다.
 - [ ] `node scripts/flash-check.mjs`가 통과했다.
 - [ ] 통합 음량이 −24 ±2 LKFS 안이다.
-- [ ] `npm run build`와 `npm test`가 통과했다.
+- [ ] `npx tsc --noEmit`와 `npm test`가 통과했다.
 - [ ] 작성하지 않은 모델이 여섯 기준으로 리뷰했고 목록을 모두 적용했다.
 
 ## 접촉과 동작 결과

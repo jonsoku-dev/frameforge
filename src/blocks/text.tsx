@@ -79,7 +79,7 @@ export function GlyphRise({text, stagger = 1, rise = 8, by = 'word', color, weig
   return <div data-block="GlyphRise" style={blockPlace(props, hidden)}>
     <MotionProbe id={id} value={(1 - lift(0)) * 120} family="text" axis="y" />
     <span style={{display: 'flex', color: color ?? palette.ink, fontFamily: fonts.display, fontSize: size, fontWeight: weight, lineHeight: 1, letterSpacing: '-0.04em', whiteSpace: 'nowrap'}}>
-      {glyphs.map((glyph, i) => <span key={i} style={blockMask}>
+      {glyphs.map((glyph, i) => <span key={i} data-clip-reveal={lift(i) < 1 || undefined} style={blockMask}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - lift(i)) * MASK_DROP}%)`, visibility: lift(i) <= 0 ? 'hidden' : 'visible'}}>{nbsp(glyph)}</span>
       </span>)}
     </span>
@@ -100,7 +100,7 @@ export function WordCascade({lines, stagger = 4, color, weight = 900, ...props}:
     <MotionProbe id={id} value={(1 - lift(words[0]![0]!)) * 120} family="text" axis="y" />
     <div style={{display: 'flex', flexDirection: 'column', gap: size * 0.18, alignItems: {left: 'flex-start', center: 'center', right: 'flex-end'}[align], color: color ?? palette.ink, fontFamily: fonts.display, fontSize: size, fontWeight: weight, lineHeight: 1, letterSpacing: '-0.04em'}}>
       {words.map((line, li) => <div key={li} style={{display: 'flex', gap: '0.28em', whiteSpace: 'nowrap'}}>
-        {line.map((word, wi) => <span key={wi} style={blockMask}>
+        {line.map((word, wi) => <span key={wi} data-clip-reveal={lift(word) < 1 || undefined} style={blockMask}>
           <span style={{display: 'inline-block', transform: `translateY(${(1 - lift(word)) * MASK_DROP}%)`, visibility: lift(word) <= 0 ? 'hidden' : 'visible'}}>{word.word}</span>
         </span>)}
       </div>)}

@@ -1,7 +1,7 @@
 """Resolve the illustrations of a film's assets.json into sanitized SVG files: handed over by the host agent, drawn by an image
 command, fetched from a CC0 library, or mapped to the motif kit.
 
-assets.json sits next to the film's audio.json:
+assets.json sits next to the film's entry.tsx:
   {"slug", "palette": {"ink", "accent", "soft", "paper"},
    "assets": [{"name", "intent", "source"?: auto|host|image-command|library|kit, "recolor"?: true, "file"?: "path"}]}
 Providers, in order (an entry's `source` pins one; `auto` tries them in this order):
@@ -21,6 +21,15 @@ falls through to the next and the manifest says why.
 import colorsys, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from audio_guard import (  # noqa: E402
+    _is_within_entity, assert_safe_entry, authorize_destination, ensure_safe_dir, ensure_safe_subdir,
+    is_engine_project, is_safe_regular_file, open_in_dir, remove_in_dir,
+    reject_engine_generated_asset_read, reject_engine_generated_asset_request,
+    resolve_assets_output, safe_generated_folder, safe_subdir,
+    write_bytes_in_dir, write_text_in_dir,
+)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'public', 'assets', 'generated')
 OPENVERSE_URL = os.environ.get('OPENVERSE_URL', 'https://api.openverse.org/v1/images/')
@@ -30,6 +39,7 @@ FFMPEG = os.environ.get('FFMPEG_PATH', 'ffmpeg')
 FFPROBE = os.environ.get('FFPROBE_PATH', 'ffprobe')
 HOST_TYPES = ('.svg', '.png', '.webp')
 VTRACER = '0.6.15'
+VTRACER_INSTALL = f'python3 -m pip install --user vtracer=={VTRACER}'
 IMAGE_PROMPT = 'flat vector illustration, single object, centered, plain white background, no text, thick uniform outlines, limited palette'
 MAX_SVG_BYTES = 3_000_000
 SOURCES = ('auto', 'host', 'image-command', 'library', 'kit')
@@ -121,8 +131,9 @@ def queries(intent):
     return [q for i, q in enumerate(out) if q and q not in out[:i]]
 
 
-def fetch(url, data=None, headers=None, timeout=TIMEOUT):
+def fetch(url, data=None, headers=None, timeout=TIMEOUT, allow_engine=True):
     request = urllib.request.Request(url, data=data, headers={'User-Agent': 'frameforge-art/1', **(headers or {})})
+    reject_engine_generated_asset_request(ROOT, request, allow_engine)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read(MAX_SVG_BYTES + 1)
     if len(body) > MAX_SVG_BYTES:
@@ -130,18 +141,18 @@ def fetch(url, data=None, headers=None, timeout=TIMEOUT):
     return body
 
 
-def openverse(query):
+def openverse(query, allow_engine=True):
     """Ranked CC0 SVG results for `query`, Wikimedia Commons first. Raises urllib errors when the service is unavailable."""
     params = urllib.parse.urlencode({'q': query, 'license': 'cc0', 'extension': 'svg', 'page_size': '20'})
-    results = json.loads(fetch(f'{OPENVERSE_URL}?{params}', headers={'Accept': 'application/json'})).get('results', [])
+    results = json.loads(fetch(f'{OPENVERSE_URL}?{params}', headers={'Accept': 'application/json'}, allow_engine=allow_engine)).get('results', [])
     ok = [r for r in results if r.get('license') == 'cc0' and str(r.get('url', '')).startswith('https://')]
     return sorted(ok, key=lambda r: (r.get('source') != 'wikimedia', ok.index(r)))
 
 
-def library(intent):
+def library(intent, allow_engine=True):
     """The first CC0 SVG that downloads and sanitizes, as (svg text, source record), or None."""
     for query in queries(intent):
-        for r in openverse(query)[:5]:
+        for r in openverse(query, allow_engine=allow_engine)[:5]:
             try:
                 svg = sanitize(fetch(r['url'], timeout=60).decode('utf-8'))
             except (ValueError, ET.ParseError, UnicodeDecodeError, urllib.error.URLError) as error:
@@ -154,7 +165,7 @@ def library(intent):
 
 
 def kit_catalog():
-    """{component name: search words} from src/assets/catalog.ts. Needs the engine's npm install, like render and the studio."""
+    """{component name: search words} from src/assets/catalog.ts. Needs the engine's npm install, like the renderer."""
     script = 'import {CATALOG} from "./src/assets/catalog.ts"; console.log(JSON.stringify(CATALOG.map(c => [c.name, (c.tags || []).join(" ")])))'
     result = subprocess.run(['node', '--import', 'tsx', '--input-type=module', '-e', script], cwd=ROOT, capture_output=True, text=True)
     try:
@@ -178,29 +189,50 @@ def sha(path):
         return hashlib.sha256(f.read()).hexdigest()[:16]
 
 
+def sha_in_dir(folder, name, engine=None, allow_engine=True):
+    with open_in_dir(folder, name, 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
 def raster_size(path):
     probe = subprocess.run([FFPROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path], capture_output=True, text=True)
     width, height = (int(n) for n in probe.stdout.strip().split(',')[:2])
     return width, height
 
 
-def host_file(entry, folder, prior):
+def host_file(entry, folder, prior, base=ROOT, engine=None, project_root=None, allow_engine=True):
     """The file a host agent handed over for this entry, or None: the entry's `file`, else <name>.svg|png|webp in the output
     folder that this resolver did not write (its hash differs from the manifest's record of our own output)."""
     if entry.get('file'):
-        path = entry['file'] if os.path.isabs(entry['file']) else os.path.join(ROOT, entry['file'])
+        path = entry['file'] if os.path.isabs(entry['file']) else os.path.join(base, entry['file'])
+        if _is_within_entity(folder, path):
+            parent, fname = os.path.split(os.path.abspath(path))
+            if os.path.lexists(parent) and not os.path.islink(parent):
+                assert_safe_entry(parent, fname, engine=engine, allow_engine=allow_engine, category='assets')
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in HOST_TYPES:
             raise ValueError(f"{entry['name']}: file {entry['file']} is missing or not one of {', '.join(HOST_TYPES)}")
+        reject_engine_generated_asset_read(ROOT, path, allow_engine)
+        if os.path.splitext(path)[1].lower() != '.svg':
+            if not _is_within_entity(base, path):
+                raise ValueError('Host raster must stay inside the project.')
+            parent, filename = os.path.split(os.path.abspath(path))
+            authorize_destination(ROOT, project_root or ROOT, parent, category='assets')
+            assert_safe_entry(parent, filename, engine=engine, allow_engine=allow_engine, category='assets')
         return path
+    folder_real = os.path.realpath(folder)
     for ext in HOST_TYPES:
-        path = os.path.join(folder, entry['name'] + ext)
-        if not os.path.isfile(path):
+        fname = entry['name'] + ext
+        if not is_safe_regular_file(folder_real, fname, engine=engine, allow_engine=allow_engine, category='assets'):
             continue
-        recorded = bool(prior) and (prior.get('file') or '').endswith('/' + entry['name'] + ext) and prior.get('sha256') == sha(path)
+        recorded = bool(prior) and (prior.get('file') or '').endswith('/' + fname) and prior.get('sha256') == sha_in_dir(folder_real, fname, engine=engine, allow_engine=allow_engine)
         if recorded and prior.get('provider') != 'host':
             continue  # our own earlier output
         # A host SVG already conditioned in place: its original was preserved under .host/.
-        return os.path.join(folder, '.host', entry['name'] + ext) if recorded and ext == '.svg' else path
+        if recorded and ext == '.svg':
+            host_dir = safe_subdir(folder_real, '.host', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+            assert_safe_entry(host_dir, fname, engine=engine, allow_engine=allow_engine, category='assets')
+            return os.path.join(host_dir, fname)
+        return os.path.join(folder_real, fname)
     return None
 
 
@@ -211,7 +243,7 @@ def redact(command):
     return re.sub(r'((?:key|token|secret|password)\S*?[=: ]+)[^\s"\']+', r'\1<redacted>', command, flags=re.I)
 
 
-def image_command(intent, tmp):
+def image_command(intent, tmp, allow_engine=True):
     """Run FRAMEFORGE_IMAGE_COMMAND for one PNG and return (png path, source record). Raises RuntimeError when it yields no file."""
     template = os.environ['FRAMEFORGE_IMAGE_COMMAND']
     prompt = re.sub(r'[^\w\s,.-]', ' ', f'{intent}, {IMAGE_PROMPT}')  # the template quotes {prompt}; keep shell metacharacters out of it
@@ -234,58 +266,68 @@ def image_command(intent, tmp):
                 pass
     if not path or not os.path.isfile(path):
         raise RuntimeError(f'no image file: {path or result.stdout.strip()[-200:]}')
+    reject_engine_generated_asset_read(ROOT, path, allow_engine)
     return path, {'command': redact(template), 'prompt': prompt, 'raster_sha256': sha(path)}
 
 
-def vectorize(png):
+def vectorize(png, allow_engine=True):
     """SVG text traced from `png` with a flat preset, or None when vtracer is unavailable or fails.
-    vtracer 0.6.15 on Python 3.14 segfaults on keyword arguments, so it runs positionally in a child process."""
+    Never auto-installs packages. vtracer 0.6.15 on Python 3.14 segfaults on keyword arguments, so it runs positionally in a child process."""
     code = ('import sys, vtracer; vtracer.convert_image_to_svg_py(sys.argv[1], sys.argv[2], "color", "stacked", "spline", '
             '8, 6, 32, 60, 4.0, 10, 45, 3)')
     out = png + '.svg'
-    for attempt in range(2):
-        result = subprocess.run([sys.executable, '-c', code, png, out], capture_output=True, text=True)
-        if result.returncode == 0 and os.path.isfile(out):
-            return open(out).read()
-        if attempt == 0 and 'No module named' in result.stderr:
-            subprocess.run([sys.executable, '-m', 'pip', 'install', '--user', '-q', f'vtracer=={VTRACER}'], capture_output=True)
-        else:
-            break
+    reject_engine_generated_asset_read(ROOT, out, allow_engine)
+    result = subprocess.run([sys.executable, '-c', code, png, out], capture_output=True, text=True)
+    if result.returncode == 0 and os.path.isfile(out):
+        return open(out).read()
     return None
 
 
-def resolve(entry, palette, folder, manifest, catalog):
+def resolve(entry, palette, folder, manifest, catalog, base=ROOT, engine=None, project_root=None, allow_engine=True):
     """Write <folder>/<name>.svg (or .png for a raster) for one entry, or pick a kit component, and return its manifest record."""
     name, intent, source = entry['name'], entry.get('intent') or entry['name'], entry.get('source', 'auto')
     key = hashlib.sha256((json.dumps(entry, sort_keys=True) + json.dumps(palette, sort_keys=True) + GENERATION).encode()).hexdigest()[:16]
     prior = manifest.get(name)
-    host = host_file(entry, folder, prior) if source in ('auto', 'host') else None
+    folder_real = os.path.realpath(folder)
+    host = host_file(entry, folder_real, prior, base=base, engine=engine, project_root=project_root, allow_engine=allow_engine) if source in ('auto', 'host') else None
     if host is None and prior and prior.get('hash') == key and prior.get('provider') != 'host':
-        mine = os.path.join(folder, os.path.basename(prior.get('file') or ''))
-        if prior.get('provider') == 'kit' or (os.path.isfile(mine) and sha(mine) == prior.get('sha256')):
+        prior_name = os.path.basename(prior.get('file') or '')
+        if prior.get('provider') == 'kit' or (prior_name and is_safe_regular_file(folder_real, prior_name, engine=engine, allow_engine=allow_engine, category='assets') and sha_in_dir(folder_real, prior_name, engine=engine, allow_engine=allow_engine) == prior.get('sha256')):
             return prior
-    if host and prior and prior.get('provider') == 'host' and prior.get('hash') == key and prior['source'].get('sha256') == sha(host):
-        return prior
+    if host and prior and prior.get('provider') == 'host' and prior.get('hash') == key:
+        host_sha = sha_in_dir(os.path.dirname(host), os.path.basename(host), engine=engine, allow_engine=allow_engine) if _is_within_entity(folder_real, host) else sha(host)
+        if prior['source'].get('sha256') == host_sha:
+            return prior
     record = {'hash': key, 'intent': intent, 'provider': None, 'fallback': None}
     note = lambda message: record.update(fallback='; '.join(filter(None, [record['fallback'], message])))
     picked = None  # (svg text or None, raster path or None, source record, provider)
     if host:
         if host.endswith('.svg'):
             original = host
-            if os.path.dirname(host) == folder:  # conditioning rewrites <name>.svg in place, so keep the host's bytes first
-                original = os.path.join(folder, '.host', name + '.svg')
-                os.makedirs(os.path.dirname(original), exist_ok=True)
-                shutil.copyfile(host, original)
-            picked = (sanitize(open(original).read()), None, {'path': os.path.relpath(original, ROOT), 'sha256': sha(original)}, 'host')
+            if os.path.dirname(os.path.realpath(host)) == folder_real:  # conditioning rewrites <name>.svg in place, so keep the host's bytes first
+                with open_in_dir(folder_real, os.path.basename(host), 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+                    raw_bytes = f.read()
+                host_dir = ensure_safe_subdir(folder_real, '.host', engine=engine, project_root=project_root, allow_engine=allow_engine, category='assets')
+                original = write_bytes_in_dir(host_dir, name + '.svg', raw_bytes, engine=engine, allow_engine=allow_engine, category='assets')
+            elif _is_within_entity(folder_real, original):
+                with open_in_dir(os.path.dirname(original), os.path.basename(original), 'rb', engine=engine, allow_engine=allow_engine, category='assets') as f:
+                    raw_bytes = f.read()
+            else:
+                with open(original, 'rb') as f:
+                    raw_bytes = f.read()
+            picked = (sanitize(raw_bytes.decode('utf-8')), None, {'path': os.path.relpath(original, base), 'sha256': hashlib.sha256(raw_bytes).hexdigest()[:16]}, 'host')
         else:
-            picked = (None, host, {'path': os.path.relpath(host, ROOT), 'sha256': sha(host)}, 'host')
+            host_sha = sha_in_dir(os.path.dirname(host), os.path.basename(host), engine=engine, allow_engine=allow_engine) if _is_within_entity(folder_real, host) else sha(host)
+            picked = (None, host, {'path': os.path.relpath(host, base), 'sha256': host_sha}, 'host')
     with tempfile.TemporaryDirectory() as tmp:
         if picked is None and source in ('auto', 'image-command') and os.environ.get('FRAMEFORGE_IMAGE_COMMAND'):
             try:
-                png, src = image_command(intent, tmp)
-                svg = vectorize(png)
+                png, src = image_command(intent, tmp, allow_engine=allow_engine)
+                svg = vectorize(png, allow_engine=allow_engine)
                 if svg is None:
-                    note('image-command: vtracer unavailable, kept the PNG as a raster')
+                    msg = f'image-command: vtracer unavailable (install optionally with `{VTRACER_INSTALL}`), kept the PNG as a raster'
+                    print(f'[art] {msg}', file=sys.stderr)
+                    note(msg)
                     kept = os.path.join(tmp, 'kept.png')
                     shutil.copyfile(png, kept)
                     png = kept
@@ -296,22 +338,22 @@ def resolve(entry, palette, folder, manifest, catalog):
             note('image-command: FRAMEFORGE_IMAGE_COMMAND is not set')
         if picked is None and source in ('auto', 'library'):
             try:
-                found = library(intent)
+                found = library(intent, allow_engine=allow_engine)
                 picked = (found[0], None, found[1], 'library') if found else None
                 if not found:
                     note('library: no CC0 SVG matched')
             except (urllib.error.URLError, ValueError, OSError) as error:
                 note(f'library unavailable: {error}')
         if picked and picked[1] and picked[3] != 'host':  # move the raster out of tmp before it is deleted
-            final = os.path.join(folder, name + '.png')
-            os.makedirs(folder, exist_ok=True)
-            shutil.copyfile(picked[1], final + '.tmp')
-            os.replace(final + '.tmp', final)
+            with open(picked[1], 'rb') as f:
+                raster_bytes = f.read()
+            final = write_bytes_in_dir(folder_real, name + '.png', raster_bytes, engine=engine, allow_engine=allow_engine, category='assets')
             picked = (None, final, *picked[2:])
-    target = None if picked is None else picked[1] or os.path.join(folder, name + '.svg')
-    stale = prior and prior.get('provider') not in (None, 'host', 'kit') and os.path.join(folder, os.path.basename(prior.get('file') or ''))
-    if stale and stale != target and os.path.isfile(stale) and sha(stale) == prior.get('sha256'):
-        os.remove(stale)  # our own earlier output that this pick no longer uses
+    target = None if picked is None else picked[1] or os.path.join(folder_real, name + '.svg')
+    stale_name = os.path.basename(prior.get('file') or '') if prior and prior.get('provider') not in (None, 'host', 'kit') else None
+    stale = os.path.join(folder_real, stale_name) if stale_name else None
+    if stale and stale != target and is_safe_regular_file(folder_real, stale_name, engine=engine, allow_engine=allow_engine, category='assets') and sha_in_dir(folder_real, stale_name, engine=engine, allow_engine=allow_engine) == prior.get('sha256'):
+        remove_in_dir(folder_real, stale_name, engine=engine, allow_engine=allow_engine, category='assets')  # our own earlier output that this pick no longer uses
     if picked is None:
         component = kit_match(entry, catalog)
         record.update(provider='kit', component=component,
@@ -321,34 +363,35 @@ def resolve(entry, palette, folder, manifest, catalog):
     if svg is not None:
         if entry.get('recolor', True):
             svg = recolor(svg, palette)
-        final = os.path.join(folder, name + '.svg')
-        os.makedirs(folder, exist_ok=True)
-        with open(final + '.tmp', 'w') as f:
-            f.write(svg)
-        os.replace(final + '.tmp', final)  # rename into place so the dev server never serves half a file
-        record.update(file=f'/assets/generated/{os.path.basename(folder)}/{name}.svg', sha256=sha(final))
+        write_text_in_dir(folder_real, name + '.svg', svg, engine=engine, allow_engine=allow_engine, category='assets')  # rename into place so the dev server never serves half a file
+        record.update(file=f'/assets/generated/{os.path.basename(folder_real)}/{name}.svg', sha256=sha_in_dir(folder_real, name + '.svg', engine=engine, allow_engine=allow_engine))
     else:
         width, height = raster_size(raster)
-        public = os.path.join(ROOT, 'public')
-        inside = os.path.realpath(raster).startswith(os.path.realpath(public) + os.sep)
-        url = f'/assets/generated/{os.path.basename(folder)}/{os.path.basename(raster)}' if os.path.dirname(raster) == folder else '/' + os.path.relpath(raster, public).replace(os.sep, '/') if inside else None
-        record.update(file=url, raster=True, width=width, height=height, sha256=sha(raster))
+        public = os.path.join(base, 'public')
+        inside = _is_within_entity(public, raster)
+        in_folder = os.path.dirname(os.path.realpath(raster)) == folder_real
+        url = f'/assets/generated/{os.path.basename(folder_real)}/{os.path.basename(raster)}' if in_folder else '/' + os.path.relpath(os.path.realpath(raster), os.path.realpath(public)).replace(os.sep, '/') if inside else None
+        raster_sha = sha_in_dir(folder_real, os.path.basename(raster), engine=engine, allow_engine=allow_engine) if in_folder else sha(raster)
+        record.update(file=url, raster=True, width=width, height=height, sha256=raster_sha)
         if url is None:
             note('raster lies outside public/; copy it under public/ to show it')
     record.update(provider=provider, source=src)
     return record
 
 
-def write_credits(folder, manifest):
+def write_credits(folder, manifest, engine=None, allow_engine=True):
     """CC0 art needs no credit; anything else must be credited wherever the video is published."""
     lines = [f"- `{name}.svg`: {r['source'].get('attribution') or r['source'].get('title')} ({r['source'].get('landing')})"
              for name, r in sorted(manifest.items()) if r.get('provider') == 'library' and r['source'].get('license') != 'cc0']
-    path = os.path.join(folder, 'CREDITS.md')
+    folder_real = os.path.realpath(folder)
     if lines:
-        with open(path, 'w') as f:
-            f.write('# Illustration credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n')
-    elif os.path.exists(path):
-        os.remove(path)
+        write_text_in_dir(
+            folder_real, 'CREDITS.md',
+            '# Illustration credits\n\nCredit these wherever the video is published.\n\n' + '\n'.join(lines) + '\n',
+            engine=engine, allow_engine=allow_engine, category='assets',
+        )
+    elif os.path.lexists(os.path.join(folder_real, 'CREDITS.md')):
+        remove_in_dir(folder_real, 'CREDITS.md', engine=engine, allow_engine=allow_engine, category='assets')
 
 
 def validate(spec, path):
@@ -366,25 +409,35 @@ def validate(spec, path):
 
 
 def generate(path):
+    project_root, out_root = resolve_assets_output(ROOT, path)
+    allow_engine = is_engine_project(ROOT, project_root)
+    spec_dir, spec_name = os.path.split(os.path.realpath(path))
+    reject_engine_generated_asset_read(ROOT, os.path.join(spec_dir, spec_name), allow_engine)
     try:
-        spec = json.load(open(path))
+        with open_in_dir(spec_dir, spec_name, 'r', encoding='utf-8', reject_hardlinks=False) as f:
+            spec = json.load(f)
     except ValueError as error:
         fail(path, f'not JSON: {error}')
     validate(spec, path)
-    folder = os.path.join(OUT, spec['slug'])
-    os.makedirs(folder, exist_ok=True)
-    manifest_path = os.path.join(folder, 'assets.json')
-    manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
+    folder = safe_generated_folder(ROOT, project_root, out_root, spec['slug'], category='assets')
+    folder = ensure_safe_dir(ROOT, project_root, folder, category='assets')
+    manifest = {}
+    if is_safe_regular_file(folder, 'assets.json', engine=ROOT, allow_engine=allow_engine, category='assets'):
+        with open_in_dir(folder, 'assets.json', 'r', encoding='utf-8', engine=ROOT, allow_engine=allow_engine, category='assets') as f:
+            manifest = json.load(f)
     catalog = None
     out = {}
     for entry in spec['assets']:
         catalog = catalog or kit_catalog()
-        out[entry['name']] = resolve(entry, spec['palette'], folder, manifest, catalog)
-    with open(manifest_path, 'w') as f:
-        json.dump(out, f, indent=1, ensure_ascii=False)
-    write_credits(folder, out)
-    print(json.dumps({'slug': spec['slug'], 'assets': {name: r.get('component') or r.get('file') for name, r in out.items()},
-                      'providers': {name: r['provider'] for name, r in out.items()}}, ensure_ascii=False))
+        out[entry['name']] = resolve(entry, spec['palette'], folder, manifest, catalog, base=project_root or ROOT, engine=ROOT, project_root=project_root, allow_engine=allow_engine)
+    write_text_in_dir(folder, 'assets.json', json.dumps(out, indent=1, ensure_ascii=False), engine=ROOT, allow_engine=allow_engine, category='assets')
+    write_credits(folder, out, engine=ROOT, allow_engine=allow_engine)
+    fallbacks = {name: r['fallback'] for name, r in out.items() if r.get('fallback')}
+    summary = {'slug': spec['slug'], 'assets': {name: r.get('component') or r.get('file') for name, r in out.items()},
+               'providers': {name: r['provider'] for name, r in out.items()}}
+    if fallbacks:
+        summary['fallbacks'] = fallbacks
+    print(json.dumps(summary, ensure_ascii=False))
 
 
 def self_check():
@@ -468,19 +521,37 @@ def self_check():
         assert record['provider'] == 'host' and record['raster'] and (record['width'], record['height']) == (64, 48) and sha(png) == before, record
         record = resolve({'name': 'given', 'intent': 'x', 'file': host_svg}, palette, folder, {}, kit)
         assert record['provider'] == 'host' and os.path.exists(os.path.join(folder, 'given.svg')), record
-        # image-command: {out} template, JSON `paths` output, a failing command falling through, vtracer missing
+        # image-command: {out} template, JSON `paths` output, a failing command falling through, vtracer missing (no auto pip install)
+        has_vtracer = subprocess.run([sys.executable, '-c', 'import vtracer'], capture_output=True).returncode == 0
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = f'{FFMPEG} -v error -y -f lavfi -i "color=c=red:s=64x64,drawbox=x=16:y=16:w=32:h=32:color=white:t=fill" -frames:v 1 {{out}} # api_key=sk-secret-123 {{prompt}}'
         record = resolve({'name': 'drawn', 'intent': 'a red tile'}, palette, folder, {}, kit)
-        assert record['provider'] == 'image-command' and record['source']['vectorized'] and record['file'].endswith('drawn.svg'), record
+        assert record['provider'] == 'image-command', record
         assert 'sk-secret' not in record['source']['command'] and 'flat vector illustration' in record['source']['prompt'], record
-        assert '<path' in open(os.path.join(folder, 'drawn.svg')).read()
+        if has_vtracer:
+            assert record['source']['vectorized'] and record['file'].endswith('drawn.svg'), record
+            assert '<path' in open(os.path.join(folder, 'drawn.svg')).read()
+        else:
+            assert record['raster'] and record['file'].endswith('drawn.png') and VTRACER_INSTALL in record['fallback'], record
         side = os.path.join(folder, 'side.png')
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = f'{FFMPEG} -v error -y -f lavfi -i color=c=blue:s=32x32 -frames:v 1 {side} && echo \'{{"paths": ["{side}"]}}\' # "{{prompt}}"'
-        real_vectorize = globals()['vectorize']
-        globals()['vectorize'] = lambda png: None
-        record = resolve({'name': 'drawn', 'intent': 'a blue tile'}, palette, folder, {'drawn': record}, kit)
-        globals()['vectorize'] = real_vectorize
-        assert record['provider'] == 'image-command' and record['raster'] and record['file'].endswith('drawn.png') and 'vtracer unavailable' in record['fallback'], record
+        # Shadow vtracer to raise ModuleNotFoundError and trap pip to prove no automatic installation runs.
+        trap_dir = os.path.join(folder, 'no_vtracer')
+        os.makedirs(os.path.join(trap_dir, 'pip'), exist_ok=True)
+        pip_marker = os.path.join(trap_dir, 'pip_called')
+        open(os.path.join(trap_dir, 'vtracer.py'), 'w').write("raise ModuleNotFoundError(\"No module named 'vtracer'\")\n")
+        open(os.path.join(trap_dir, 'pip', '__init__.py'), 'w').write('')
+        open(os.path.join(trap_dir, 'pip', '__main__.py'), 'w').write(f"open({pip_marker!r}, 'w').write('called')\nraise SystemExit(99)\n")
+        prior_pythonpath = os.environ.get('PYTHONPATH')
+        os.environ['PYTHONPATH'] = trap_dir + (os.pathsep + prior_pythonpath if prior_pythonpath else '')
+        try:
+            record = resolve({'name': 'drawn', 'intent': 'a blue tile'}, palette, folder, {'drawn': record}, kit)
+        finally:
+            if prior_pythonpath is None:
+                os.environ.pop('PYTHONPATH', None)
+            else:
+                os.environ['PYTHONPATH'] = prior_pythonpath
+        assert not os.path.exists(pip_marker), 'art.py must not invoke pip when vtracer is unavailable'
+        assert record['provider'] == 'image-command' and record['raster'] and record['file'].endswith('drawn.png') and 'vtracer unavailable' in record['fallback'] and VTRACER_INSTALL in record['fallback'], record
         assert not os.path.exists(os.path.join(folder, 'drawn.svg')), 'the earlier svg output of this entry is removed'
         os.environ['FRAMEFORGE_IMAGE_COMMAND'] = 'exit 3'
         record = resolve({'name': 'down', 'intent': 'phone'}, palette, folder, {}, kit)
@@ -497,4 +568,7 @@ if __name__ == '__main__':  # self-check: python3 scripts/assets/art.py --self-c
         fail('art.py', 'usage: art.py <assets.json> [...] | --self-check')
     else:
         for path in args:
-            generate(path)
+            try:
+                generate(path)
+            except (ValueError, OSError, ET.ParseError) as error:
+                fail(path, str(error))

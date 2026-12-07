@@ -6,7 +6,7 @@ Purpose: a 30 s explainer that introduces a fictional video app (Moru) to a firs
 Format: 1920x1080, 30 fps, 900 frames, composition id `ScreenIntro`, port 4415.
 Palette: ink #0F0F0F (opening and ending background, shadow block, label cards), paper #FFFFFF (text), accent #FF4D4D (callout stroke), muted #AAAAAA (stage behind the screen card). Dim overlay is ink at 0.55.
 Fonts: Noto Sans KR 900 headlines (Glyphs rise), Noto Sans KR 500 labels. The screenshots carry the app's own type.
-Icons: lucide-react (ISC). Search, Menu, Bell, ThumbsUp, Share2, Bookmark, Play, MessageSquare.
+Icons: Drawn SVG. Search, Menu, Bell, ThumbsUp, Share2, Bookmark, Play, MessageSquare.
 
 Screen card: screenshot at its natural 1920x1080 inside a container scaled 0.82 and centred, ink block offset 24 px behind it. Camera: translate then scale so the target centre lands at frame centre, spring 18 frames, overshoot clamped. The focus is clamped so the screenshot never leaves a gap at the frame edge when pushed, so a target near the screen edge settles off-centre. The player push uses 1/0.82 instead of 1.15 so the screenshot fills the frame exactly (1.15 would leave a gap).
 
@@ -24,5 +24,5 @@ Target rectangles (screen px), checked against the PNGs: search box 642,8,600,40
 | 675-840 | stage slides down, ink returns | line rises from 683, six icons spring in with their words from 712, settled by 760 | 이제 눌러 보세요; 검색 메뉴 구독 좋아요 공유 저장 |
 | 840-899 | hold | nothing moves | same |
 
-Audio: /audio/generated/screen-intro/music.wav at 0.9. click.wav at 95, 170, 245, 318, 375, 450, 525, 615 (every callout). whoosh.wav at 75, 225, 300, 675 (every screen slide).
+Audio: /audio/screen-intro/music.wav at 0.9. click.wav at 95, 170, 245, 318, 375, 450, 525, 615 (every callout). whoosh.wav at 75, 225, 300, 675 (every screen slide).
 Check frames: 40, 110, 200, 270, 340, 400, 480, 560, 640, 760, 880.

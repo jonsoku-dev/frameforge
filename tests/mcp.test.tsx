@@ -10,7 +10,7 @@ import {ENGINE} from '../bin/frameforge.mjs';
 type Result = {content: {type: string; text?: string}[]; isError?: boolean};
 const body = (result: Result) => result.content.map(item => item.text ?? '').join('\n');
 
-test('the MCP server lists tools and prompts, reads skills, writes only inside a film folder and checks a brief', async () => {
+test('the MCP server lists tools and prompts, reads skills, writes only inside a film folder', async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-')));
   const project = join(scratch, 'project');
   const client = new Client({name: 'mcp-test', version: '0'});
@@ -19,45 +19,37 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
     const toolNames = (await client.listTools()).tools.map(tool => tool.name).sort();
     assert.deepEqual(toolNames,
-      ['audio_snapshot_prepare', 'brief_check', 'check', 'contact_sheet', 'film_files', 'film_list', 'film_new', 'lint', 'project_init', 'read_skill', 'render', 'score', 'still', 'studio_start', 'studio_stop', 'video_frames']);
+      ['art', 'audio_snapshot_prepare', 'check', 'contact_sheet', 'doctor', 'film_files', 'film_list', 'film_new', 'lint', 'media_info', 'project_init', 'read_skill', 'render', 'setup', 'still', 'style_get', 'style_list', 'video_frames']);
+    assert.equal(toolNames.length, 18);
     const bundle = JSON.parse(readFileSync(join(ENGINE, 'mcpb/manifest.json'), 'utf8')) as {tools: {name: string}[]};
     assert.deepEqual(bundle.tools.map(tool => tool.name).sort(), toolNames, 'Desktop bundle lists the live MCP tools');
     assert.deepEqual((await client.listPrompts()).prompts.map(prompt => prompt.name).sort(), ['make_explainer', 'make_motion_film']);
-    const motionPrompt = JSON.stringify((await client.getPrompt({name: 'make_motion_film', arguments: {request: '10초 아이덴트'}})).messages);
-    assert.match(motionPrompt, /10초 아이덴트/);
-    assert.match(motionPrompt, /prior and next information, focus, retained elements, transition and settled reading interval/);
-    assert.match(motionPrompt, /NOT VERIFIED/);
-    assert.match(motionPrompt, /Stills and audio measurements do not prove playback or listening/);
-    assert.match(motionPrompt, /render the authorized range \(or whole film if authorized\)/i);
-    assert.match(motionPrompt, /last requested frame/);
-    assert.match(motionPrompt, /For a revision, use film_list and film_files/);
-    assert.match(motionPrompt, /Do not call film_new on an existing slug/);
-    assert.match(motionPrompt, /earlier requirements it explicitly supersedes/);
-    assert.match(motionPrompt, /film_files write replaces the whole file/);
-    assert.match(motionPrompt, /read any existing user-owned audio.json and relevant audio inputs first/);
-    assert.match(motionPrompt, /selecting frames alone does not restrict those effects/);
-    assert.doesNotMatch(motionPrompt, /2 goals in a first leg/);
-    assert.match(motionPrompt, /before, during and after each key transition/);
-    assert.match(motionPrompt, /Do not copy factual errors from a reference/);
-    assert.match(motionPrompt, /saved MP4 frame 0 corresponds to the requested composition start/);
-    assert.match(motionPrompt, /otherwise use a permitted host method, or mark saved-render observations NOT VERIFIED/);
-    assert.match(motionPrompt, /contact_sheet and still render the current source and do not prove what is in a saved MP4/);
-    const explainerPrompt = JSON.stringify((await client.getPrompt({name: 'make_explainer', arguments: {request: '무음 제품 사용법'}})).messages);
-    assert.match(explainerPrompt, /무음 제품 사용법/);
-    assert.match(explainerPrompt, /MET, UNMET or NOT VERIFIED/);
-    assert.match(explainerPrompt, /actual check statuses/);
-    assert.match(explainerPrompt, /Preserve requested audio or silence/);
-    assert.match(explainerPrompt, /render the authorized range \(or whole film if authorized\)/i);
-    assert.match(explainerPrompt, /for a revision use film_list and film_files/);
-    assert.match(explainerPrompt, /earlier conditions explicitly superseded/);
-    assert.match(explainerPrompt, /for a revision change only relevant existing files/);
-    assert.match(explainerPrompt, /selecting frames alone does not restrict those effects/);
-    assert.match(explainerPrompt, /align differing frame rates by time or event/);
-    assert.match(explainerPrompt, /never delete user-owned files/);
+    for (const [name, request] of [['make_motion_film', 'paper-cutout 구름 위를 나는 고래'], ['make_explainer', '무음 제품 사용법']] as const) {
+      const prompt = JSON.stringify((await client.getPrompt({name, arguments: {request}})).messages);
+      assert.ok(prompt.includes(request));
+      assert.match(prompt, /read_skill frameforge-create/);
+    }
+
+    const styles = JSON.parse(body(await call('style_list')));
+    assert.ok(Array.isArray(styles));
+    for (const {id, number} of styles) {
+      const byId = await call('style_get', {id});
+      assert.ok(!byId.isError, body(byId));
+      assert.equal(body(byId), body(await call('style_get', {id: number})));
+    }
+    assert.equal((await call('style_get', {id: '../package'})).isError, true);
 
     const names = JSON.parse(body(await call('read_skill')));
     assert.ok(names.includes('frameforge-motion') && names.includes('frameforge-best-practices/bespoke'));
     assert.ok(names.includes('frameforge-motion/visual-development'));
+    assert.ok(names.includes('frameforge-check/review'));
+    assert.ok(names.includes('frameforge-blocks/data'));
+    assert.ok(names.includes('docs/samples-rules'));
+    assert.equal(body(await call('read_skill', {name: 'frameforge-check/review'})), readFileSync(join(ENGINE, 'skills/frameforge-check/references/review.md'), 'utf8'));
+    const samplesRulesDoc = body(await call('read_skill', {name: 'docs/samples-rules'}));
+    assert.match(samplesRulesDoc, /^> \*\*Note for MCP-only hosts:\*\*.*frameforge-best-practices.*read_skill.*\n\n/);
+    assert.ok(samplesRulesDoc.endsWith(readFileSync(join(ENGINE, 'docs/samples/rules.md'), 'utf8')));
+    assert.equal(body(await call('read_skill', {name: 'frameforge-blocks/data'})), readFileSync(join(ENGINE, 'skills/frameforge-blocks/data.md'), 'utf8'));
     const visualDevelopment = body(await call('read_skill', {name: 'frameforge-motion/visual-development'}));
     assert.equal(visualDevelopment, readFileSync(join(ENGINE, 'skills/frameforge-motion/references/visual-development.md'), 'utf8'));
     const motionSkill = body(await call('read_skill', {name: 'frameforge-motion'}));
@@ -69,7 +61,7 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.equal(createSkill, readFileSync(join(ENGINE, 'skills/frameforge-create/SKILL.md'), 'utf8'));
     assert.match(createSkill, /Preserve requested audio or silence/);
     assert.match(createSkill, /supersed/i);
-    assert.match(createSkill, /frame selection alone does not prevent them/);
+    assert.match(createSkill, /Selecting a frame still allows preflight for the whole composition/);
     for (const name of ['frameforge-check', 'frameforge-blocks', 'frameforge-best-practices/bespoke']) {
       const guidance = body(await call('read_skill', {name}));
       assert.match(guidance, /asset generation, network requests and other out-of-range effects are permitted/);
@@ -84,9 +76,27 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(!made.isError, body(made));
     assert.deepEqual(JSON.parse(body(await call('film_list'))).films.map((film: {slug: string; id: string}) => [film.slug, film.id]), [['demo-spot', 'DemoSpot']],
       'project_init made the new project the default');
-
+    const styled = await call('film_new', {slug: 'style-canvas', style: 2});
+    assert.ok(!styled.isError, body(styled));
+    assert.deepEqual(JSON.parse(body(styled)).files, ['Spot.tsx', 'brief.md', 'entry.tsx']);
+    const styledFolder = join(project, 'films/style-canvas');
+    assert.match(readFileSync(join(styledFolder, 'entry.tsx'), 'utf8'), /durationInFrames=\{240\}/);
+    assert.match(readFileSync(join(styledFolder, 'Spot.tsx'), 'utf8'), /from 'frameforge\/styles\/glow-sketch\/kit'/);
     const tools = (await client.listTools()).tools;
-    assert.match(tools.find(item => item.name === 'brief_check')?.description ?? '', /superseded numeric requirements can still produce findings/);
+    const filmFilesTool = tools.find(item => item.name === 'film_files');
+    assert.equal(filmFilesTool?.annotations?.readOnlyHint, false);
+    assert.equal(filmFilesTool?.annotations?.destructiveHint, true);
+    assert.equal(filmFilesTool?.annotations?.idempotentHint, false);
+    for (const name of ['art']) {
+      const entry = tools.find(item => item.name === name);
+      assert.match(entry?.description ?? '', /public\/assets\/generated/);
+      assert.deepEqual(entry?.annotations, {readOnlyHint: false, destructiveHint: false, openWorldHint: true}, `${name} annotations`);
+    }
+    assert.deepEqual(tools.find(item => item.name === 'doctor')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'doctor annotations');
+    assert.deepEqual(tools.find(item => item.name === 'media_info')?.annotations, {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}, 'media_info annotations');
+    assert.match(tools.find(item => item.name === 'media_info')?.description ?? '', /does not establish musical mood, rhythm/i);
+    assert.match(tools.find(item => item.name === 'check')?.description ?? '', /Missing motion metadata yields SKIP for seam and audio.*noFailures/i);
+    assert.deepEqual(tools.find(item => item.name === 'setup')?.annotations, {readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true}, 'setup annotations');
     for (const name of ['still', 'contact_sheet']) {
       assert.match(tools.find(item => item.name === name)?.description ?? '', /does not limit asset preflight/);
     }
@@ -111,11 +121,69 @@ test('the MCP server lists tools and prompts, reads skills, writes only inside a
     assert.ok(!existsSync(join(scratch, 'x.md')), 'nothing written through the symlink');
     assert.equal((await call('film_files', {slug: '../etc', action: 'list'})).isError, true);
 
-    assert.equal((await call('brief_check', {slug: 'demo-spot'})).isError, true, 'the template brief has no request yet');
-    for (const name of ['brief.md', 'entry.tsx']) await call('film_files', {slug: 'demo-spot', action: 'write', path: name, content: readFileSync(join(ENGINE, 'tests/fixtures/brief', name), 'utf8')});
-    const passed = await call('brief_check', {slug: 'demo-spot'});
-    assert.ok(!passed.isError, body(passed));
     assert.equal((await call('check', {video: '/etc/hosts'})).isError, true, 'check refuses a video outside the project');
+  } finally { await client.close(); }
+});
+
+test('film_files delete removes only single files inside a film folder and refuses directories, escapes and symlinks', async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-del-')));
+  const project = join(scratch, 'project');
+  const client = new Client({name: 'mcp-test-del', version: '0'});
+  await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp'], cwd: scratch, stderr: 'pipe'}));
+  try {
+    const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
+    assert.ok(!(await call('project_init', {dir: project})).isError);
+    assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
+    assert.ok(!(await call('film_files', {slug: 'demo-spot', action: 'write', path: 'notes/a.md', content: 'hi'})).isError);
+
+    const delNested = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes/a.md'});
+    assert.ok(!delNested.isError, body(delNested));
+    assert.ok(!existsSync(join(project, 'films/demo-spot/notes/a.md')));
+    assert.equal((await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes/a.md'})).isError, true, 'deleting missing file errors');
+
+    const delDir = await call('film_files', {slug: 'demo-spot', action: 'delete', path: 'notes'});
+    assert.equal(delDir.isError, true, 'refuses deleting a subdirectory');
+    assert.match(body(delDir), /directory/i);
+    assert.ok(existsSync(join(project, 'films/demo-spot/notes')), 'subdirectory remains intact');
+
+    for (const path of ['.', '../index.tsx', '../../frameforge.json', '/etc/hosts', 'notes/../../x.md', 'notes/../brief.md']) {
+      const refused = await call('film_files', {slug: 'demo-spot', action: 'delete', path});
+      assert.equal(refused.isError, true, `delete refuses ${path}`);
+      assert.match(body(refused), /relative|escapes/);
+    }
+    assert.ok(existsSync(join(project, 'films/index.tsx')) && existsSync(join(project, 'frameforge.json')) && existsSync(join(project, 'films/demo-spot/brief.md')));
+
+    symlinkSync(scratch, join(project, 'films/demo-spot/out'));
+    symlinkSync(join(project, 'films/demo-spot/brief.md'), join(project, 'films/demo-spot/brief-link.md'));
+    symlinkSync(join(scratch, 'missing-target.md'), join(project, 'films/demo-spot/broken-link.md'));
+    for (const path of ['out', 'out/x.md', 'brief-link.md', 'broken-link.md']) {
+      const refused = await call('film_files', {slug: 'demo-spot', action: 'delete', path});
+      assert.equal(refused.isError, true, `delete refuses symlink ${path}`);
+      assert.match(body(refused), /symlink/);
+    }
+    assert.ok(existsSync(join(project, 'films/demo-spot/brief.md')), 'symlink target remains intact');
+  } finally { await client.close(); }
+});
+
+test('MCP art propagates missing-spec and script failures as tool errors', async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ff-mcp-prod-')));
+  const project = join(scratch, 'project');
+  const client = new Client({name: 'mcp-test-prod', version: '0'});
+  await client.connect(new StdioClientTransport({command: process.execPath, args: [join(ENGINE, 'bin/frameforge.mjs'), 'mcp'], cwd: scratch, stderr: 'pipe'}));
+  try {
+    const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({name, arguments: args}) as Promise<Result>;
+    assert.ok(!(await call('project_init', {dir: project})).isError);
+    assert.ok(!(await call('film_new', {slug: 'demo-spot'})).isError);
+
+    const missing = await call('art', {slug: 'demo-spot'});
+    assert.equal(missing.isError, true, 'art errors when spec is missing');
+
+    await call('film_files', {slug: 'demo-spot', action: 'write', path: 'assets.json', content: '{"slug":"BadSlug","assets":[]}'});
+    const badArt = await call('art', {slug: 'demo-spot'});
+    assert.equal(badArt.isError, true);
+    assert.match(body(badArt), /exit 1/);
+    assert.match(body(badArt), /slug must be lowercase/);
+
   } finally { await client.close(); }
 });
 

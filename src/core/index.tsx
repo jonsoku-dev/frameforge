@@ -1,10 +1,9 @@
 import React, {Children, createContext, forwardRef, isValidElement, useContext, useEffect, useRef} from 'react';
 import {finite, integer, positive} from './math';
-import type {MotionSample, MotionFamily, MotionAxis, SoundRole, SoundMap} from './sound';
-export {Easing, interpolate, interpolateColors, assertValidInterpolateEasingOption, assertValidInterpolatePosterizeOption, spring, springTrack, measureSpring, random, rng} from './math';
+export {Easing, interpolate, interpolateColors, assertValidInterpolateEasingOption, assertValidInterpolatePosterizeOption, spring, springTokens, springTrack, measureSpring, random, rng} from './math';
 export type {EasingFunction, InterpolateColorsOptions, InterpolateOptions, SpringOptions} from './math';
 /** Frameforge's own version, kept equal to package.json by a test. */
-export const VERSION = '0.1.0';
+export const VERSION = '0.5.0';
 /** Render settings live in `npm run render` arguments; this stays empty for import compatibility. */
 export const Config: Readonly<Record<string, never>> = Object.freeze({});
 export {googleFont, googleFontHref, whenGoogleFontsSettled} from './fonts';
@@ -26,7 +25,7 @@ export type CalculateMetadata = (options: CalculateMetadataOptions) => Compositi
 export type CompositionDefinition = VideoConfig & {
   component: React.ComponentType<any>;
   calculateMetadata?: CalculateMetadata;
-  /** Studio-tunable inputs declared by the composition; the engine only carries them through. */
+  /** Input metadata declared by a composition and passed through by the engine. */
   variables?: readonly Record<string, unknown>[];
 };
 export type ResolvedComposition = CompositionDefinition & {props: Record<string, unknown>};
@@ -137,7 +136,7 @@ export const absoluteFillSchema: Readonly<React.CSSProperties> = Object.freeze({
 export const AbsoluteFill = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(function AbsoluteFill({style, ...props}, ref) {
   return <div {...props} ref={ref} style={{...absoluteFillSchema, ...style}} />;
 });
-/** Stage zoom the studio provides around the composition; 1 elsewhere. */
+/** Scale supplied by a composition host; defaults to 1. */
 export const CurrentScaleContext = createContext(1);
 type OutsideOption = {dontThrowIfOutsideOfFrameforge?: boolean};
 function useInsideComposition(options: OutsideOption | undefined, hook: string): boolean {
@@ -145,20 +144,20 @@ function useInsideComposition(options: OutsideOption | undefined, hook: string):
   if (!inside && !options?.dontThrowIfOutsideOfFrameforge) throw new Error(`${hook} must be called inside a composition, or pass {dontThrowIfOutsideOfFrameforge: true}`);
   return inside;
 }
-/** The studio stage zoom (1 at 100%); 1 while rendering and outside a composition when allowed. */
+/** The composition scale (1 at 100%); 1 outside a composition when allowed. */
 export function useCurrentScale(options?: OutsideOption): number {
   const scale = useContext(CurrentScaleContext);
   return useInsideComposition(options, 'useCurrentScale') ? scale : 1;
 }
-/** `devicePixelRatio` in the studio; 1 while rendering, because the renderer captures at device scale 1. */
+/** `devicePixelRatio` in a browser host; 1 while rendering, because the renderer captures at device scale 1. */
 export function usePixelDensity(options?: OutsideOption): number {
   useInsideComposition(options, 'usePixelDensity');
   return getFrameforgeEnvironment().isRendering || typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 }
 export type DelayPlaybackHandle = {unblock: () => void};
-/** The studio's playback blocker; the default (render, tests) blocks nothing. */
+/** Playback blocker supplied by a host; the default blocks nothing. */
 export const BufferContext = createContext<{delayPlayback: () => DelayPlaybackHandle}>({delayPlayback: () => ({unblock: () => {}})});
-/** `delayPlayback()` pauses studio playback until every returned handle is unblocked; a no-op while rendering. Call it in an effect. */
+/** `delayPlayback()` pauses playback when a host supplies a blocker until every returned handle is unblocked; a no-op while rendering. Call it in an effect. */
 export const useBufferState = () => useContext(BufferContext);
 export type SequenceProps = {
   children?: React.ReactNode; from?: number; durationInFrames?: number; layout?: 'none' | 'absolute-fill';
@@ -248,11 +247,11 @@ export const IFrame = forwardRef<HTMLIFrameElement, IFrameProps>(function IFrame
 export type StaticFile = {name: string; src: string; sizeInBytes: number; lastModified: number};
 const STATIC_FILES_URL = '/__frameforge/static-files';
 let staticFiles: StaticFile[] = [];
-/** Host API: the studio and renderer load the public/ listing once at boot. */
+/** Host API: the renderer loads the public/ listing once at boot. */
 export function setStaticFiles(files: StaticFile[]): void { staticFiles = files.map(file => ({...file})); }
 /** Files under public/ as loaded at boot; empty when the host loaded none. */
 export const getStaticFiles = (): StaticFile[] => staticFiles.map(file => ({...file}));
-/** Polls the public/ listing every 2 s in the studio and calls back with the file, or null once it is gone; never fires while rendering. */
+/** Polls the public/ listing every 2 s in a browser host and calls back with the file, or null once it is gone; never fires while rendering. */
 export function watchStaticFile(name: string, onChange: (file: StaticFile | null) => void): {cancel: () => void} {
   if (getFrameforgeEnvironment().isRendering || typeof window === 'undefined') return {cancel: () => {}};
   const stamp = (file: StaticFile | undefined) => file ? `${file.lastModified}:${file.sizeInBytes}` : null;
@@ -332,40 +331,25 @@ export function collectAudio(): AudioClip[] {
   mountedAudio.clear();
   return clips;
 }
-export {deriveSoundEvents, mapSoundEvents} from './sound';
-export type {MotionSample, MotionFamily, MotionAxis, SoundEvent, SoundRole, SoundMap, DerivedClip} from './sound';
+export type MotionFamily = 'card' | 'shape' | 'text' | 'wipe' | 'camera';
+export type MotionAxis = 'x' | 'y' | 'scale' | 'progress';
+export type MotionSample = {key: string; frame: number; value: number; family: MotionFamily; axis: MotionAxis};
 const motionSamples: MotionSample[] = [];
-const soundMaps = new Map<string, SoundMap>();
-/** Reports one animated value of this frame (a card's y, a wipe's progress, a camera scale) so the engine can derive sound events from the motion itself. */
-export function useMotionSound(key: string, value: number, options: {family?: MotionFamily; axis?: MotionAxis} = {}): void {
+/** Reports one animated value per frame for motion and seam checks. */
+function useMotionProbe(key: string, value: number, options: {family?: MotionFamily; axis?: MotionAxis} = {}): void {
   const {frame, origin, frozen} = useTimeline();
-  if (typeof key !== 'string' || !key) throw new Error('useMotionSound needs a key');
-  finite(value, `useMotionSound ${key} value`);
+  if (typeof key !== 'string' || !key) throw new Error('useMotionProbe needs a key');
+  finite(value, `useMotionProbe ${key} value`);
   if (frozen) return;
   motionSamples.push({key, frame: Math.round(origin + frame), value, family: options.family ?? 'shape', axis: options.axis ?? 'y'});
 }
 /** The same report as an element, for values computed inside loops where a hook cannot be called. */
 export function MotionProbe({id, value, family, axis}: {id: string; value: number; family?: MotionFamily; axis?: MotionAxis}): null {
-  useMotionSound(id, value, {...(family ? {family} : {}), ...(axis ? {axis} : {})});
-  return null;
-}
-export type MotionSoundProps = {src: string; role: SoundRole; volume?: number; families?: MotionFamily[]; quiet?: number[]};
-/** Declares which file plays for a derived sound role; `quiet` lists frames (music hits) around which no derived sound plays. */
-export function MotionSound({src, role, volume = 0.6, families, quiet}: MotionSoundProps): null {
-  useTimeline();
-  if (typeof src !== 'string' || !src.startsWith('/')) throw new Error('MotionSound src must be a public path starting with "/"');
-  if (!['move', 'land', 'appear'].includes(role)) throw new Error('MotionSound role must be move, land or appear');
-  if (!(volume >= 0 && volume <= 1)) throw new Error('MotionSound volume must be between 0 and 1');
-  soundMaps.set(`${src}:${role}:${families?.join(',') ?? ''}`, {src, role, volume, ...(families ? {families} : {}), ...(quiet ? {quiet} : {})});
+  useMotionProbe(id, value, {...(family ? {family} : {}), ...(axis ? {axis} : {})});
   return null;
 }
 /** Returns the motion samples reported since the last call and clears them. */
 export function collectMotion(): MotionSample[] { return motionSamples.splice(0); }
-/** Returns the sound maps declared since the last call and clears them. */
-export function collectSoundMaps(): SoundMap[] { const maps = [...soundMaps.values()]; soundMaps.clear(); return maps; }
-let sampling = false;
-/** While sampling motion without a DOM (the studio's sound pass), delayRender hands out handles that never time out. */
-export function setSampling(on: boolean): void { sampling = on; }
 export const Html5Audio = Audio;
 /** Thrown for media that cannot be played back. */
 export class MediaPlaybackError extends Error {
@@ -397,7 +381,6 @@ const pending = new Map<number, {label: string | null; timer: ReturnType<typeof 
 let cancelled: Error | null = null, nextHandle = 1;
 export function delayRender(label?: string, options: {timeoutInMilliseconds?: number; retries?: number} = {}): number {
   const handle = nextHandle++, ms = options.timeoutInMilliseconds ?? 30000;
-  if (sampling) return handle;
   const timer = setTimeout(() => { cancelled = new Error(`A delayRender()${label ? ` "${label}"` : ''} was called but not cleared after ${ms}ms`); pending.delete(handle); }, ms);
   pending.set(handle, {label: label ?? null, timer});
   return handle;
@@ -433,7 +416,6 @@ export * from '../packages/captions';
 export * from '../packages/fonts';
 export * from '../packages/zod-types';
 export * from '../packages/preload';
-export * from '../packages/three';
 export * from '../packages/paths';
 export * from '../packages/shapes';
 export * from '../packages/noise';
@@ -442,16 +424,15 @@ export * from '../packages/animation-utils';
 export * from './art';
 export * from '../packages/lottie';
 export * from '../packages/seams';
-export * from '../packages/narration';
+export * from '../packages/beats';
 export * from '../packages/formula';
-export * from '../packages/image-sequence';
-export * from '../packages/model';
 export * from '../packages/generative';
 export * from '../packages/shader';
 export * from '../packages/canvas';
 export * from '../packages/post';
 export * from '../packages/annotations';
-export * from '../packages/beats';
 export * from '../packages/seekable';
 export * from '../packages/ambient';
 export * from '../packages/stream';
+
+export * from './sprite';

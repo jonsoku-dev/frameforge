@@ -12,7 +12,7 @@
 | `duration` | 선택. 주 애니메이션 길이(프레임). 블록마다 기본값이 다르다(아래 표) |
 | `fps` | 기본 30. 스프링 계산에만 쓴다 |
 | `palette` | `{ink, paper, accent, soft}`. 색은 이 넷과 그 혼합에서만 나온다 |
-| `fonts` | `{display, ui}`. `googleFont()`가 돌려준 font-family 문자열. 숫자는 `display`, 라벨은 `ui`. `CodeBlock`은 `mono`를 더 받는다 |
+| `fonts` | `{display, ui}`. CSS font-family 문자열(로딩 규칙은 `frameforge-best-practices/bespoke`의 Fonts 절 참고). 숫자는 `display`, 라벨은 `ui`. `CodeBlock`은 `mono`를 더 받는다(`mono`를 비우면 렌더 중 `googleFont('JetBrains Mono')`를 부른다) |
 | `size` | 기준 px. 짧은 변의 3.5%(1080 기준 38)가 하한이며 라벨 글자 크기가 된다. 기본 38 |
 | `stroke` | 선 굵기. 기본 `size × 1.5/3.5`(38이면 16.3). 축·연결선·체크가 모두 이 굵기다 |
 | `radius` | 모서리 반지름 하나. 기본 `size × 0.4` |
@@ -21,7 +21,7 @@
 | `example` | 차트만. 기본 `true`, 오른쪽 위에 샘플 태그 알약을 붙인다. 글자는 `lang` 또는 차트 라벨의 문자 체계로 Sample, サンプル, 예시 중 하나이고, 문자열을 주면 그 글자다. 작품에서 한 번만 켜거나 각주 하나로 대신한다 |
 | `lang` | 차트만. `'en' \| 'ja' \| 'ko'`. 태그 글자의 언어 |
 
-모든 움직임은 `frameforge`의 `interpolate`, `spring`, `Easing`에서 나오고, 선은 `evolvePath`로 길이를 따라 그려집니다. 글자는 `<svg>` 밖의 HTML에 두어 글자 잘림 검사가 걸리지 않게 했고, 숫자는 `tabular-nums`입니다. 막대·경로는 `MotionProbe` family `shape`, 패널·행은 `card`로 보고하므로 `<MotionSound families={['shape', 'card']}>`가 소리를 받습니다.
+모든 움직임은 `frameforge`의 `interpolate`, `spring`, `Easing`에서 나오고, 선은 `evolvePath`로 길이를 따라 그려집니다. 글자는 `<svg>` 밖의 HTML에 두어 글자 잘림 검사가 걸리지 않게 했고, 숫자는 `tabular-nums`입니다. 막대·경로는 `MotionProbe` family `shape`, 패널·행은 `card`로 보고하므로 이음새 검사에 사용할 수 있습니다.
 
 ## 차트 (`charts.tsx`)
 

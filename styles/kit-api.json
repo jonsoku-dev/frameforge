@@ -1,0 +1,1354 @@
+{
+  "bento-dashboard": {
+    "StyleCanvas": {
+      "description": "벤토 보고서의 배경, 기본 글자색과 글꼴.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "background",
+          "type": "string",
+          "optional": true,
+          "default": "bento.background"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "bento.ink"
+        }
+      ]
+    },
+    "ReportHeader": {
+      "description": "제목, 부제, 기간을 배치하는 헤더.",
+      "call": "jsx",
+      "example": "<ReportHeader title=\"Weekly report\" subtitle=\"Sales\" period=\"Week 12\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "title",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "subtitle",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    },
+    "BentoCard": {
+      "description": "등장 진행도와 테두리 강조를 받는 카드. colors로 표면·글자·테두리·강조색을 정함.",
+      "call": "jsx",
+      "example": "<BentoCard title=\"Revenue\">₩28,000</BentoCard>",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "title",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "tone",
+          "type": "\"plain\" | \"hero\" | \"sage\"",
+          "optional": true,
+          "default": "'plain'"
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "focus",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "optional": false
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "colors",
+          "type": "{background?: string; color?: string; border?: string; focus?: string}",
+          "optional": true,
+          "default": "undefined"
+        }
+      ]
+    },
+    "bentoCue": {
+      "description": "enter는 카드 등장 진행도, fill은 차트 채움 진행도, offset은 세로 이동 거리(px).",
+      "call": "object",
+      "example": "bentoCue({frame, fps, delay: 12})",
+      "returns": "{ enter: number; fill: number; offset: number; }",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "delay",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "BentoBars": {
+      "description": "실제 수치와 단위를 표시하는 막대 차트. viewWidth·viewHeight는 SVG 좌표 크기, 글자 크기와 막대 아래 범례 간격도 같은 좌표 단위.",
+      "call": "jsx",
+      "example": "<BentoBars bars={[{label: \"Mon\", value: 20}]} progress={[1]} max={30} unit=\"sales\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "bars",
+          "type": "readonly {label: string; value: number; highlight?: boolean}[]",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "readonly number[]",
+          "optional": false
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "unit",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "dark",
+          "type": "boolean",
+          "optional": true,
+          "default": "true"
+        },
+        {
+          "name": "viewWidth",
+          "type": "number",
+          "optional": true,
+          "default": "900"
+        },
+        {
+          "name": "viewHeight",
+          "type": "number",
+          "optional": true,
+          "default": "342"
+        },
+        {
+          "name": "axisSize",
+          "type": "number",
+          "optional": true,
+          "default": "19"
+        },
+        {
+          "name": "legendSize",
+          "type": "number",
+          "optional": true,
+          "default": "24"
+        },
+        {
+          "name": "valueSize",
+          "type": "number",
+          "optional": true,
+          "default": "25"
+        },
+        {
+          "name": "legendGap",
+          "type": "number",
+          "optional": true,
+          "default": "11"
+        }
+      ]
+    },
+    "BentoShares": {
+      "description": "항목별 비중을 가로 막대로 표시.",
+      "call": "jsx",
+      "example": "<BentoShares items={[{name: \"Bread\", share: 65}]} progress={[1]} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "items",
+          "type": "readonly {name: string; share: number}[]",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "readonly number[]",
+          "optional": false
+        }
+      ]
+    },
+    "bentoFocus": {
+      "description": "지정 프레임 구간에서 카드 강조 강도 0–1을 반환.",
+      "call": "object",
+      "example": "bentoFocus({frame, from: 30, to: 90})",
+      "returns": "number",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "optional": false
+        }
+      ]
+    },
+    "BentoSparkline": {
+      "description": "숫자 옆에 두는 작은 추이선.",
+      "call": "jsx",
+      "example": "<BentoSparkline values={[12, 20, 16]} max={24} progress={1} label=\"Sales trend\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "values",
+          "type": "readonly number[]",
+          "optional": false
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "bento.green"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    },
+    "BentoLine": {
+      "description": "축과 눈금이 있는 꺾은선 차트. axisSize는 눈금, legendSize는 아래 항목의 글자 크기.",
+      "call": "jsx",
+      "example": "<BentoLine values={[12, 20, 16]} max={24} progress={1} label=\"Sales trend\" labels={[\"Mon\", \"Tue\", \"Wed\"]} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "values",
+          "type": "readonly number[]",
+          "optional": false
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "bento.green"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "labels",
+          "type": "readonly string[]",
+          "optional": false
+        },
+        {
+          "name": "dark",
+          "type": "boolean",
+          "optional": true,
+          "default": "false"
+        },
+        {
+          "name": "axisSize",
+          "type": "number",
+          "optional": true,
+          "default": "19"
+        },
+        {
+          "name": "legendSize",
+          "type": "number",
+          "optional": true,
+          "default": "22"
+        }
+      ]
+    },
+    "BentoRing": {
+      "description": "단일 달성률을 표시하는 고리. trackColor는 채워지지 않은 부분의 색.",
+      "call": "jsx",
+      "example": "<BentoRing value={65} label=\"65 percent\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "value",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "bento.green"
+        },
+        {
+          "name": "trackColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#dce5d8'"
+        }
+      ]
+    },
+    "BentoDonut": {
+      "description": "부채꼴과 범례로 구성비를 표시. legendGap은 CSS의 범례 행·열 간격.",
+      "call": "jsx",
+      "example": "<BentoDonut items={[{name: \"Bread\", share: 65}, {name: \"Rolls\", share: 35}]} progress={1} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "items",
+          "type": "readonly {name: string; share: number}[]",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "legendGap",
+          "type": "string",
+          "optional": true,
+          "default": "'11px 14px'"
+        }
+      ]
+    },
+    "BentoRank": {
+      "description": "항목과 수치를 순위 목록으로 표시.",
+      "call": "jsx",
+      "example": "<BentoRank items={[{name: \"Bread\", value: \"65\"}]} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "items",
+          "type": "readonly {name: string; value: string}[]",
+          "optional": false
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "bento": {
+      "description": "대시보드 팔레트와 글꼴 설정.",
+      "call": "property",
+      "example": "bento.ink",
+      "args": [],
+      "properties": [
+        "background",
+        "card",
+        "tinted",
+        "line",
+        "ink",
+        "muted",
+        "deep",
+        "onDark",
+        "lime",
+        "green",
+        "sage",
+        "amber",
+        "warmInk"
+      ]
+    }
+  },
+  "glow-sketch": {
+    "StyleCanvas": {
+      "description": "1440×810 SVG 캔버스. 중앙의 glowColor에서 midColor를 거쳐 가장자리의 background로 어두워짐.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "glowColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#1f284c'"
+        },
+        {
+          "name": "midColor",
+          "type": "string",
+          "optional": true,
+          "default": "'#10182e'"
+        },
+        {
+          "name": "background",
+          "type": "string",
+          "optional": true,
+          "default": "neon.black"
+        }
+      ]
+    },
+    "StarField": {
+      "description": "프레임에 따라 천천히 반짝이는 별밭.",
+      "call": "jsx",
+      "example": "<StarField frame={frame} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "shift",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        }
+      ]
+    },
+    "NeonStroke": {
+      "description": "SVG 경로에 지정 색으로 발광 테두리와 중심선을 그림. wobble은 선의 흔들림 크기(SVG 단위).",
+      "call": "jsx",
+      "example": "<NeonStroke d=\"M300 340Q530 120 780 270\" color=\"#ff71bf\" wobble={3} frame={frame} />",
+      "returns": "Element | null",
+      "args": [
+        {
+          "name": "d",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.cyan"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "optional": true,
+          "default": "2"
+        },
+        {
+          "name": "draw",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "glow",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "coreColor",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "wobble",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        }
+      ]
+    },
+    "NeonText": {
+      "description": "발광하는 SVG 글자. fontFamily로 손글씨나 제목용 글꼴을 지정.",
+      "call": "jsx",
+      "example": "<NeonText x={110} y={150} text=\"Night Tide\" color=\"#ff71bf\" fontFamily=\"cursive\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "optional": true,
+          "default": "68"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.pink"
+        },
+        {
+          "name": "fontFamily",
+          "type": "string",
+          "optional": true,
+          "default": "'cursive'"
+        }
+      ]
+    },
+    "NeonPulse": {
+      "description": "SVG 경로를 따라 움직이는 짧은 빛.",
+      "call": "jsx",
+      "example": "<NeonPulse d=\"M300 400H850\" phase={0.4} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "d",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "optional": true,
+          "default": "3.5"
+        },
+        {
+          "name": "length",
+          "type": "number",
+          "optional": true,
+          "default": ".16"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "NeonDot": {
+      "description": "지정 좌표에 작은 광점과 후광을 그림.",
+      "call": "jsx",
+      "example": "<NeonDot x={620} y={350} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "optional": true,
+          "default": "2"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "neonDraw": {
+      "description": "선이 그려진 비율 0–1을 반환. delay는 시작 프레임, intensity는 남은 미완성 비율의 배율.",
+      "call": "object",
+      "example": "neonDraw({frame, fps, delay: 12})",
+      "returns": "number",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "delay",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "NeonTrace": {
+      "description": "지정 프레임부터 SVG 경로를 스프링으로 그림.",
+      "call": "jsx",
+      "example": "<NeonTrace d=\"M300 450Q530 200 780 370\" frame={frame} fps={fps} from={12} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "d",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.cyan"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "optional": true,
+          "default": "2"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "glow",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "coreColor",
+          "type": "string",
+          "optional": true,
+          "default": "neon.ice"
+        },
+        {
+          "name": "wobble",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "NeonHaze": {
+      "description": "수평선 부근에 퍼지는 색 안개.",
+      "call": "jsx",
+      "example": "<NeonHaze />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "y",
+          "type": "number",
+          "optional": true,
+          "default": "565"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.violet"
+        }
+      ]
+    },
+    "NeonContours": {
+      "description": "깊이에 따라 이동하는 원경 윤곽선.",
+      "call": "jsx",
+      "example": "<NeonContours paths={[\"M0 650L650 480L1440 650\"]} frame={frame} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "paths",
+          "type": "readonly string[]",
+          "optional": false
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.violet"
+        }
+      ]
+    },
+    "neonJourney": {
+      "description": "travel은 여정 진행도 0–1, arrival은 도착 프레임. 기본 도착점은 마지막 1초의 시작.",
+      "call": "object",
+      "example": "neonJourney({frame, fps, durationInFrames, from: 12})",
+      "returns": "{ travel: number; arrival: number; }",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "durationInFrames",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        }
+      ]
+    },
+    "NeonArrival": {
+      "description": "도착 좌표를 밝히는 타원형 빛과 고리.",
+      "call": "jsx",
+      "example": "<NeonArrival x={900} y={580} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "rx",
+          "type": "number",
+          "optional": true,
+          "default": "160"
+        },
+        {
+          "name": "ry",
+          "type": "number",
+          "optional": true,
+          "default": "65"
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.amber"
+        }
+      ]
+    },
+    "NeonLight": {
+      "description": "벽의 색 조명이나 수면의 번짐과 가로 반사선을 그립니다.",
+      "call": "jsx",
+      "example": "<NeonLight x={900} y={580} rx={120} ry={35} color=\"#ffbb64\" surface=\"reflection\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "rx",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "ry",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "optional": true,
+          "default": ".5"
+        },
+        {
+          "name": "surface",
+          "type": "'wash' | 'reflection'",
+          "optional": true,
+          "default": "'wash'"
+        }
+      ]
+    },
+    "NeonGrid": {
+      "description": "지평선을 기준으로 흐르는 원근 격자.",
+      "call": "jsx",
+      "example": "<NeonGrid frame={frame} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "horizon",
+          "type": "number",
+          "optional": true,
+          "default": "533"
+        },
+        {
+          "name": "focus",
+          "type": "number",
+          "optional": true,
+          "default": "720"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.violet"
+        }
+      ]
+    },
+    "NeonOrbit": {
+      "description": "기울어진 타원 궤도와 그려지는 궤도선.",
+      "call": "jsx",
+      "example": "<NeonOrbit x={600} y={350} rx={230} ry={84} frame={frame} fps={fps} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "rx",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "ry",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "tilt",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "neon.violet"
+        }
+      ]
+    },
+    "neon": {
+      "description": "먹빛, 청록, 분홍, 보라, 호박색 네온 팔레트.",
+      "call": "property",
+      "example": "neon.cyan",
+      "args": [],
+      "properties": [
+        "black",
+        "ink",
+        "cyan",
+        "ice",
+        "violet",
+        "pink",
+        "amber"
+      ]
+    }
+  },
+  "paper-cutout": {
+    "StyleCanvas": {
+      "description": "1440×810 하늘과 종이 섬유. 인자 없이 쓰면 흐린 하늘(snow), sun을 주면 기본 하늘은 노을(sunset). skyColors는 위·중간·수평선 색.",
+      "call": "jsx",
+      "example": "<StyleCanvas />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "sun",
+          "type": "readonly [number, number]",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "skyPalette",
+          "type": "\"sunset\" | \"day\" | \"night\" | \"snow\"",
+          "optional": true,
+          "default": "sun ? 'sunset' : 'snow'"
+        },
+        {
+          "name": "skyColors",
+          "type": "readonly [string, string, string]",
+          "optional": true,
+          "default": "undefined"
+        },
+        {
+          "name": "sunRadius",
+          "type": "number",
+          "optional": true,
+          "default": "112"
+        }
+      ]
+    },
+    "PaperSun": {
+      "description": "지정한 위치와 크기로 태양이나 달을 그림.",
+      "call": "jsx",
+      "example": "<PaperSun x={250} y={160} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "optional": true,
+          "default": "112"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "default": "paper.sun"
+        }
+      ]
+    },
+    "PaperPiece": {
+      "description": "SVG 경로에 색지 단면과 두께를 더함.",
+      "call": "jsx",
+      "example": "<PaperPiece d=\"M100 120L230 110L210 215Z\" fill=\"#976477\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "d",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "fill",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "optional": true,
+          "default": "paper.ivory"
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "optional": true,
+          "default": "5"
+        }
+      ]
+    },
+    "CloudBank": {
+      "description": "겹친 종이 구름. colors는 뒷면·뒷면 단면·앞면·앞면 단면·하이라이트의 순서.",
+      "call": "jsx",
+      "example": "<CloudBank x={180} y={100} />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "flip",
+          "type": "boolean",
+          "optional": true,
+          "default": "false"
+        },
+        {
+          "name": "colors",
+          "type": "readonly [string, string, string, string, string]",
+          "optional": true,
+          "default": "[paper.rose, '#985d85', paper.cloud, '#ec9e93', paper.ivory]"
+        }
+      ]
+    },
+    "PaperWake": {
+      "description": "바람이나 물의 흐름을 나타내는 종이 곡선.",
+      "call": "jsx",
+      "example": "<PaperWake x={500} y={430} fill=\"#badafa\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "x",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fill",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        }
+      ]
+    },
+    "paperDrift": {
+      "description": "rise는 종이 레이어 안착 진행도, travel은 duration초 동안 이동한 비율 0–1, bob은 피사체의 흔들림 값.",
+      "call": "object",
+      "example": "paperDrift({frame, fps, duration: 8, intensity: 1}).bob",
+      "returns": "{ rise: number; travel: number; bob: number; }",
+      "args": [
+        {
+          "name": "frame",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fps",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "optional": false
+        }
+      ]
+    },
+    "PaperLayer": {
+      "description": "깊이에 비례해 가로와 세로로 이동. 세로 이동을 끄려면 verticalTravel과 lift를 0으로 설정.",
+      "call": "jsx",
+      "example": "<PaperLayer depth={0.5} travel={0.4}><circle cx={420} cy={280} r={26} /></PaperLayer>",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "optional": false
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "travel",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "rise",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "sweep",
+          "type": "number",
+          "optional": true,
+          "default": "180"
+        },
+        {
+          "name": "lift",
+          "type": "number",
+          "optional": true,
+          "default": "0"
+        },
+        {
+          "name": "verticalTravel",
+          "type": "number",
+          "optional": true,
+          "default": "24"
+        }
+      ]
+    },
+    "PaperTerrain": {
+      "description": "단면이 보이는 언덕, 물결, 모래 언덕 레이어.",
+      "call": "jsx",
+      "example": "<PaperTerrain y={600} fill=\"#718068\" edge=\"#425548\" />",
+      "returns": "Element",
+      "args": [
+        {
+          "name": "y",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "fill",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "form",
+          "type": "\"hill\" | \"dune\" | \"wave\"",
+          "optional": true,
+          "default": "'hill'"
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "optional": true,
+          "default": "6"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "optional": true,
+          "default": "1"
+        },
+        {
+          "name": "flip",
+          "type": "boolean",
+          "optional": true,
+          "default": "false"
+        }
+      ]
+    },
+    "paper": {
+      "description": "종이 풍경과 피사체의 기본 팔레트.",
+      "call": "property",
+      "example": "paper.ivory",
+      "args": [],
+      "properties": [
+        "sky",
+        "horizon",
+        "sun",
+        "cloud",
+        "rose",
+        "lilac",
+        "plum",
+        "ink",
+        "ocean",
+        "blue",
+        "teal",
+        "ivory"
+      ]
+    }
+  }
+}

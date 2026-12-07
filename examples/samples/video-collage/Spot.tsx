@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, AnimatedImage, Audio, Easing, MotionProbe, MotionSound, Sequence, Video, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, AnimatedImage, Easing, MotionProbe, Sequence, Video, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Plate} from './assets';
 
 const display = googleFont('Jua', {weights: [400], fallback: 'sans-serif'});
@@ -10,8 +10,6 @@ const accent = '#22C55E';
 const soft = '#BBF7D0';
 const ease = Easing.bezier(0.16, 1, 0.3, 1);
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} satisfies {extrapolateLeft: 'clamp'; extrapolateRight: 'clamp'};
-// Music hits at 3 s and 15 s; the engine keeps motion sounds out of their half-second.
-const HITS = [90, 450];
 const center: CSSProperties = {display: 'flex', alignItems: 'center', justifyContent: 'center'};
 
 function span(frame: number, from: number, dur: number): number {
@@ -31,7 +29,7 @@ function Glyphs({text, frame, at, size, color = ink, stagger = 2}: {text: string
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Jua ink reaches above the 1em line box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -114,10 +112,6 @@ function Still() {
 export function VideoCollage() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink}}>
-    <Audio src="/audio/generated/video-collage/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/video-collage/pop.wav" role="land" families={['card']} quiet={HITS} />
-    <MotionSound src="/audio/generated/video-collage/whoosh.wav" role="move" families={['wipe']} quiet={HITS} />
-    <MotionSound src="/audio/generated/video-collage/ding.wav" role="appear" families={['shape']} quiet={HITS} />
     {frame < 90 && <Title frame={frame} />}
     {frame >= 90 && frame < 270 && <ClipA frame={frame} />}
     {frame >= 270 && frame < 450 && <Split frame={frame} />}

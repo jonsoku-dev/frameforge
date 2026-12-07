@@ -1,13 +1,12 @@
 # kit-launch
 
-**Purpose.** A 20-second launch spot that makes a viewer remember "말로 켜고, 말로 끕니다" (you switch the light on and off with your voice) and the name 샛불. Every visual asset comes from the motif kit (`@/assets`). Nothing is drawn by hand. This film tests the kit and the motion-derived sound path.
+**Purpose.** A 20-second launch spot that makes a viewer remember "말로 켜고, 말로 끕니다" (you switch the light on and off with your voice) and the name 샛불. Every visual asset comes from the motif kit (`@/assets`). Nothing is drawn by hand. This film tests the motif kit.
 
 **Fiction.** 샛불 (Saetbul) is a fictional smart-lamp app, coined for this sample. It is not a real product, company, logo, or claim. The phone's three modes carry the label 예시, and no number appears on screen.
 
 ## Format
 
 - 1920×1080, 30 fps, 600 frames (20 s). Composition id `KitLaunch`, entry `entry.tsx`, component `Spot.tsx`. Dev server port 4511.
-- Sound: `audio.json` (mood `upbeat`, 120 BPM, C major). Music at root volume 0.9. Sound effects come from motion (`MotionSound`), except none are hand placed.
 
 ## Palette (four colours, no others)
 
@@ -36,16 +35,10 @@ Forbidden for variety: `#06C755`, Gothic A1.
 
 "Fills the frame" names the thing that covers most of the picture in each row. No row is a bare background.
 
-## Audio cues
-
-- Music `/audio/generated/kit-launch/music.wav` at 0.9, sections on the 2 s bar lines (0, 4, 10, 14, 18, 20 s), energy 0.1 in the last 2 s.
-- Hits at 3.0 s and 14.0 s (frames 90 and 420). At 120 BPM a bar is 2 s, so the 3 s hit falls at 1.5 bars and cannot sit on a bar line. The 14 s hit does.
-- Effects are derived by the engine from motion: bulb draw (`ding`, appear), phone and text (`pop`, land), wipe (`whoosh`, move). Quiet frames 90 and 420 are the music hits.
-
 ## References and why
 
-- `examples/samples/cafe-morning/Spot.tsx`: the `Glyphs` mask, `span`, `pop`, `push`, `MotionProbe` and `MotionSound` wiring, and the hard-cut scene switch.
-- `docs/samples/rules.md`: sizes (headline 108 px, label 38 px, icon 65 px, hero 378 px), safe area, motion families, sound density.
+- `examples/samples/cafe-morning/Spot.tsx`: the `Glyphs` mask, `span`, `pop`, `push`, `MotionProbe`, and the hard-cut scene switch.
+- `docs/samples/rules.md`: sizes (headline 108 px, label 38 px, icon 65 px, hero 378 px), safe area, motion families, and sound guidance.
 
 ## Prohibitions
 

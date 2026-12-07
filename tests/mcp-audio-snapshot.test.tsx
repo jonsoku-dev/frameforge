@@ -109,7 +109,6 @@ test('MCP forwards an explicit snapshot and returns its provenance from a real p
     symlinkSync(join(ENGINE, 'node_modules'), join(project, 'node_modules'), 'dir');
     assert.ok(!(await client.callTool({name: 'film_new', arguments: {slug: 'snapshot'}})).isError);
     const film = join(project, 'films', 'snapshot');
-    rmSync(join(film, 'audio.json'));
     writeFileSync(join(film, 'entry.tsx'), `
 import {Composition, registerRoot, useCurrentFrame} from 'frameforge';
 function Spot() { const frame = useCurrentFrame(); return <div style={{width:128,height:128,background:frame % 2 ? 'white' : 'blue'}} />; }

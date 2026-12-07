@@ -1,6 +1,5 @@
 import {interpolateColors} from '../core/math';
 
-// Studio editors key off these schema descriptions.
 export const FRAMEFORGE_COLOR_BRAND = '__frameforge-color';
 export const FRAMEFORGE_TEXTAREA_BRAND = '__frameforge-textarea';
 export const FRAMEFORGE_MATRIX_BRAND = '__frameforge-matrix';
@@ -22,7 +21,7 @@ export type ZodLike = {string: () => any; number: () => any; array: (item: any) 
 const isColor = (value: string) => { try { parseColor(value); return true; } catch { return false; } };
 const isSquare = (values: number[]) => values.length > 0 && Number.isInteger(Math.sqrt(values.length));
 
-/** A string that must be a color; the studio shows a color picker. */
+/** A string that must be a color. */
 export const zColor = <Z extends ZodLike>(z: Z): ReturnType<Z['string']> => z.string().refine(isColor, {message: 'Invalid color'}).describe(FRAMEFORGE_COLOR_BRAND);
 /** A string edited as a multi-line text area. */
 export const zTextarea = <Z extends ZodLike>(z: Z): ReturnType<Z['string']> => z.string().describe(FRAMEFORGE_TEXTAREA_BRAND);

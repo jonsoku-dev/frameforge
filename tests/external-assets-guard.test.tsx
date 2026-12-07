@@ -1,0 +1,810 @@
+import assert from 'node:assert/strict';
+import {spawn, spawnSync} from 'node:child_process';
+import {createHash, randomBytes} from 'node:crypto';
+import {copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {request as httpRequest} from 'node:http';
+import {createServer as createNetServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {basename, join, relative, resolve} from 'node:path';
+import test from 'node:test';
+import {
+  externalProject, GENERATED_ASSET_TYPES, parseGeneratedAssetPath,
+  PROJECT_MEDIA_TYPES, projectGeneratedAsset, projectPublicMedia, projectRoot, rejectEngineGeneratedMedia, resolveGeneratedAsset, sameEntity,
+} from '../scripts/audio-guard.mjs';
+// @ts-expect-error render.mjs has no declaration file (tests/tooling.test.tsx imports it the same way)
+import {encodeArgs} from '../scripts/render.mjs';
+import {readMediaMetadata} from '../src/packages/dev-server.ts';
+
+const engine = resolve(import.meta.dirname, '..');
+const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+const rawReq = (port: number, path: string, options: {method?: string; headers?: Record<string, string>} = {}) =>
+  new Promise<{status: number; headers: Record<string, string | string[] | undefined>; body: string}>((done, fail) => {
+    const req = httpRequest({host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers: options.headers}, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', chunk => chunks.push(Buffer.from(chunk)));
+      res.on('end', () => done({status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8')}));
+    });
+    req.on('error', fail);
+    req.end();
+  });
+
+async function freePort(): Promise<number> {
+  const socket = createNetServer();
+  await new Promise<void>(done => socket.listen(0, '127.0.0.1', done));
+  const address = socket.address();
+  assert.ok(address && typeof address !== 'string');
+  const port = address.port;
+  await new Promise<void>(done => socket.close(() => done()));
+  return port;
+}
+
+function detectCaseInsensitive(dir: string): boolean {
+  const probe = join(dir, 'case-asset-probe');
+  writeFileSync(probe, 'x');
+  const ci = existsSync(join(dir, 'CASE-ASSET-PROBE')) && sameEntity(probe, join(dir, 'CASE-ASSET-PROBE'));
+  rmSync(probe, {force: true});
+  return ci;
+}
+
+function cleanEnv(extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {...process.env};
+  delete env.FRAMEFORGE_PROJECT;
+  delete env.VIDEO_ENTRY;
+  for (const [k, v] of Object.entries(extra)) {
+    if (v === undefined) delete env[k]; else env[k] = v;
+  }
+  return env;
+}
+
+function spawnAsync(command: string, args: string[], options: {cwd: string; env: NodeJS.ProcessEnv}): Promise<{status: number | null; stdout: string; stderr: string}> {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, {...options, stdio: ['ignore', 'pipe', 'pipe']});
+    let stdout = '', stderr = '';
+    child.stdout.on('data', chunk => { stdout += String(chunk); });
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    child.on('error', fail);
+    child.on('close', status => done({status, stdout, stderr}));
+  });
+}
+
+test('two external projects with the same slug isolate art outputs without touching engine public', {timeout: 60000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-ext-assets-iso-'));
+  const slug = `asset-iso-${randomBytes(4).toString('hex')}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const nestedInEngine = mkdtempSync(join(engine, 'guard-asset-nested-'));
+  try {
+    const projA = join(temp, 'proj-a');
+    const projB = join(temp, 'proj-b');
+    for (const [proj, color] of [[projA, '#ff0000'], [projB, '#0000ff']] as const) {
+      const film = join(proj, 'films', slug);
+      mkdirSync(film, {recursive: true});
+      writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+      writeFileSync(join(film, 'hero.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${color}"/></svg>`);
+      writeFileSync(join(film, 'assets.json'), JSON.stringify({
+        slug,
+        palette: {ink: '#101820', accent: color, soft: '#a7c4bc', paper: '#fbf7f0'},
+        assets: [
+          {name: 'hero', intent: 'square', source: 'host', file: `films/${slug}/hero.svg`, recolor: false},
+          {name: 'cup', intent: 'steaming coffee mug', source: 'kit'},
+        ],
+      }));
+      const env = cleanEnv({FRAMEFORGE_PROJECT: proj});
+      const artRun = await spawnAsync('python3', [join(engine, 'scripts/assets/art.py'), join(film, 'assets.json')], {cwd: engine, env});
+      assert.equal(artRun.status, 0, `${artRun.stdout}\n${artRun.stderr}`);
+
+      const genDir = join(proj, 'public/assets/generated', slug);
+      assert.ok(existsSync(join(genDir, 'hero.svg')), 'art wrote hero.svg inside project');
+      assert.ok(existsSync(join(genDir, 'assets.json')), 'art wrote manifest inside project');
+      assert.equal(existsSync(engineSlugDir), false, 'engine public/assets/generated stays clean');
+    }
+
+    assert.match(readFileSync(join(projA, 'public/assets/generated', slug, 'hero.svg'), 'utf8'), /#ff0000/);
+    assert.match(readFileSync(join(projB, 'public/assets/generated', slug, 'hero.svg'), 'utf8'), /#0000ff/);
+
+    // Cross-project spec rejected when FRAMEFORGE_PROJECT points to another project.
+    for (const [script, specFile] of [['art.py', 'assets.json']] as const) {
+      const cross = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(projB, 'films', slug, specFile)], {
+        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: projA}),
+      });
+      assert.notEqual(cross.status, 0, `${script} must reject cross-project spec`);
+      assert.match(cross.stderr, /must stay within FRAMEFORGE_PROJECT/);
+    }
+
+    // Orphan spec without frameforge.json refused from writing into engine public/assets/generated.
+    const orphanFilm = join(temp, 'orphan/films', slug);
+    mkdirSync(orphanFilm, {recursive: true});
+    writeFileSync(join(orphanFilm, 'assets.json'), JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'}, assets: [{name: 'cup', intent: 'cup', source: 'kit'}]}));
+    for (const [script, specFile] of [['art.py', 'assets.json']] as const) {
+      const res = await spawnAsync('python3', [join(engine, 'scripts/assets', script), join(orphanFilm, specFile)], {
+        cwd: engine, env: cleanEnv(),
+      });
+      assert.notEqual(res.status, 0, `${script} must refuse orphan spec`);
+      assert.match(res.stderr, /requires a Frameforge project/);
+      assert.equal(existsSync(engineSlugDir), false, `${script} orphan spec did not touch engine`);
+    }
+
+    // Nested project inside engine isolates to its own public/assets/generated/<slug>/.
+    const nestedFilm = join(nestedInEngine, 'films', slug);
+    mkdirSync(nestedFilm, {recursive: true});
+    writeFileSync(join(nestedInEngine, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(nestedFilm, 'assets.json'), readFileSync(join(orphanFilm, 'assets.json')));
+    const nestedRun = await spawnAsync('python3', [join(engine, 'scripts/assets/art.py'), join(nestedFilm, 'assets.json')], {
+      cwd: engine, env: cleanEnv(),
+    });
+    assert.equal(nestedRun.status, 0, nestedRun.stderr);
+    assert.ok(existsSync(join(nestedInEngine, 'public/assets/generated', slug, 'assets.json')));
+    assert.equal(existsSync(engineSlugDir), false, 'nested project did not write into engine public/assets/generated');
+  } finally {
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(nestedInEngine, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('Node audio-guard.mjs and Python audio_guard.py agree on asset owner classification parity table', {timeout: 60000}, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-asset-parity-'));
+  const realTemp = realpathSync.native(temp);
+  const nestedInEngine = mkdtempSync(join(engine, 'guard-asset-parity-nested-'));
+  const engLinkDir = mkdtempSync(join(engine, 'guard-asset-parity-link-'));
+  const slug = `read-parity-${randomBytes(4).toString('hex')}`;
+  const engineAssets = join(engine, 'public/assets/generated', slug);
+  const priorProject = process.env.FRAMEFORGE_PROJECT, priorEntry = process.env.VIDEO_ENTRY;
+  delete process.env.FRAMEFORGE_PROJECT;
+  delete process.env.VIDEO_ENTRY;
+
+  const pyEval = (code: string, envExtra: Record<string, string> = {}) => {
+    const r = spawnSync('python3', ['-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(join(engine, 'scripts/assets'))})\nimport audio_guard\n${code}`], {
+      cwd: engine, env: cleanEnv(envExtra), encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `python failed: ${r.stderr}`);
+    return JSON.parse(r.stdout.trim());
+  };
+
+  try {
+    const proj = join(temp, 'proj'), projReal = join(realTemp, 'proj');
+    const otherProj = join(temp, 'other'), otherReal = join(realTemp, 'other');
+    const projLink = join(temp, 'proj-link');
+    const wsReal = join(realTemp, 'ws-real'), wsLink = join(realTemp, 'ws-link');
+    const wsProj = join(wsReal, 'ws-proj');
+    const engLink = join(realTemp, 'eng-link');
+    const childProj = join(proj, 'child-proj');
+    const orphanDir = join(temp, 'orphan');
+    for (const d of [proj, otherProj, wsProj, childProj, nestedInEngine, orphanDir]) mkdirSync(join(d, 'films/spot'), {recursive: true});
+    for (const d of [proj, otherProj, wsProj, childProj, nestedInEngine]) writeFileSync(join(d, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    symlinkSync(projReal, projLink, 'dir');
+    symlinkSync(wsReal, wsLink, 'dir');
+    symlinkSync(engine, engLink, 'dir');
+
+    const projSpec = join(proj, 'films/spot/assets.json');
+    const projSpecReal = join(projReal, 'films/spot/assets.json');
+    const projLinkSpec = join(projLink, 'films/spot/assets.json');
+    const wsSpec = join(wsLink, 'ws-proj/films/spot/assets.json');
+    const childSpec = join(childProj, 'films/spot/assets.json');
+    const nestedSpec = join(nestedInEngine, 'films/spot/assets.json');
+    const orphanSpec = join(orphanDir, 'films/spot/assets.json');
+    const engSpec = join(engine, 'examples/samples/cafe-morning/assets.json');
+    const engLinkSpec = join(engLink, 'examples/samples/cafe-morning/assets.json');
+    for (const p of [projSpec, wsSpec, childSpec, nestedSpec, orphanSpec]) writeFileSync(p, '{}');
+
+    const projToEng = join(proj, 'link-eng');
+    symlinkSync(join(engine, 'examples/samples'), projToEng, 'dir');
+    const projToOther = join(proj, 'link-other');
+    symlinkSync(otherReal, projToOther, 'dir');
+    const engToProj = join(engLinkDir, 'link-proj');
+    symlinkSync(otherReal, engToProj, 'dir');
+    const loopToRoot = join(proj, 'loop-root');
+    symlinkSync(projReal, loopToRoot, 'dir');
+    const specLink = join(proj, 'films/spot/link.json');
+    symlinkSync(projSpecReal, specLink);
+    const brokenSpec = join(proj, 'films/spot/broken.json');
+    symlinkSync(join(proj, 'does-not-exist.json'), brokenSpec);
+
+    const cases: [string, string, string | null, 'engine' | 'project' | 'reject_or_orphan', string | null][] = [
+      ['project real spec (unset)', projSpecReal, null, 'project', projReal],
+      ['project via root symlink (unset)', projLinkSpec, null, 'project', projReal],
+      ['project via root symlink (env=projLink)', projLinkSpec, projLink, 'project', projReal],
+      ['project via root symlink (env=projReal)', projLinkSpec, projReal, 'project', projReal],
+      ['project under symlinked workspace (unset)', wsSpec, null, 'project', realpathSync.native(wsProj)],
+      ['project under symlinked workspace (env=link)', wsSpec, join(wsLink, 'ws-proj'), 'project', realpathSync.native(wsProj)],
+      ['nested-in-engine project spec', nestedSpec, null, 'project', realpathSync.native(nestedInEngine)],
+      ['engine sample spec (unset)', engSpec, null, 'engine', null],
+      ['engine sample via root symlink (unset)', engLinkSpec, null, 'engine', null],
+      ['engine sample via root symlink (env=engLink)', engLinkSpec, engLink, 'engine', null],
+      ['child project spec under parent FRAMEFORGE_PROJECT', childSpec, projReal, 'reject_or_orphan', null],
+      ['orphan spec', orphanSpec, null, 'reject_or_orphan', null],
+      ['project symlink -> engine samples', join(projToEng, 'cafe-morning/assets.json'), null, 'reject_or_orphan', null],
+      ['project symlink -> other project', join(projToOther, 'films/spot/assets.json'), null, 'reject_or_orphan', null],
+      ['engine symlink -> external project', join(engToProj, 'films/spot/assets.json'), null, 'reject_or_orphan', null],
+      ['interior loop-to-root symlink', join(loopToRoot, 'films/spot/assets.json'), null, 'reject_or_orphan', null],
+      ['symlinked spec file inside project', specLink, null, 'reject_or_orphan', null],
+      ['broken symlink spec inside project', brokenSpec, null, 'reject_or_orphan', null],
+    ];
+
+    for (const [label, specP, envP, expectKind, expectRoot] of cases) {
+      if (envP) process.env.FRAMEFORGE_PROJECT = envP; else delete process.env.FRAMEFORGE_PROJECT;
+      const nodeKind = !externalProject(engine, specP) ? 'engine' : (projectRoot(engine, specP) ? 'project' : 'reject_or_orphan');
+      const nodeRoot = projectRoot(engine, specP);
+      const py = pyEval(`
+out = {}
+try:
+  kind, root = audio_guard._owner_of_spec(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
+  out = {"ok": True, "kind": kind, "root": root}
+  try:
+    pr, out_root = audio_guard.resolve_assets_output(${JSON.stringify(engine)}, ${JSON.stringify(specP)})
+    out["dest"] = audio_guard.safe_generated_folder(${JSON.stringify(engine)}, pr, out_root, "spot", category="assets")
+  except SystemExit as e:
+    out["dest"] = None
+    out["destErr"] = str(e)
+except SystemExit as e:
+  out = {"ok": False, "err": str(e), "dest": None}
+print(json.dumps(out))
+`, envP ? {FRAMEFORGE_PROJECT: envP} : {});
+      const pyKind = !py.ok || py.kind === 'orphan' ? 'reject_or_orphan' : py.kind;
+      assert.equal(nodeKind, expectKind, `Node owner ${label}`);
+      assert.equal(pyKind, expectKind, `Python owner ${label}`);
+      if (expectKind === 'project' && expectRoot) {
+        assert.ok(nodeRoot && sameEntity(nodeRoot, expectRoot), `Node root ${label}`);
+        assert.ok(py.root && sameEntity(py.root, expectRoot), `Python root ${label}`);
+        assert.ok(py.dest && sameEntity(py.dest, join(expectRoot, 'public/assets/generated/spot')), `Python assets dest ${label}`);
+      } else if (expectKind === 'engine') {
+        assert.ok(py.dest && sameEntity(py.dest, join(engine, 'public/assets/generated/spot')), `Python engine assets dest ${label}`);
+      } else {
+        assert.equal(py.dest, null, `Python rejected/orphan must have no default assets dest: ${label}`);
+      }
+    }
+
+    mkdirSync(engineAssets, {recursive: true});
+    const engineAsset = join(engineAssets, 'fixture.svg');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>read parity fixture</title><rect width="10" height="10" fill="#ff0000"/></svg>';
+    writeFileSync(engineAsset, svg);
+    symlinkSync(engineAsset, join(projReal, 'asset-link.svg'));
+    const reading = [
+      ['absolute', engineAsset],
+      ['relative', relative(projReal, engineAsset)],
+      ['project symlink', 'asset-link.svg'],
+      ['long s', join(engine, 'public/a\u017f\u017fets/generated', slug, 'fixture.svg')],
+      ['uppercase', join(engine, 'public/ASSETS/generated', slug, 'fixture.svg')],
+    ] as const;
+    delete process.env.FRAMEFORGE_PROJECT;
+    for (const [label, authored] of reading) {
+      const candidate = resolve(projReal, authored);
+      const blocked = sameEntity(candidate, engineAsset);
+      if (blocked) assert.throws(() => rejectEngineGeneratedMedia(engine, candidate, projSpecReal), /engine public\/assets\/generated/, label);
+      else assert.doesNotThrow(() => rejectEngineGeneratedMedia(engine, candidate, projSpecReal), label);
+      assert.equal(pyEval(`
+try:
+    audio_guard.reject_engine_generated_asset_read(${JSON.stringify(engine)}, ${JSON.stringify(candidate)}, False)
+except SystemExit as e:
+    print(json.dumps("engine public/assets/generated" in str(e)))
+else:
+    print("false")
+`), blocked, `Python read guard: ${label}`);
+      const spec = JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+        assets: [{name: 'hero', intent: 'fixture', source: 'host', file: authored, recolor: false}]});
+      writeFileSync(projSpecReal, spec);
+      const output = join(projReal, 'public/assets/generated', slug, 'hero.svg');
+      const result = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), projSpecReal], {cwd: engine, env: cleanEnv(), encoding: 'utf8'});
+      assert.equal(result.status, blocked || !existsSync(candidate) ? 1 : 0, `${label}: ${result.stderr}`);
+      if (blocked) assert.match(result.stderr, /engine public\/assets\/generated/, label);
+      assert.equal(existsSync(output), !blocked && existsSync(candidate), label);
+    }
+    writeFileSync(projSpecReal, JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+      assets: [{name: 'command', intent: 'fixture', source: 'image-command'}]}));
+    const commandResult = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), projSpecReal], {
+      cwd: engine, encoding: 'utf8', env: cleanEnv({
+        FRAMEFORGE_IMAGE_COMMAND: "node -e 'console.log(process.env.FF_TEST_HOST_RESULT)'",
+        FF_TEST_HOST_RESULT: JSON.stringify({paths: [engineAsset]}),
+      }),
+    });
+    assert.equal(commandResult.status, 1);
+    assert.match(commandResult.stderr, /engine public\/assets\/generated/);
+    const engineSpec = join(engLinkDir, 'assets.json');
+    writeFileSync(engineSpec, JSON.stringify({slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+      assets: [{name: 'hero', intent: 'fixture', source: 'host', file: engineAsset, recolor: false}]}));
+    assert.doesNotThrow(() => rejectEngineGeneratedMedia(engine, engineAsset, engineSpec));
+    const engineRun = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), engineSpec], {cwd: engine, env: cleanEnv(), encoding: 'utf8'});
+    assert.equal(engineRun.status, 0, engineRun.stderr);
+    assert.match(readFileSync(join(engineAssets, 'hero.svg'), 'utf8'), /read parity fixture/);
+
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(temp, {recursive: true, force: true});
+    rmSync(nestedInEngine, {recursive: true, force: true});
+    rmSync(engLinkDir, {recursive: true, force: true});
+    rmSync(engineAssets, {recursive: true, force: true});
+  }
+});
+
+test('art.py refuses symlinked and hard-linked output entries', {timeout: 60000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-asset-links-'));
+  const slug = `link-${randomBytes(4).toString('hex')}`;
+  const sentinelDir = join(engine, 'public/assets/generated', slug);
+  mkdirSync(sentinelDir, {recursive: true});
+  const sentinelSvg = join(sentinelDir, 'hero.svg');
+  const sentinelJson = join(sentinelDir, 'assets.json');
+  const sentinelCredits = join(sentinelDir, 'CREDITS.md');
+  const sentinelMissing = join(sentinelDir, 'must-not-exist');
+  writeFileSync(sentinelSvg, 'ENGINE_SVG_SENTINEL');
+  writeFileSync(sentinelJson, '{"sentinel":true}');
+  writeFileSync(sentinelCredits, 'ENGINE_CREDITS_SENTINEL');
+  const before = {
+    svg: hash(sentinelSvg), json: hash(sentinelJson), credits: hash(sentinelCredits),
+  };
+
+
+  const makeProj = (name: string) => {
+    const proj = join(temp, name);
+    const film = join(proj, 'films', slug);
+    const genDir = join(proj, 'public/assets/generated', slug);
+    mkdirSync(film, {recursive: true});
+    mkdirSync(genDir, {recursive: true});
+    writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+    writeFileSync(join(film, 'src.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000"/></svg>');
+    writeFileSync(join(film, 'assets.json'), JSON.stringify({
+      slug, palette: {ink: '#111111', accent: '#ff0000', soft: '#888888', paper: '#ffffff'},
+      assets: [{name: 'hero', intent: 'box', source: 'host', file: `films/${slug}/src.svg`, recolor: false}],
+    }));
+    return {proj, film, genDir};
+  };
+
+  try {
+    for (const [label, linkRel, target] of [
+      ['hero.svg symlink', 'hero.svg', sentinelSvg],
+      ['hero.svg broken symlink', 'hero.svg', sentinelMissing],
+      ['assets.json symlink', 'assets.json', sentinelJson],
+      ['CREDITS.md symlink', 'CREDITS.md', sentinelCredits],
+      ['CREDITS.md broken symlink', 'CREDITS.md', sentinelMissing],
+    ] as const) {
+      const {proj, film, genDir} = makeProj(`art-${label.replace(/[^a-z0-9]+/gi, '-')}`);
+      symlinkSync(target, join(genDir, linkRel));
+      const run = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), join(film, 'assets.json')], {
+        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj}), encoding: 'utf8',
+      });
+      assert.notEqual(run.status, 0, `art.py must reject ${label}`);
+      assert.match(run.stderr, /symlink/i, label);
+    }
+    {
+      const {proj, film, genDir} = makeProj('art-hardlink');
+      const other = join(temp, 'art-hardlink-src.svg');
+      writeFileSync(other, 'HARDLINK_SENTINEL');
+      linkSync(other, join(genDir, 'hero.svg'));
+      const run = spawnSync('python3', [join(engine, 'scripts/assets/art.py'), join(film, 'assets.json')], {
+        cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj}), encoding: 'utf8',
+      });
+      assert.notEqual(run.status, 0, 'art.py must reject hard-linked output file');
+      assert.match(run.stderr, /hard-linked/i);
+      assert.equal(readFileSync(other, 'utf8'), 'HARDLINK_SENTINEL');
+    }
+
+    // Verify all engine sentinels remained untouched.
+    assert.equal(hash(sentinelSvg), before.svg);
+    assert.equal(hash(sentinelJson), before.json);
+    assert.equal(hash(sentinelCredits), before.credits);
+    assert.equal(existsSync(sentinelMissing), false);
+  } finally {
+    rmSync(sentinelDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('outside project Vite enforces R(a) for /assets/generated/, allows generated formats only there', {timeout: 60000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-assets-http-'));
+  const slug = `http-${randomBytes(4).toString('hex')}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const ci = detectCaseInsensitive(temp);
+
+  mkdirSync(engineSlugDir, {recursive: true});
+  writeFileSync(join(engineSlugDir, 'only-engine.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine</title></svg>');
+  writeFileSync(join(engineSlugDir, 'only-engine.png'), 'ENGINE_PNG_ONLY');
+  writeFileSync(join(engineSlugDir, 'own.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>engine-shadowed</title></svg>');
+
+  const proj = join(temp, 'project');
+  const projGen = join(proj, 'public/assets/generated', slug);
+  mkdirSync(projGen, {recursive: true});
+  mkdirSync(join(proj, 'films', slug), {recursive: true});
+  writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  writeFileSync(join(projGen, 'own.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#123456"/></svg>');
+  writeFileSync(join(projGen, 'evil.html'), '<html><body>nope</body></html>');
+  writeFileSync(join(projGen, 'evil.js'), 'alert(1)');
+  symlinkSync(join(engineSlugDir, 'only-engine.svg'), join(projGen, 'linked.svg'));
+  // General project public/ must still refuse SVG/HTML/JS/JSON!
+  writeFileSync(join(proj, 'public/top.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><title>TOP_SVG_SENTINEL</title></svg>');
+  writeFileSync(join(proj, 'public/top.html'), '<html><body>TOP_HTML_SENTINEL</body></html>');
+
+  // Assert format table invariants.
+  assert.equal(PROJECT_MEDIA_TYPES['.svg'], undefined);
+  assert.equal(PROJECT_MEDIA_TYPES['.html'], undefined);
+  assert.equal(GENERATED_ASSET_TYPES['.svg'], 'image/svg+xml');
+  assert.equal(GENERATED_ASSET_TYPES['.html'], undefined);
+  assert.equal(GENERATED_ASSET_TYPES['.js'], undefined);
+
+  const port = await freePort();
+  const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj}), stdio: 'pipe',
+  });
+  let logs = '';
+  child.stderr.on('data', chunk => { logs += String(chunk); });
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (child.exitCode !== null) throw new Error(logs);
+      try { await fetch(base); ready = true; } catch { await pause(50); }
+    }
+    assert.ok(ready, logs);
+
+    // Project-local generated assets served with correct MIME types.
+    for (const [urlPath, expectedMime, expectedText] of [
+      [`/assets/generated/${slug}/own.svg`, 'image/svg+xml', '#123456'],
+    ] as const) {
+      const res = await rawReq(port, urlPath);
+      assert.equal(res.status, 200, `${urlPath}: ${res.body}`);
+      assert.equal(res.headers['content-type'], expectedMime, urlPath);
+      assert.ok(res.body.includes(expectedText), `${urlPath} content`);
+    }
+
+    // R(a): missing files in project MUST NOT fall through to engine public/assets/generated!
+    for (const urlPath of [
+      `/assets/generated/${slug}/only-engine.svg`,
+      `/assets/generated/${slug}/only-engine.png`,
+      `//assets/generated/${slug}/only-engine.svg`,
+      `/%61ssets/generated/${slug}/only-engine.svg`,
+      ...(ci ? [`/ASSETS/GENERATED/${slug}/only-engine.svg`, `/Assets/Generated/${slug}/only-engine.png`] : []),
+    ]) {
+      const res = await rawReq(port, urlPath);
+      assert.equal(res.status, 404, `must not fall through to engine: ${urlPath}`);
+      assert.doesNotMatch(res.body, /engine|ENGINE_PNG_ONLY/, urlPath);
+    }
+
+    // Symlink inside project generated assets rejected (403).
+    const symRes = await rawReq(port, `/assets/generated/${slug}/linked.svg`);
+    assert.equal(symRes.status, 403, 'symlink inside project public/assets/generated rejected');
+
+    // Disallowed formats under /assets/generated/ rejected (403).
+    assert.equal((await rawReq(port, `/assets/generated/${slug}/evil.html`)).status, 403);
+    assert.equal((await rawReq(port, `/assets/generated/${slug}/evil.js`)).status, 403);
+
+    // General project public/ still does not serve arbitrary SVG or HTML (falls through to Vite SPA shell, never serving project file).
+    const topSvg = await rawReq(port, '/top.svg');
+    assert.doesNotMatch(topSvg.body, /TOP_SVG_SENTINEL/, 'general project public/ does not serve SVG');
+    const topHtml = await rawReq(port, '/top.html');
+    assert.doesNotMatch(topHtml.body, /TOP_HTML_SENTINEL/, 'general project public/ does not serve HTML');
+
+    // Direct helper checks.
+    const priorProj = process.env.FRAMEFORGE_PROJECT;
+    try {
+      process.env.FRAMEFORGE_PROJECT = proj;
+      assert.throws(() => projectPublicMedia(engine, '/top.svg'), /Unsupported project media format/);
+      assert.throws(() => projectPublicMedia(engine, '/top.html'), /Unsupported project media format/);
+      assert.ok(parseGeneratedAssetPath(engine, `/assets/generated/${slug}/own.svg`));
+      assert.equal(projectGeneratedAsset(engine, `/assets/generated/${slug}/only-engine.svg`), null);
+    } finally {
+      if (priorProj === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProj;
+    }
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise<void>(done => child.once('exit', () => done()));
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('external project render displays generated art SVG from project folder without touching engine public', {timeout: 180000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-ext-assets-render-'));
+  const slug = `render-art-${randomBytes(4).toString('hex')}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const project = join(temp, 'project');
+  const film = join(project, 'films', slug);
+  mkdirSync(film, {recursive: true});
+  writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  symlinkSync(join(engine, 'node_modules'), join(project, 'node_modules'), 'dir');
+
+  // Put a green decoy in engine public/assets/generated/<slug> to prove the render reads the project's RED SVG, not the engine's.
+  mkdirSync(engineSlugDir, {recursive: true});
+  writeFileSync(join(engineSlugDir, 'hero.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#00ff00"/></svg>');
+
+  writeFileSync(join(film, 'red.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#ff0000"/></svg>');
+  writeFileSync(join(film, 'assets.json'), JSON.stringify({
+    slug,
+    palette: {ink: '#101820', accent: '#ff0000', soft: '#a7c4bc', paper: '#fbf7f0'},
+    assets: [{name: 'hero', intent: 'red square', source: 'host', file: `films/${slug}/red.svg`, recolor: false}],
+  }));
+  const entry = join(film, 'entry.tsx');
+  writeFileSync(entry, `import {AbsoluteFill, Art, Composition, registerRoot} from 'frameforge';
+function Film() {
+  return <AbsoluteFill style={{background: '#0000ff'}}><Art src="/assets/generated/${slug}/hero.svg" size={128} /></AbsoluteFill>;
+}
+registerRoot(() => <Composition id="ExtArt" component={Film} fps={30} durationInFrames={15} width={128} height={128} />);
+`);
+
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const port = await freePort();
+  const output = join(project, 'art.mp4');
+  try {
+    const render = spawnSync(process.execPath, [join(engine, 'scripts/render.mjs'), entry, 'ExtArt', output, '--muted', '--concurrency', '1'], {
+      cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(port)}), encoding: 'utf8', timeout: 120000,
+    });
+    assert.equal(render.status, 0, `${render.stdout}\n${render.stderr}`);
+    assert.ok(existsSync(join(project, 'public/assets/generated', slug, 'hero.svg')), 'render preflight wrote hero.svg inside project');
+    assert.match(readFileSync(join(engineSlugDir, 'hero.svg'), 'utf8'), /#00ff00/, 'engine decoy hero.svg remained untouched');
+    const pixel = spawnSync(ffmpeg, ['-v', 'error', '-i', output, '-frames:v', '1', '-vf', 'crop=2:2:64:64', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']);
+    assert.equal(pixel.status, 0, pixel.stderr.toString());
+    assert.ok(pixel.stdout[0]! > 230 && pixel.stdout[1]! < 25 && pixel.stdout[2]! < 25, `expected red project SVG pixel, got [${pixel.stdout[0]}, ${pixel.stdout[1]}, ${pixel.stdout[2]}]`);
+
+  } finally {
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('external Vite artOnDemand leaves engine public untouched', {timeout: 60000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-scan-ondemand-'));
+  const slug = `ondemand-${randomBytes(4).toString('hex')}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+
+  const proj = join(temp, 'proj');
+  const film = join(proj, 'films', slug);
+  mkdirSync(film, {recursive: true});
+  writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  writeFileSync(join(film, 'src.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#aa2233"/></svg>');
+  writeFileSync(join(film, 'assets.json'), JSON.stringify({
+    slug,
+    palette: {ink: '#101820', accent: '#aa2233', soft: '#a7c4bc', paper: '#fbf7f0'},
+    assets: [{name: 'badge', intent: 'circle badge', source: 'host', file: `films/${slug}/src.svg`, recolor: false}],
+  }));
+
+  const port = await freePort();
+  const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: engine, env: cleanEnv({FRAMEFORGE_PROJECT: proj}), stdio: 'pipe',
+  });
+  let logs = '';
+  child.stderr.on('data', chunk => { logs += String(chunk); });
+  try {
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (child.exitCode !== null) throw new Error(logs);
+      try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
+    }
+    assert.ok(ready, logs);
+    assert.equal(existsSync(join(proj, 'public/assets/generated', slug, 'badge.svg')), false);
+    const res = await rawReq(port, `/assets/generated/${slug}/badge.svg`);
+    assert.equal(res.status, 200, `on-demand art failed: ${res.body}`);
+    assert.equal(res.headers['content-type'], 'image/svg+xml');
+    assert.match(res.body, /#aa2233/);
+    assert.ok(existsSync(join(proj, 'public/assets/generated', slug, 'badge.svg')), 'artOnDemand wrote into project public/assets/generated');
+    assert.equal(existsSync(engineSlugDir), false, 'artOnDemand did not touch engine public/assets/generated');
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise<void>(done => child.once('exit', () => done()));
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});
+
+test('resolveGeneratedAsset, readMediaMetadata, encodeArgs, and Vite endpoints enforce the same R(a) matrix across valid external, orphan, and engine runs', {timeout: 90000}, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'ff-ra-matrix-'));
+  const tag = randomBytes(4).toString('hex');
+  const slug = `ramat-${tag}`;
+  const engineSlugDir = join(engine, 'public/assets/generated', slug);
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ci = detectCaseInsensitive(temp);
+  const priorProject = process.env.FRAMEFORGE_PROJECT;
+  const priorEntry = process.env.VIDEO_ENTRY;
+
+  const makeClip = (outMp4: string, size: string, freq: number) => {
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=red:s=${size}:d=0.5`, '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=0.5`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', outMp4], {encoding: 'utf8'});
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const makeWav = (outWav: string, freq: number) => {
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=0.3`, '-ar', '48000', '-ac', '2', outWav], {encoding: 'utf8'});
+    assert.equal(r.status, 0, r.stderr);
+  };
+
+  mkdirSync(engineSlugDir, {recursive: true});
+  const engMp4 = join(engineSlugDir, 'only-eng.mp4');
+  const engWav = join(engineSlugDir, 'only-eng.wav');
+  makeClip(engMp4, '32x32', 440);
+  makeWav(engWav, 440);
+  const unicodeClip = join(engineSlugDir, 'caf\u00e9.mp4');
+  copyFileSync(engMp4, unicodeClip);
+
+  const proj = join(temp, 'proj');
+  const projFilm = join(proj, 'films', slug);
+  const projGen = join(proj, 'public/assets/generated', slug);
+  mkdirSync(projFilm, {recursive: true});
+  mkdirSync(projGen, {recursive: true});
+  writeFileSync(join(proj, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
+  const projEntry = join(projFilm, 'entry.tsx');
+  writeFileSync(projEntry, '<Composition id="MatSpot" fps={30} durationInFrames={30} />\n');
+  const projMp4 = join(projGen, 'own.mp4');
+  const projWav = join(projGen, 'own.wav');
+  makeClip(projMp4, '48x48', 660);
+  makeWav(projWav, 660);
+  symlinkSync(join(engine, 'public'), join(proj, 'engine-public'), 'junction');
+
+  const orphan = join(temp, 'orphan');
+  const orphanFilm = join(orphan, 'films', slug);
+  mkdirSync(orphanFilm, {recursive: true});
+  const orphanEntry = join(orphanFilm, 'entry.tsx');
+  writeFileSync(orphanEntry, '<Composition id="OrphSpot" fps={30} durationInFrames={30} />\n');
+
+  const ownMp4Url = `/assets/generated/${slug}/own.mp4`;
+  const ownWavUrl = `/assets/generated/${slug}/own.wav`;
+  const engMp4Url = `/assets/generated/${slug}/only-eng.mp4`;
+  const engWavUrl = `/assets/generated/${slug}/only-eng.wav`;
+  const aliases = [
+    ['case', `/ASSETS/GENERATED/${slug}/only-eng.mp4`, engMp4],
+    ['long s', `/a\u017f\u017fets/generated/${slug}/only-eng.mp4`, engMp4],
+    ['NFD', `/assets/generated/${slug}/cafe\u0301.mp4`, unicodeClip],
+    ['trailing dot', `/assets./generated/${slug}/only-eng.mp4`, engMp4],
+  ].map(([label, src, original]) => ({label: label!, src: src!, equivalent: sameEntity(join(engine, 'public', src!), original!)}));
+
+  const dotVariants = [
+    `/foo/../assets/generated/${slug}/only-eng.mp4`,
+    `/./assets/generated/${slug}/only-eng.mp4`,
+    `/assets/./generated/${slug}/only-eng.mp4`,
+    `/../public/assets/generated/${slug}/only-eng.mp4`,
+    `/foo/%2e%2e/assets/generated/${slug}/only-eng.mp4`,
+    `/foo/%252e%252e/assets/generated/${slug}/only-eng.mp4`,
+    `/assets/generated/${slug}/sub/../only-eng.mp4`,
+    `/foo/../assets/generated/${slug}/own.mp4`,
+    `/assets\\generated\\${slug}\\only-eng.mp4`,
+  ];
+  const encodedMissingVariants = [
+    `//assets///generated//${slug}//only-eng.mp4`,
+    `/%61ssets/%67enerated/${slug}/only-eng.mp4`,
+    `/%2561ssets/%2567enerated/${slug}/only-eng.mp4`,
+    ...(ci ? [`/ASSETS/GENERATED/${slug}/only-eng.mp4`] : []),
+  ];
+
+  const runEncode = (src: string): string[] =>
+    encodeArgs(['-i', 'v.mp4'], ['-c:v', 'copy'], 30, 15, [{clip: {key: 'c', src, volume: 1, trimBefore: 0, startFrame: 0}, first: 0, last: 14}], 'out.mp4');
+
+  const startVite = async (envExtra: Record<string, string | undefined>) => {
+    const port = await freePort();
+    const child = spawn(process.execPath, [join(engine, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+      cwd: engine, env: cleanEnv(envExtra), stdio: 'pipe',
+    });
+    let logs = '';
+    child.stderr.on('data', chunk => { logs += String(chunk); });
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (child.exitCode !== null) throw new Error(logs);
+      try { await fetch(`http://127.0.0.1:${port}/`); ready = true; } catch { await pause(50); }
+    }
+    assert.ok(ready, logs);
+    return {
+      port,
+      stop: async () => {
+        child.kill('SIGTERM');
+        await new Promise<void>(done => child.once('exit', () => done()));
+      },
+    };
+  };
+
+  try {
+    // 1. Valid external project & 2. Orphan external run (no frameforge.json)
+    for (const [mode, envExtra] of [
+      ['valid-external', {FRAMEFORGE_PROJECT: proj, VIDEO_ENTRY: projEntry}],
+      ['orphan-external', {VIDEO_ENTRY: orphanEntry}],
+    ] as const) {
+      delete process.env.FRAMEFORGE_PROJECT;
+      delete process.env.VIDEO_ENTRY;
+      if (envExtra.FRAMEFORGE_PROJECT) process.env.FRAMEFORGE_PROJECT = envExtra.FRAMEFORGE_PROJECT;
+      if (envExtra.VIDEO_ENTRY) process.env.VIDEO_ENTRY = envExtra.VIDEO_ENTRY;
+
+      const isValid = mode === 'valid-external';
+      const srv = await startVite(envExtra);
+      try {
+        // Row 1: present in project
+        const ownRes = resolveGeneratedAsset(engine, ownMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+        const ownMeta = await readMediaMetadata(join(engine, 'public'), ownMp4Url);
+        const ownHttp = await rawReq(srv.port, ownMp4Url);
+        const ownMetaHttp = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(ownMp4Url)}`);
+        const ownVMetaHttp = await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(ownMp4Url)}`);
+        const ownVFrameHttp = await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(ownMp4Url)}&frame=0&fps=30`);
+        if (isValid) {
+          assert.equal(ownRes?.kind, 'project', `${mode}: resolveGeneratedAsset own`);
+          assert.ok(ownRes?.file && sameEntity(ownRes.file, projMp4));
+          assert.ok(!('error' in ownMeta) && ownMeta.width === 48, `${mode}: readMediaMetadata own`);
+          assert.ok(runEncode(ownMp4Url).some(a => sameEntity(a, projMp4)), `${mode}: encodeArgs own mp4`);
+          assert.ok(runEncode(ownWavUrl).some(a => sameEntity(a, projWav)), `${mode}: encodeArgs own wav`);
+          assert.equal(ownHttp.status, 200, `${mode}: HTTP own`);
+          assert.equal((await rawReq(srv.port, ownMp4Url, {method: 'HEAD'})).status, 200);
+          assert.equal((await rawReq(srv.port, ownMp4Url, {headers: {range: 'bytes=0-31'}})).status, 206);
+          assert.equal(ownMetaHttp.status, 200, `${mode}: HTTP media-metadata own`);
+          assert.equal(JSON.parse(ownMetaHttp.body).width, 48);
+          assert.equal(ownVMetaHttp.status, 200, `${mode}: HTTP video-meta own`);
+          assert.equal(ownVFrameHttp.status, 200, `${mode}: HTTP video-frame own`);
+        } else {
+          assert.equal(ownRes?.kind, 'missing', `${mode}: resolveGeneratedAsset own`);
+          assert.ok('error' in ownMeta && ownMeta.status === 404, `${mode}: readMediaMetadata own`);
+          assert.throws(() => runEncode(ownMp4Url), `${mode}: encodeArgs own mp4`);
+          assert.throws(() => runEncode(ownWavUrl), `${mode}: encodeArgs own wav`);
+          assert.equal(ownHttp.status, 404, `${mode}: HTTP own`);
+          assert.equal(ownMetaHttp.status, 404, `${mode}: HTTP media-metadata own`);
+          assert.equal(ownVMetaHttp.status, 400, `${mode}: HTTP video-meta own`);
+          assert.equal(ownVFrameHttp.status, 400, `${mode}: HTTP video-frame own`);
+        }
+
+        // Row 2: missing in project, present only in engine (Defect 1 + R(a))
+        for (const src of [engMp4Url, engWavUrl, ...encodedMissingVariants]) {
+          const r = resolveGeneratedAsset(engine, src, {allowedTypes: PROJECT_MEDIA_TYPES});
+          assert.equal(r?.kind, 'missing', `${mode}: resolveGeneratedAsset engine-only ${src}`);
+          assert.equal(r?.file, null);
+          const meta = await readMediaMetadata(join(engine, 'public'), src);
+          assert.ok('error' in meta && meta.status === 404, `${mode}: readMediaMetadata engine-only ${src}`);
+          assert.throws(() => runEncode(src), `${mode}: encodeArgs must reject engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, src)).status, 404, `${mode}: HTTP GET engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(src)}`)).status, 404, `${mode}: HTTP media-metadata engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(src)}`)).status, 400, `${mode}: HTTP video-meta engine-only ${src}`);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(src)}&frame=0&fps=30`)).status, 400, `${mode}: HTTP video-frame engine-only ${src}`);
+        }
+
+        for (const {label, src, equivalent} of aliases) {
+          const description = `${mode}: ${label} (same entity: ${equivalent})`;
+          const meta = await readMediaMetadata(join(engine, 'public'), src);
+          assert.ok('error' in meta && (equivalent ? [403, 404].includes(meta.status) : meta.status === 404), description);
+          assert.throws(() => runEncode(src), description);
+          const path = src.split('/').map(encodeURIComponent).join('/');
+          const response = await rawReq(srv.port, path);
+          assert.ok([403, 404].includes(response.status) || (!equivalent && response.headers['content-type']?.includes('text/html')), description);
+          const metadata = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(src)}`);
+          assert.equal(metadata.status, meta.status, description);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(src)}`)).status, 400, description);
+          assert.equal((await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(src)}&frame=0&fps=30`)).status, 400, description);
+          if (equivalent) {
+            const direct = join(engine, 'public', src).split('/').map(encodeURIComponent).join('/');
+            assert.equal((await rawReq(srv.port, `/@fs/${direct}`)).status, 403, description);
+          }
+          if (isValid) {
+          }
+        }
+        for (const suffix of ['?', '#']) {
+          assert.throws(() => runEncode(`/missing${suffix}/..${engWavUrl}`), /Audio file not found: .*Looked in/);
+          if (isValid) assert.ok(runEncode(`${ownWavUrl}${suffix}v=1`).includes(realpathSync.native(projWav)));
+        }
+
+        // Row 4: dot-segment & backslash variants (Defect 2 + encodeArgs + HTTP)
+        for (const bad of dotVariants) {
+          assert.throws(() => resolveGeneratedAsset(engine, bad, {allowedTypes: PROJECT_MEDIA_TYPES}), /public\/assets\/generated/, `${mode}: resolveGeneratedAsset dot ${bad}`);
+          const meta = await readMediaMetadata(join(engine, 'public'), bad);
+          assert.ok('error' in meta && meta.status === 403, `${mode}: readMediaMetadata dot ${bad} got ${JSON.stringify(meta)}`);
+          assert.throws(() => runEncode(bad), /public\/assets\/generated/, `${mode}: encodeArgs dot ${bad}`);
+          const rHttp = await rawReq(srv.port, bad.replace(/\\/g, '%5C'));
+          assert.ok(rHttp.status === 403 || rHttp.status === 400 || rHttp.status === 404, `${mode}: HTTP GET dot ${bad} got ${rHttp.status}`);
+          const rMeta = await rawReq(srv.port, `/__frameforge/media-metadata?src=${encodeURIComponent(bad)}`);
+          assert.equal(rMeta.status, 403, `${mode}: HTTP media-metadata dot ${bad}`);
+          const rVMeta = await rawReq(srv.port, `/__frameforge/video-meta?src=${encodeURIComponent(bad)}`);
+          assert.equal(rVMeta.status, 400, `${mode}: HTTP video-meta dot ${bad}`);
+          const rVFrame = await rawReq(srv.port, `/__frameforge/video-frame?src=${encodeURIComponent(bad)}&frame=0&fps=30`);
+          assert.equal(rVFrame.status, 400, `${mode}: HTTP video-frame dot ${bad}`);
+        }
+      } finally {
+        await srv.stop();
+      }
+    }
+
+    // 3. Engine run still reads from engine public/assets/generated/
+    delete process.env.FRAMEFORGE_PROJECT;
+    delete process.env.VIDEO_ENTRY;
+    const engRes = resolveGeneratedAsset(engine, engMp4Url, {allowedTypes: PROJECT_MEDIA_TYPES});
+    assert.equal(engRes?.kind, 'engine');
+    assert.ok(engRes?.file && sameEntity(engRes.file, engMp4));
+    const engMeta = await readMediaMetadata(join(engine, 'public'), engMp4Url);
+    assert.ok(!('error' in engMeta) && engMeta.width === 32);
+    assert.ok(runEncode(engMp4Url).some(a => sameEntity(a, engMp4)));
+    assert.ok(runEncode(engWavUrl).some(a => sameEntity(a, engWav)));
+    for (const src of [`/foo/..${engWavUrl}`, engWavUrl.replace('/assets/', '/assets/./')]) {
+      assert.ok(runEncode(src).includes(engWav), src);
+    }
+  } finally {
+    if (priorProject === undefined) delete process.env.FRAMEFORGE_PROJECT; else process.env.FRAMEFORGE_PROJECT = priorProject;
+    if (priorEntry === undefined) delete process.env.VIDEO_ENTRY; else process.env.VIDEO_ENTRY = priorEntry;
+    rmSync(engineSlugDir, {recursive: true, force: true});
+    rmSync(temp, {recursive: true, force: true});
+  }
+});

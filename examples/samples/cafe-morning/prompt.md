@@ -1,13 +1,13 @@
 # cafe-morning
 
-**Purpose.** A 20-second spot that makes a viewer remember "아침은 가까운 곳에서" (the morning starts nearby), with the music as one continuous piece and only three sound effects. This sample tests the music generator.
+**Purpose.** A 20-second spot that makes viewers remember "아침은 가까운 곳에서".
+
 
 **Fiction.** 마루컵 (MaruCup) is a fictional neighbourhood cafe app, coined for this sample. It is not a real product, company, logo, or claim. All numbers on screen are 예시 (example) values, labelled 예시.
 
 ## Format
 
 - 1920×1080, 30 fps, 600 frames (20 s). Composition id `CafeMorning`, entry `entry.tsx`, component `Spot.tsx` (about 124 lines).
-- Sound: `audio.json` (mood `warm`, accepted by the generator, 96 BPM, C major). Music at root volume 0.9. Three sound effects at volume 0.6.
 
 ## Palette (four colours, no others)
 
@@ -22,7 +22,7 @@ Forbidden for variety: `#06C755`, Gothic A1.
 
 - Headline: Black Han Sans 400 (`googleFont('Black Han Sans', {weights: [400]})`), for headlines and numbers only.
 - UI: Noto Sans KR 500, for labels, card titles, pills and the tagline.
-- Text mask: `Glyphs` padding of height 1.3em, top 0.15em, sides 0.08em, tuned for the same headline font. Every self-check frame rendered without a `Clipped text` error.
+- Text mask: `Glyphs` padding of height 1.3em, top 0.15em, sides 0.08em, tuned for the same headline font. The render records text clipping. Use `check` to verify the saved video.
 
 ## Scene table (absolute frames, 30 fps)
 
@@ -38,31 +38,12 @@ Still hold: frames 540–599 do not change. There is no camera move after 180.
 
 Every scene has one object that fills the frame. The hook's cup is the hero (about 560 px). The cards fill the width. The promise fills the frame with accent. The name fills the centre.
 
-## Audio cue list
-
-- Music: `/audio/generated/cafe-morning/music.wav`, volume 0.9, from the spec. Sections 0–5 (hook, energy 0.3), 5–12.5 (cards, 0.75), 12.5–17.5 (promise, 0.6), 17.5–20 (name, 0.1). All on 2.5 s bar lines at 96 BPM.
-- Music hits: 5.0 s (cards arrive, frame 150) and 12.5 s (promise, frame 375).
-- SFX 1, `pop`, at frame 180 (6.0 s), the middle-card push. One beat (0.625 s) or more after the 5.0 s hit.
-- SFX 2, `ding`, at frame 420 (14.0 s), when the promise cup completes. 1.5 s after the 12.5 s hit.
-- SFX 3, `whoosh`, at frame 480 (16.0 s), the name slide.
-- No SFX within a beat of a hit, at least 0.5 s apart, three total (under the four allowed).
-
-## Measurements
-
-From `npm run score -- examples/samples/cafe-morning/audio.json` and `python3 scripts/assets/score-report.py public/audio/generated/cafe-morning/music.wav --spec examples/samples/cafe-morning/audio.json`:
-
-- `I`: -24.0 LUFS (target -24).
-- `LRA`: 5.3.
-- `continuity.steps_over_5db`: 1. The step is at 18.0 s, -8.5 dB. This is the designed drop into the 0.1-energy hold (the name section starts at 17.5 s, and its RMS is -34.6 dB against -25 dB for the promise). It is not a seam between two loops.
-- `arrangement.jumps_over_2x`: 2. At 13.75 s (ratio 0.42), about 1.25 s after the 12.5 s promise hit, and at 17.5 s (ratio 0.22), the start of the name section.
-- True peak -12.2 dBTP. Correlation 0.81. `rms_follows_energy`: true.
-
 ## References and why
 
 - `docs/guides/motion-graphics.md` sections 6 (mask and clip guard) and 8 (self-check loop). The check frames follow its keyframe rule.
 - `examples/samples/explainer-patterns/Spot.tsx` for the `pop`, `push`, and `span` helpers, and the `SIZES` minimums.
 - `examples/samples/cafe-morning/Spot.tsx` for the single-push discipline and the frame-driven scene switching.
-- `docs/samples/rules.md` (binding): text safe area, sizes, icons, SFX limits.
+- `docs/samples/rules.md` (binding): text safe area, sizes, icons, and sound guidance.
 
 ## Prohibitions
 
@@ -70,8 +51,7 @@ From `npm run score -- examples/samples/cafe-morning/audio.json` and `python3 sc
 - No `Math.random`, no state, no CSS transitions. All motion is a function of the frame.
 - No more than four colours. No gradient, glow, particle, frame border, phone bezel, or face.
 - No full-frame flash. No hard cut between black and white.
-- No SFX on a glyph or a card. Only the three events above.
-- No `data-clip="allow"` on text.
+- Allow clipping only while the glyphs rise and the ending wordmark enters from the left.
 - No icon library. Every drawn asset is in `assets.tsx`: the hero `Cup` and its three card reductions `PinCup`, `ClockCup`, `HeartCup` (160 px), one stroke (`STROKE` 14 of a 400 viewBox) and one radius (`RADIUS` 24). Contact sheet: `.scratch/samples/cafe-morning/assets-sheet.png`.
 
 ## Check frames

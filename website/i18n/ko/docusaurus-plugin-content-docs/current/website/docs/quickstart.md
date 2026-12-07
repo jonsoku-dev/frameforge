@@ -6,22 +6,19 @@ slug: /quickstart
 
 `CafeMorning`의 처음 3초를 렌더하고 영상과 오디오 스트림을 확인합니다.
 
-## 샘플 미리 보기
+## Frameforge 설치
 
-Node.js 24 이상, Chrome 또는 Chromium, FFmpeg와 `ffprobe`, NumPy가 설치된 Python 3이 필요합니다. 브라우저 경로와 환경 변수는 [설치 문서](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md)에서 확인할 수 있습니다.
+Node.js 24 이상, Chrome 또는 Chromium, FFmpeg와 `ffprobe`, Python 3이 필요합니다. 브라우저 경로와 환경 변수는 [설치 문서](https://github.com/jonsoku-dev/frameforge/blob/main/docs/install.md)에서 확인할 수 있습니다.
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git
 cd frameforge
 npm ci
-npm run dev
 ```
-
-[로컬 스튜디오](http://127.0.0.1:4317/)를 열고 샘플 목록에서 `cafe-morning`을 선택합니다. 컴포지션 ID는 `CafeMorning`입니다.
 
 ## MP4 내보내고 확인하기
 
-두 번째 터미널을 열고 Frameforge 저장소에서 다음 명령을 실행합니다.
+Frameforge 체크아웃에서 다음 명령을 실행합니다.
 
 ```sh
 npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/cafe-morning.mp4 --frame-range 0-89

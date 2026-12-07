@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, Trail, googleFont, interpolate, noise3D, random, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, Trail, googleFont, interpolate, noise3D, random, spring, useCurrentFrame} from 'frameforge';
 import {Gem, STROKE} from './assets';
 
 const display = googleFont('Do Hyeon', {weights: [400], fallback: 'sans-serif'});
@@ -45,7 +45,7 @@ function Glyphs({text, frame, at, size, color, stagger = 2}: {text: string; fram
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Do Hyeon ink reaches above the 1em line box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -103,10 +103,6 @@ export function ShapeNoise() {
   const paperWipe = span(frame, AT.wipeIn, 18);
   const inkWipe = span(frame, AT.wipeOut, 16);
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/shape-noise/music.wav" volume={0.9} />
-    {/* Effects come from the probes; quiet lists the music hits (frames 4 s and 15 s) so the music plays them. */}
-    <MotionSound src="/audio/generated/shape-noise/whoosh.wav" role="move" families={['card', 'wipe']} quiet={[AT.morph, AT.name]} />
-    <MotionSound src="/audio/generated/shape-noise/impact.wav" role="land" families={['shape', 'text']} quiet={[AT.morph, AT.name]} />
     <MotionProbe id="streak" value={streakX(frame)} family="card" axis="x" />
     <MotionProbe id="paper" value={paperWipe} family="wipe" axis="progress" />
     <AbsoluteFill style={{transform: `scale(${camera})`}}>

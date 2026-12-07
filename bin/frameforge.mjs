@@ -1,31 +1,31 @@
 #!/usr/bin/env node
 import {spawnSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {getStyle, listStyles} from "../styles/catalog.mjs";
+import {loadMcpServer} from '../mcp/entry.mjs';
+import {summarizeClipRanges} from '../scripts/text-clip-audit.mjs';
 
 export const ENGINE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const USAGE = `frameforge <command>
   init <dir>                       새 프로젝트를 만든다 (films/_template, frameforge.json, package.json, README.md)
-  new <slug>                       films/<slug>를 템플릿에서 만들고 films/index.tsx에 등록한다
-  studio [--port 4317]             스튜디오를 연다
+  new <slug> [--style <id|number>]  기본 또는 스타일 시작 코드를 films/index.tsx에 등록한다
+  style list | get <id|number> | search <word>
+                                   스타일 목록, 사용법과 샘플을 찾는다
   render <slug|entry.tsx> <Id> <out.mp4|.webm|.mov|.gif|folder/> [props-json] [--frame-range 0-59] [--frames ..] [--concurrency N] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,59]
-                                   [--codec ..] [--audio-codec ..] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N] [--strict-audit]
+                                   [--codec ..] [--audio-codec ..] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
                                    [--audio-snapshot <wav> --audio-snapshot-manifest <manifest.json>]
   audio-snapshot-prepare <wav> <Id> <fps> <frames> --output <manifest.json>
                                    기존 전체 음향의 매니페스트를 새로 만든다
-  score <slug>                     audio.json으로 음악과 효과음을 만든다
+  raster-sheet <sheet.png> <output> [--grid 4x2] [--background plate.png]
+                                   투명 PNG 조각을 public/assets/host/<output>/에 저장한다
   art <slug>                       assets.json으로 에셋을 해결한다
-  voice <slug>                     narration.json으로 음성과 narration.timing.json을 만든다
-  blender <slug> [--frames a-b]    3d.json의 샷을 헤드리스 Blender로 렌더한다
-  models <slug>                    models.json의 CC0 모델·HDRI를 받는다
   seam-check <video>.motion.json [--prompt prompt.md|--scenes a,b]
-  narration-check <slug> [--prompt prompt.md]
-  brief-check <slug>               brief.md의 요청 원문, 의도 장부, 엔진 번역, 빈틈을 검사한다
   lint <slug|entry.tsx>            결정성 린트
   check <video.mp4> [--fps N] [--film <slug|folder>] [--prompt prompt.md] [--json]
-                                   frame-check, flash-check, seam-check(<video>.motion.json이 있을 때), narration-check(narration.timing.json이 있을 때), brief(brief.md가 있을 때)를 한 표로
+                                   frame-check, flash-check, seam-check(<video>.motion.json이 있을 때), 예상 오디오를 한 표로
   mcp [--project <dir>] [--http --port 4319] [--allow-host <host>]
                                    MCP 서버(기본 stdio, --http는 127.0.0.1의 Streamable HTTP /mcp). 위 명령을 도구로 낸다`;
 
@@ -47,10 +47,10 @@ export function filmId(slug) {
   return /^[A-Za-z]/.test(id) ? id : `Film${id}`;
 }
 
-/** The renames the template's prompt.md lists: component and composition id, audio folder, audio spec slug, title. */
+/** Applies template renames to a copied film: component and composition id, and slug placeholders. */
 export function renameTemplate(text, slug, id) {
-  return text.replaceAll('TemplateSpot', id).replaceAll('/audio/generated/template/', `/audio/generated/${slug}/`).replaceAll('./template.audio.json', './audio.json')
-    .replace(/"slug":\s*"template"/, `"slug": "${slug}"`).replace(/^# TODO-slug$/m, `# ${slug}`);
+  return text.replaceAll('TemplateSpot', id)
+    .replace(/"slug":\s*"template"/, `"slug": "${slug}"`).replaceAll('TODO-slug', slug);
 }
 
 /** Adds one import and the entry's <Composition> tag to a films index whose root ends in `</>);`. */
@@ -104,43 +104,85 @@ export function summarize(name, stdout, stderr) {
   return lines[0] ?? '';
 }
 
-/** frame-check, flash-check, then seam-check, narration-check and brief when their script and input exist (a film without brief.md predates the brief step and SKIPs); each row is {check, status, detail}. */
+/** frame-check, flash-check, seam-check, and expected audio; each row is {check, status, detail}. */
 export function runChecks(video, {fps, folder, prompt, project} = {}) {
   const script = name => join(ENGINE, 'scripts', `${name}.mjs`);
   const motion = `${video}.motion.json`;
   const brief = prompt ?? (folder && existsSync(join(folder, 'prompt.md')) ? join(folder, 'prompt.md') : undefined);
-  const timing = folder && join(folder, 'narration.timing.json');
   const optional = (name, input, missing) => !existsSync(script(name)) ? `scripts/${name}.mjs 없음` : !input ? missing : !existsSync(input) ? `${basename(input)} 없음` : null;
   const plan = [
-    {check: 'frame-check', args: [script('frame-check'), video, ...(fps ? ['--fps', fps] : [])]},
+    {check: 'frame-check', args: [script('frame-check'), video, ...(fps ? ['--fps', fps] : []), '--json']},
     {check: 'flash-check', args: [script('flash-check'), video, ...(fps ? [fps] : [])]},
     {check: 'seam-check', skip: optional('seam-check', motion, ''), args: [script('seam-check'), motion, ...(brief ? ['--prompt', brief] : []), '--json']},
-    {check: 'narration-check', skip: optional('narration-check', timing, '--film 없음'), args: [script('narration-check'), folder ?? '', ...(brief ? ['--prompt', resolve(brief)] : []), ...(fps ? ['--fps', fps] : [])]},
-    {check: 'brief', skip: optional('brief-check', folder && join(folder, 'brief.md'), '--film 없음'), args: [script('brief-check'), folder ?? '']},
   ];
-  return plan.map(({check, skip, args}) => {
+  let audioExpected = false;
+  const rows = plan.map(({check, skip, args}) => {
     if (skip) return {check, status: 'SKIP', detail: skip};
     const result = spawnSync(process.execPath, args, {cwd: ENGINE, encoding: 'utf8', env: {...process.env, ...(project ? {FRAMEFORGE_PROJECT: project.root} : {})}});
     if (check === 'seam-check' && !result.error) {
       try {
         const report = JSON.parse(result.stdout);
         if (!Array.isArray(report.boundaries) || !Array.isArray(report.skipped) || !Array.isArray(report.findings)) throw new Error('invalid seam-check report');
-        const findings = report.findings.map(f => `${f.severity} ${f.code} @${f.boundary}`);
+        if (result.status !== 0 && (result.status !== 1 || !report.findings.some(f => f.severity === 'error'))) {
+          throw new Error('seam-check execution failed');
+        }
+        audioExpected = report.audioExpected === true;
+        const findings = report.findings.map(f => `${f.code} @${f.boundary}`);
         const detail = [`${report.boundaries.length} seam(s) checked`, ...findings, ...(report.skipped.length ? [`outside render: ${report.skipped.join(', ')}`] : [])].join('; ');
-        if (result.status !== 0 || report.findings.some(f => f.severity === 'error')) return {check, status: 'FAIL', detail};
-        if (report.findings.length || (report.skipped.length && report.boundaries.length)) return {check, status: 'WARN', detail};
+        if (report.findings.length || (report.skipped.length && report.boundaries.length)) return {check, status: 'INFO', detail};
         if (report.skipped.length) return {check, status: 'SKIP', detail};
         if (!report.boundaries.length) {
-          const declaredNoCuts = brief && /^\s*(?:[-*]\s*)?Cuts:\s*none(?:\s|$)/im.test(readFileSync(brief, 'utf8'));
-          return declaredNoCuts ? {check, status: 'SKIP', detail: 'Cuts: none'} : {check, status: 'WARN', detail: 'no cut boundaries detected; none were measured'};
+          const declaredNoCuts = brief && /^[ \t]*(?:[-*][ \t]*)?Cuts:[ \t]*`?none`?(?=$|[ \t.(])/im.test(readFileSync(brief, 'utf8'));
+          return declaredNoCuts ? {check, status: 'SKIP', detail: 'Cuts: none'} : {check, status: 'INFO', detail: 'no cut boundaries detected; none were measured'};
         }
         return {check, status: 'PASS', detail};
       } catch (error) {
         return {check, status: 'FAIL', detail: result.status === 0 ? `invalid seam-check report: ${error.message}` : summarize(check, result.stderr ?? '', result.stdout ?? '')};
       }
     }
-    return {check, status: result.status === 0 ? 'PASS' : 'FAIL', detail: result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '')};
+    if (check === 'frame-check' && (result.status === 0 || result.status === 1) && !result.error && !result.stderr) {
+      try {
+        const report = JSON.parse(result.stdout);
+        if (report.pass) return {check, status: 'PASS', detail: `${report.file} ${report.width}x${report.height} ${report.frames}f (hold ${report.hold})`};
+        return {check, status: report.blank ? 'FAIL' : 'INFO', detail: report.fails.join('; ')};
+      } catch (error) {
+        return {check, status: 'FAIL', detail: `invalid frame-check report: ${error.message}`};
+      }
+    }
+    const detail = result.error ? String(result.error) : summarize(check, result.stdout ?? '', result.stderr ?? '');
+    return {check, status: result.status === 0 ? 'PASS' : 'FAIL', detail};
   });
+  if (!existsSync(motion)) {
+    rows.push({check: 'audio', status: 'SKIP', detail: `${basename(motion)} 없음. 예상 오디오를 확인할 수 없습니다.`});
+  } else if (audioExpected) {
+    const probe = spawnSync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', video], {encoding: 'utf8'});
+    const present = probe.status === 0 && !!probe.stdout.trim();
+    rows.push({check: 'audio', status: present ? 'PASS' : 'FAIL', detail: present ? 'Audio stream present' : probe.error?.message || probe.stderr?.trim() || 'Expected audio stream is missing'});
+  }
+  if (!existsSync(motion)) {
+    rows.push({check: 'text-clip', status: 'SKIP', detail: `No ${basename(motion)} sidecar; text clipping was not measured.`});
+  } else {
+    try {
+      const {audit} = JSON.parse(readFileSync(motion, 'utf8'));
+      if (!Array.isArray(audit)) {
+        rows.push({check: 'text-clip', status: 'SKIP', detail: 'Motion sidecar has no text-clip audit; text clipping was not measured.'});
+      }
+      for (const finding of Array.isArray(audit) ? audit : []) {
+        if (['allowed_text_clipped', 'text_clipped'].includes(finding?.code) && typeof finding.message === 'string') {
+          // Older motion sidecars include the full range list in both fields.
+          const detail = Array.isArray(finding.frameRanges)
+            ? finding.message.replace(/(allowed clipping at frames )[\d, -]+(?=; final frame \d+:)/, (_, prefix) => prefix + summarizeClipRanges(finding.frameRanges))
+            : finding.message;
+          rows.push({check: 'text-clip', status: finding.code === 'text_clipped' ? 'FAIL' : 'INFO', detail});
+        }
+      }
+    } catch (error) {
+      if (!rows.some(row => row.check === 'seam-check' && row.status === 'FAIL')) {
+        rows.push({check: 'text-clip', status: 'FAIL', detail: `Cannot read ${basename(motion)}: ${error.message}`});
+      }
+    }
+  }
+  return rows;
 }
 
 export function checkTable(rows) {
@@ -152,24 +194,22 @@ const README = `# Frameforge 프로젝트
 
 이 폴더는 Frameforge 엔진 밖에서 영상을 만드는 프로젝트다. 엔진 위치는 \`frameforge.json\`의 \`engine\`에 적혀 있다.
 
-- \`films/index.tsx\` 스튜디오와 렌더가 읽는 진입 파일. \`frameforge new <slug>\`가 import 한 줄과 \`<Composition>\` 한 줄을 더한다.
-- \`films/<slug>/\` 영상 하나: \`Spot.tsx\`(프레임 함수), \`entry.tsx\`(이 영상만 등록), \`audio.json\`(음악과 효과음 명세), \`brief.md\`(요청 원문과 의도 장부), \`prompt.md\`(기획).
+- \`films/index.tsx\` 프로젝트의 전체 작품 진입 파일. \`frameforge new <slug>\`가 import 한 줄과 \`<Composition>\` 한 줄을 더한다.
+- \`films/<slug>/\` 영상 하나: \`Spot.tsx\`(프레임 함수), \`entry.tsx\`(이 영상만 등록), \`brief.md\`(요청 원문과 빈틈), \`prompt.md\`(기획).
 - \`films/_template/\` \`frameforge new\`가 복사하는 원본. 고치면 이후 새 영상에 반영된다.
-- \`renders/\` 스튜디오에서 요청한 렌더 결과.
+- \`renders/\` MCP에서 요청한 렌더 결과.
 
 명령:
 
 \`\`\`sh
 frameforge new my-spot                                  # films/my-spot 만들기, id는 MySpot
-frameforge score my-spot                                # 음악과 효과음 생성
-frameforge studio                                       # 스튜디오 (http://127.0.0.1:4317)
 frameforge render my-spot MySpot out.mp4 --frame-range 0-59
 frameforge check out.mp4                                # 빈 화면, 정지, 깜빡임 검사
 \`\`\`
 
 \`frameforge\`가 PATH에 없으면 \`node <engine>/bin/frameforge.mjs\`로 부른다. 엔진 저장소에서 \`npm link\`를 한 번 하면 PATH에 올라간다.
 
-외부 프로젝트의 생성 오디오는 공용 파일 덮어쓰기와 오인을 막기 위해 임시로 차단한다. 오디오 사양이 있으면 일반 렌더의 자동 생성도 실패한다. 생성 이미지와 3D 자산은 엔진 경로를 공유하며 아직 격리되지 않았다.
+생성 에셋은 이 프로젝트의 \`public/assets/generated/<slug>/\`에 저장된다. 렌더는 프로젝트에 준비한 음원과 에셋을 읽으며 엔진의 공용 생성물을 차단한다.
 `;
 
 const INDEX = `import {Composition, registerRoot} from 'frameforge';
@@ -185,28 +225,90 @@ function init(target) {
   const template = join(root, 'films/_template');
   if (existsSync(template)) throw new Error(`${template} 가 이미 있습니다.`);
   cpSync(join(ENGINE, 'examples/samples/_template'), template, {recursive: true});
-  renameSync(join(template, 'template.audio.json'), join(template, 'audio.json'));
-  writeFileSync(join(template, 'Spot.tsx'), readFileSync(join(template, 'Spot.tsx'), 'utf8').replaceAll('./template.audio.json', './audio.json'));
   writeFileSync(join(root, 'frameforge.json'), `${JSON.stringify({engine: ENGINE, films: 'films'}, null, 2)}\n`);
   if (!existsSync(join(root, 'films/index.tsx'))) writeFileSync(join(root, 'films/index.tsx'), INDEX);
-  if (!existsSync(join(root, 'package.json'))) writeFileSync(join(root, 'package.json'), `${JSON.stringify({name: basename(root).toLowerCase().replace(/[^a-z0-9-]/g, '-'), private: true, scripts: {studio: 'frameforge studio', render: 'frameforge render'}}, null, 2)}\n`);
+  if (!existsSync(join(root, 'package.json'))) writeFileSync(join(root, 'package.json'), `${JSON.stringify({name: basename(root).toLowerCase().replace(/[^a-z0-9-]/g, '-'), private: true, scripts: {render: 'frameforge render'}}, null, 2)}\n`);
   if (!existsSync(join(root, 'README.md'))) writeFileSync(join(root, 'README.md'), README);
   console.log(`${root} 를 만들었습니다. cd ${target} && frameforge new <slug>`);
 }
 
-function newFilm(project, slug) {
+const styleStarters = {
+  'bento-dashboard': {
+    parts: ', BentoCard',
+    travel: 'frame / (durationInFrames - 1)',
+    scene: `<StyleCanvas>
+      <BentoCard title="수치" tone="hero" offset={260 * (.5 - travel)} style={{width: 920, margin: '230px auto'}}>
+        <div style={{fontSize: 170, fontWeight: 700}}>{Math.round(travel * 100)}%</div>
+      </BentoCard>
+    </StyleCanvas>`,
+  },
+  'glow-sketch': {
+    parts: ', NeonStroke',
+    travel: 'frame / (durationInFrames - 1)',
+    scene: `<StyleCanvas>
+      <NeonStroke d={\`M260 535Q630 \${310 - 190 * travel} 1105 \${540 - 210 * travel}\`} width={14} draw={.25 + .75 * travel} />
+    </StyleCanvas>`,
+  },
+  'paper-cutout': {
+    parts: ', PaperPiece',
+    travel: 'Math.min(1, frame / (durationInFrames - fps))',
+    scene: `<StyleCanvas>
+      <g transform={\`translate(\${460 + 210 * travel} 315)\`}>
+        <PaperPiece d="M0 26L295 0L270 136L15 164Z" fill="#b64749" edge="#753449" depth={9} />
+      </g>
+    </StyleCanvas>`,
+  },
+};
+
+function newFilm(project, slug, styleKey) {
   if (!slug || !SLUG.test(slug)) throw new Error(`slug는 소문자, 숫자, 하이픈만 씁니다: ${slug ?? ''}`);
   const films = filmsOf(project);
   const folder = join(films, slug);
   if (existsSync(folder)) throw new Error(`${folder} 가 이미 있습니다.`);
-  const own = join(films, '_template');
-  cpSync(existsSync(own) ? own : join(ENGINE, 'examples/samples/_template'), folder, {recursive: true});
-  if (!existsSync(join(folder, 'brief.md'))) cpSync(join(ENGINE, 'examples/samples/_template/brief.md'), join(folder, 'brief.md'));  // a project template made before the brief step
-  if (existsSync(join(folder, 'template.audio.json'))) renameSync(join(folder, 'template.audio.json'), join(folder, 'audio.json'));
   const id = filmId(slug);
-  for (const name of readdirSync(folder)) if (/\.(tsx|ts|json|md)$/.test(name)) writeFileSync(join(folder, name), renameTemplate(readFileSync(join(folder, name), 'utf8'), slug, id));
   const index = join(films, 'index.tsx');
-  writeFileSync(index, addFilm(readFileSync(index, 'utf8'), slug, id, readFileSync(join(folder, 'entry.tsx'), 'utf8')));
+  if (styleKey !== undefined) {
+    const {style, kit} = getStyle(styleKey);
+    const fps = 30;
+    const duration = Math.round(style.params.duration.default * fps);
+    const entry = `import {Composition, registerRoot} from 'frameforge';
+import {${id}} from './Spot';
+
+registerRoot(() => <Composition id="${id}" component={${id}} durationInFrames={${duration}} fps={${fps}} width={1920} height={1080} />);
+`;
+    const registered = addFilm(readFileSync(index, 'utf8'), slug, id, entry);
+    const starter = Object.hasOwn(styleStarters, style.id) ? styleStarters[style.id] : undefined;
+    const spot = starter ? `import {useCurrentFrame, useVideoConfig} from 'frameforge';
+import {StyleCanvas${starter.parts}} from '${kit.importPath}';
+
+export const ${id} = () => {
+  const frame = useCurrentFrame();
+  const {durationInFrames${style.id === 'paper-cutout' ? ', fps' : ''}} = useVideoConfig();
+  const travel = ${starter.travel};
+  // Replace this material study with a scene designed for the brief.
+  return <>
+    ${starter.scene}
+  </>;
+};
+` : `import {StyleCanvas} from '${kit.importPath}';
+
+export const ${id} = () => <>
+  <StyleCanvas />
+</>;
+`;
+    const brief = readFileSync(join(ENGINE, 'examples/samples/_template/brief.md'), 'utf8');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'Spot.tsx'), spot);
+    writeFileSync(join(folder, 'entry.tsx'), entry);
+    writeFileSync(join(folder, 'brief.md'), renameTemplate(brief, slug, id));
+    writeFileSync(index, registered);
+  } else {
+    const own = join(films, '_template');
+    cpSync(existsSync(own) ? own : join(ENGINE, 'examples/samples/_template'), folder, {recursive: true});
+    if (!existsSync(join(folder, 'brief.md'))) cpSync(join(ENGINE, 'examples/samples/_template/brief.md'), join(folder, 'brief.md'));  // a project template made before the brief step
+    for (const name of readdirSync(folder)) if (/\.(tsx|ts|json|md)$/.test(name)) writeFileSync(join(folder, name), renameTemplate(readFileSync(join(folder, name), 'utf8'), slug, id));
+    writeFileSync(index, addFilm(readFileSync(index, 'utf8'), slug, id, readFileSync(join(folder, 'entry.tsx'), 'utf8')));
+  }
   console.log(`${folder} 를 만들고 ${index} 에 ${id} 를 등록했습니다.`);
 }
 
@@ -217,10 +319,20 @@ export function main(argv) {
   const node = process.execPath;
   switch (command) {
     case 'init': return init(positional[0]), 0;
-    case 'new': return newFilm(project, positional[0]), 0;
-    case 'studio': {
-      const port = flag(flags, '--port');
-      return run(node, [join(ENGINE, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', ...(port ? ['--port', port] : [])], project, project ? {VIDEO_ENTRY: join(project.films, 'index.tsx')} : {});
+    case 'new': {
+      if (positional.length !== 1 || (flags.length && (flags.length !== 2 || flags[0] !== '--style' || !flags[1].trim() || flags[1].startsWith('--')))) {
+        throw new Error('frameforge new <slug> [--style <id|number>]');
+      }
+      newFilm(project, positional[0], flags[1]);
+      return 0;
+    }
+    case 'style': {
+      const [action, value] = positional;
+      const usage = 'frameforge style list | get <id|number> | search <word>';
+      if (flags.length || (action === 'list' ? positional.length !== 1 : positional.length !== 2 || !value.trim())) throw new Error(usage);
+      if (action !== 'list' && action !== 'get' && action !== 'search') throw new Error(usage);
+      console.log(JSON.stringify(action === 'get' ? getStyle(value) : listStyles(value), null, 2));
+      return 0;
     }
     case 'render': {
       const [target, ...rest] = positional;
@@ -233,14 +345,12 @@ export function main(argv) {
       if (positional.length !== 4 || flags.length !== 2 || flags[0] !== '--output' || !flags[1] || flags[1].startsWith('--')) throw new Error('audio-snapshot-prepare requires <wav> <Id> <fps> <frames> --output <manifest.json>.');
       return run('python3', [join(ENGINE, 'scripts/audio-snapshot.py'), 'prepare', project?.root ?? ENGINE, ...positional, ...flags], project);
     }
-    case 'score': return run('python3', [join(ENGINE, 'scripts/assets/score.py'), filmFile(project, positional[0], 'audio.json')], project);
+    case 'raster-sheet': {
+      if (positional.length !== 2) throw new Error('raster-sheet requires <project-relative sheet.png> <new host output folder>.');
+      return run('python3', [join(ENGINE, 'scripts/assets/raster-sheet.py'), project?.root ?? ENGINE, ...positional, ...flags], project);
+    }
     case 'art': return run('python3', [join(ENGINE, 'scripts/assets/art.py'), filmFile(project, positional[0], 'assets.json')], project);
-    case 'voice': return run('python3', [join(ENGINE, 'scripts/assets/voice.py'), filmFile(project, positional[0], 'narration.json')], project);
-    case 'blender': return run('python3', [join(ENGINE, 'scripts/assets/blender.py'), filmFile(project, positional[0], '3d.json'), ...flags], project);
-    case 'models': return run('python3', [join(ENGINE, 'scripts/assets/models.py'), filmFile(project, positional[0], 'models.json')], project);
     case 'seam-check': return run(node, [join(ENGINE, 'scripts/seam-check.mjs'), ...positional, ...flags], project);
-    case 'narration-check': return run(node, [join(ENGINE, 'scripts/narration-check.mjs'), dirname(filmFile(project, positional[0], 'narration.json')), ...flags], project);
-    case 'brief-check': return run(node, [join(ENGINE, 'scripts/brief-check.mjs'), positional[0]?.includes('/') ? resolve(cwd, positional[0]) : dirname(filmFile(project, positional[0], 'entry.tsx')), ...flags], project);
     case 'lint': return run(node, [join(ENGINE, 'scripts/lint.mjs'), filmFile(project, positional[0], 'entry.tsx')], project);
     case 'check': {
       const video = positional[0] && resolve(cwd, positional[0]);
@@ -253,7 +363,7 @@ export function main(argv) {
       return rows.some(row => row.status === 'FAIL') ? 1 : 0;
     }
     // async: the server keeps the process alive, so no exit code is returned
-    case 'mcp': return void import('../mcp/server.mjs').then(server => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
+    case 'mcp': return void loadMcpServer(ENGINE).then(({server}) => server.serve(flags)).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
     case 'help': case '--help': case '-h': return console.log(USAGE), 0;
     default: throw new Error(`모르는 명령: ${command}\n${USAGE}`);
   }

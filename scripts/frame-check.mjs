@@ -66,7 +66,9 @@ for (let f = 0; f < frames; f++) {
   for (let b = 1; b < 4096; b++) if (bins[b] > bins[mode]) mode = b;
   const bg = [(mode >> 8) * 16 + 8, ((mode >> 4) & 15) * 16 + 8, (mode & 15) * 16 + 8];
   let ink = 0, moved = 0, drifted = 0, edges = 0, x0 = width, x1 = -1, y0 = height, y1 = -1;
+  let flat = true;
   for (let p = 0, i = 0; p < px; p++, i += 3) {
+    if (flat && (cur[i] !== cur[0] || cur[i + 1] !== cur[1] || cur[i + 2] !== cur[2])) flat = false;
     // An edge pixel: luminance steps by more than T.edge to its right or lower neighbour. A flat field or a full-frame blur has almost none.
     if ((p + 1) % width && p + width < px) {
       const l = cur[i] + cur[i + 1] + cur[i + 2], r = cur[i + 3] + cur[i + 4] + cur[i + 5], d = cur[i + width * 3] + cur[i + width * 3 + 1] + cur[i + width * 3 + 2];
@@ -84,7 +86,7 @@ for (let f = 0; f < frames; f++) {
   // band: tallest run of rows whose ink spans at least 5% of the width, as a fraction of the short side (a headline is >= 8%).
   let band = 0;
   for (let y = 0, run = 0; y < height; y++) { run = rows[y] >= width * T.rowInk ? run + 1 : 0; if (run > band) band = run; }
-  stats.push({coverage: ink / px, change: prev ? moved / px : null, drift: back ? drifted / px : null, inkBox, band: band / short, edges: edges / px});
+  stats.push({coverage: ink / px, change: prev ? moved / px : null, drift: back ? drifted / px : null, inkBox, band: band / short, edges: edges / px, flat});
 }
 
 const body = Math.max(0, frames - hold);
@@ -118,7 +120,9 @@ const sorted = stats.map(s => s.coverage).sort((a, b) => a - b);
 const q = p => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 const r3 = v => Math.round(v * 1000) / 1000;
 const coverage = {min: r3(sorted[0]), p10: r3(q(0.1)), median: r3(q(0.5))};
+const blank = stats.every(s => s.flat);
 const fails = [
+  ...(blank ? [`all ${frames} decoded frames are flat colors`] : []),
   ...empty.filter(r => r.frames > T.failEmpty).map(r => `empty ${r.from}-${r.to} (${r.frames}f)`),
   ...frozen.filter(r => r.frames > T.failFrozen).map(r => `frozen ${r.from}-${r.to} (${r.frames}f > ${T.failFrozen}f)`),
   ...(huddledShare >= T.failHuddled ? [`huddled share ${r3(huddledShare)} >= ${T.failHuddled}`] : []),
@@ -126,7 +130,7 @@ const fails = [
   ...featureless.filter(r => r.frames >= T.failFeatureless).map(r => `featureless ${r.from}-${r.to} (${r.frames}f flat or blurred >= ${T.failFeatureless}f)`),
   ...(endChecked && endMotion < T.endMotion ? [`end hold: motion share ${r3(endMotion)} < ${T.endMotion} in the last ${T.endWindow}f`] : []),
 ];
-const report = {file, width: Number(srcW), height: Number(srcH), frames, fps, hold, coverage, emptyRanges: empty, staticRuns, stillShare: r3(stillShare), motionShare: r3(motionShare), frozenRuns: frozen, huddledShare: r3(huddledShare), thinRanges: thin, thinShare: r3(thinShare), featurelessRanges: featureless, endMotionShare: r3(endMotion), endChecked, fails, pass: fails.length === 0};
+const report = {file, width: Number(srcW), height: Number(srcH), frames, fps, hold, coverage, emptyRanges: empty, staticRuns, stillShare: r3(stillShare), motionShare: r3(motionShare), frozenRuns: frozen, huddledShare: r3(huddledShare), thinRanges: thin, thinShare: r3(thinShare), featurelessRanges: featureless, endMotionShare: r3(endMotion), endChecked, blank, fails, pass: fails.length === 0};
 
 if (json) console.log(JSON.stringify(report, null, 1));
 else {

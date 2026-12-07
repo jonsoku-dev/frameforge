@@ -1,4 +1,4 @@
-import {existsSync, constants, openSync, closeSync, readSync, fstatSync, mkdtempSync} from 'node:fs';
+import {existsSync, constants, statSync, openSync, closeSync, readSync, fstatSync, mkdtempSync} from 'node:fs';
 import {mkdir, mkdtemp, rm, link, copyFile, readdir, readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {once} from 'node:events';
@@ -9,7 +9,10 @@ import {fileURLToPath} from 'node:url';
 import {spawn, spawnSync} from 'node:child_process';
 import {writeArtifacts} from './artifacts.mjs';
 import {atempoChain, remoteCachePath} from './video-frames.mjs';
-import {projectPublicMedia, rejectSharedAudio} from './audio-guard.mjs';
+import {externalProject, isWithinEntity, PROJECT_MEDIA_TYPES, projectPublicMedia, projectRoot, resolveGeneratedAsset, sameEntity} from './audio-guard.mjs';
+import {parseLoudnorm} from './silence-detect.mjs';
+import {summarizeClipRanges} from './text-clip-audit.mjs';
+import audioTarget from './render-audio-target.json' with {type: 'json'};
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const ffmpegPath = () => process.env.FFMPEG_PATH || 'ffmpeg';
@@ -34,10 +37,19 @@ const CODECS = {
   png: {pix: ['rgb24', 'rgba'], crf: null, containers: ['png'], chunked: false},
 };
 export const AUDIO = {aac: ['-c:a', 'aac', '-b:a', '192k'], opus: ['-c:a', 'libopus', '-b:a', '160k'], pcm: ['-c:a', 'pcm_s16le'], none: []};
+const isPngSequence = output => output.endsWith('/') || /%0\d+d/.test(basename(output));
+const imageOutputExists = file => new Error(`Output already exists: ${file}. Choose a new PNG path or frame folder, or move the existing PNG before retrying.`);
+
+function requireContactSheetFile(output) {
+  if (!/\.png$/i.test(output) || isPngSequence(output)) {
+    throw new Error('--frames requires a single .png contact sheet path. Use --frame-range for a PNG sequence folder.');
+  }
+}
+
 /** The output format for an output path: container from its extension (a trailing `/` or `%0Nd` is a PNG sequence), codec and audio by
  * container unless overridden, the pixel format by codec and `transparent`. Throws for combinations ffmpeg cannot write. */
 export function outputFormat(output, {codec, audioCodec, transparent = false, crf, gifFps} = {}) {
-  const sequence = output.endsWith('/') || /%0\d+d/.test(basename(output));
+  const sequence = isPngSequence(output);
   const name = basename(output), dot = name.lastIndexOf('.');
   const container = sequence ? 'png' : dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
   const spec = CONTAINERS[container];
@@ -57,37 +69,71 @@ export function outputFormat(output, {codec, audioCodec, transparent = false, cr
 export function videoArgs({codec, pixFmt, crf, gifFps, transparent}, count, size) {
   const vf = pix => `${size ? `scale=${size.width}:${size.height},` : ''}${bt709(pix)}`;
   const tags = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+  const frames = count === undefined ? [] : ['-frames:v', String(count)];
   switch (codec) {
-    case 'h264': return ['-frames:v', String(count), '-vf', vf('yuv420p'), '-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv'];
-    case 'vp9': return ['-frames:v', String(count), '-vf', vf(pixFmt), '-c:v', 'libvpx-vp9', '-pix_fmt', pixFmt, '-b:v', '0', '-crf', String(crf), '-row-mt', '1', ...(transparent ? ['-auto-alt-ref', '0'] : []), ...tags];
-    case 'prores': return ['-frames:v', String(count), '-vf', vf(pixFmt), '-c:v', 'prores_ks', '-profile:v', '4', '-pix_fmt', pixFmt, '-vendor', 'apl0', ...tags];
+    case 'h264': return [...frames, '-vf', vf('yuv420p'), '-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv'];
+    case 'vp9': return [...frames, '-vf', vf(pixFmt), '-c:v', 'libvpx-vp9', '-pix_fmt', pixFmt, '-b:v', '0', '-crf', String(crf), '-row-mt', '1', ...(transparent ? ['-auto-alt-ref', '0'] : []), ...tags];
+    case 'prores': return [...frames, '-vf', vf(pixFmt), '-c:v', 'prores_ks', '-profile:v', '4', '-pix_fmt', pixFmt, '-vendor', 'apl0', ...tags];
     // Two passes over the frames in one command: the palette from the whole sequence, then the mapping.
     case 'gif': return ['-filter_complex', `[0:v]${gifFps ? `fps=${gifFps},` : ''}split[a][b];[a]palettegen=reserve_transparent=${transparent ? 1 : 0}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3${transparent ? ':alpha_threshold=128' : ''}`, '-loop', '0'];
     default: throw new Error(`${codec} is written as files, not encoded.`);
   }
 }
-/** Each clip is seeked, trimmed, delayed to its first mounted frame (minus `offset`, the first output frame), and summed without normalization. */
-export function encodeArgs(video, encode, fps, count, segments, output, offset = 0, audio = AUDIO.aac) {
-  if (!segments.length || !audio.length) return ['-n', ...video, ...encode, output];
+/** Resolve a public media path for render audio inputs via the shared generated-asset policy before falling back to project/engine public/. */
+function resolveRenderPublicMedia(src) {
+  const path = decodeURIComponent(src.split(/[?#]/, 1)[0]);
   const publicDirectory = join(project, 'public');
+  const engineFile = resolve(publicDirectory, '.' + path);
+  const external = externalProject(project);
+  const root = external ? projectRoot(project) : project;
+  const missing = () => {
+    if ([project, root].some(directory => directory && isWithinEntity(directory, path))) {
+      return new Error(`Audio src must use a project public URL such as /audio/film/music.wav: ${src}`);
+    }
+    return new Error(`Audio file not found: ${src}. Looked in ${root ? join(root, 'public', path) : 'the active project public/ directory'}.`);
+  };
+  if (external && /^\/+@fs\//i.test(path)) {
+    throw new Error('External render audio cannot use /@fs paths. Place audio under the project public/ directory or use a full-mix snapshot.');
+  }
+  const asset = resolveGeneratedAsset(project, src, {allowedTypes: PROJECT_MEDIA_TYPES});
+  if (asset) {
+    if (!asset.file) throw missing();
+    return asset.file;
+  }
+  const projectFile = projectPublicMedia(project, src);
+  if (projectFile) return projectFile;
+  if (external && /^\/+public\/+audio(?:\/|$)/i.test(path)) {
+    throw new Error('External project access to engine public/audio/ is disabled. Place audio under the project public/ directory or use a full-mix snapshot.');
+  }
+  // A project URL always names a project file, regardless of the engine's public tree.
+  if (external) throw missing();
+  if (!isWithinEntity(publicDirectory, engineFile) || !statSync(engineFile, {throwIfNoEntry: false})?.isFile()) throw missing();
+  return engineFile;
+}
+
+// Lossy codecs can raise peaks after the limiter.
+const limiterCeiling = audio => audioTarget.TP - (audio.includes('aac') || audio.includes('libopus') ? 2 : 0);
+const maxLimiterReduction = 6;
+
+/** Build the same mix for either the loudness probe (null gain) or the final encode. */
+export function encodeArgs(video, encode, fps, count, segments, output, offset = 0, audio = AUDIO.aac, gainDb = 0) {
+  if (!segments.length || !audio.length) return ['-n', ...video, ...encode, output];
+  const measure = gainDb === null;
   const inputs = [], chains = [];
   for (const [index, {clip, first, last}] of segments.entries()) {
     // A clip from an https:// Video was downloaded once into .cache/remote by the frame server; everything else lives under public/.
     const remote = /^https:\/\//i.test(clip.src);
-    const engineFile = remote ? '' : resolve(publicDirectory, '.' + decodeURIComponent(clip.src));
-    if (!remote) rejectSharedAudio(project, engineFile);
-    const projectFile = !remote && projectPublicMedia(project, clip.src);
-    const file = remote ? remoteCachePath(project, clip.src) : projectFile || engineFile;
-    if ((!remote && !projectFile && !file.startsWith(publicDirectory + sep)) || !existsSync(file)) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
+    const file = remote
+      ? remoteCachePath(project, clip.src)
+      : resolveRenderPublicMedia(clip.src);
+    if (!file || (remote && !existsSync(file))) throw new Error(`Audio src must name a file under public/ or a downloaded https:// URL: ${clip.src}`);
     const seconds = frame => (frame / fps).toFixed(6);
     const rate = clip.playbackRate ?? 1;
     inputs.push('-ss', seconds(clip.trimBefore + (first - clip.startFrame) * rate), '-t', seconds((last - first + 1) * rate), '-i', file);
     const delay = Math.round((first - offset) / fps * 1000);
-    // Derived motion sounds carry a pan (-1..1); constant-power so a centred sound keeps its level.
-    const pan = segments[index].pan ? `,pan=stereo|c0=${(Math.cos((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c0|c1=${(Math.sin((segments[index].pan + 1) * Math.PI / 4) * Math.SQRT2).toFixed(4)}*c1` : '';
-    chains.push(`[${index + 1}:a]${atempoChain(rate)}volume=${clip.volume}${pan},adelay=${delay}|${delay}[a${index}]`);
+    chains.push(`[${measure ? index : index + 1}:a]${atempoChain(rate)}volume=${clip.volume},adelay=${delay}|${delay}[a${index}]`);
   }
-  // Three stems: voice (the narration file), music (other clips mounted at frame 0) and effects. Music ducks under voice
+  // Three stems: voice (clips named voice.wav), music (other clips mounted at frame 0) and effects. Music ducks under voice
   // (slow release, so speech sits on top of the bed) and under the effects stem so each effect reads as an event, not a splice.
   const voice = segments.map((segment, index) => /\/voice\.wav$/i.test(segment.clip.src) ? index : -1).filter(index => index >= 0);
   const music = segments.map((segment, index) => segment.clip.startFrame === 0 && !voice.includes(index) ? index : -1).filter(index => index >= 0);
@@ -102,37 +148,81 @@ export function encodeArgs(video, encode, fps, count, segments, output, offset =
   if (voice.length) { stems.push(sum(voice, 'vo')); if (bed) { stems.push(duck(bed, 'vo', 'underv', 250)); bed = 'underv'; } }
   if (effects.length) { stems.push(sum(effects, 'fx')); if (bed) { stems.push(duck(bed, 'fx', 'ducked', 180)); bed = 'ducked'; } }
   const outs = [bed, voice.length ? (bed && bed !== 'vo' ? 'voout' : null) : null, effects.length ? (bed && bed !== 'fx' ? 'fxout' : null) : null].filter(Boolean);
-  const mix = outs.length > 1
-    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0,apad[mix]`
-    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0,apad[mix]`;
-  return ['-n', ...video, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', '-t', (count / fps).toFixed(6), output];
+  const samples = Math.round(count / fps * 48000);
+  const bounded = `,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end_sample=${samples},asetpts=N/SR/TB`;
+  const mix = (outs.length > 1
+    ? `${chains.join(';')};${stems.join(';')};${outs.map(out => `[${out}]`).join('')}amix=inputs=${outs.length}:normalize=0:dropout_transition=0`
+    : `${chains.join(';')};${label(segments.map((_, index) => index))}amix=inputs=${segments.length}:normalize=0:dropout_transition=0`) + bounded;
+  if (measure) return ['-hide_banner', '-nostats', ...inputs, '-filter_complex', mix + ',loudnorm=print_format=json[mix]', '-map', '[mix]', '-f', 'null', '-'];
+  // Oversample to catch inter-sample peaks and compensate the limiter's lookahead.
+  const limit = 10 ** (limiterCeiling(audio) / 20);
+  const master = `,volume=${gainDb}dB,aresample=192000,alimiter=limit=${limit}:level=0:latency=1,aresample=48000,asetpts=N/SR/TB[mix]`;
+  // The MOV/MP4 edit list otherwise rounds audio duration to whole milliseconds.
+  const timescale = /\.(mp4|mov)$/i.test(output) ? ['-movie_timescale', '48000'] : [];
+  return ['-n', ...video, ...inputs, '-filter_complex', mix + master, '-map', '0:v', '-map', '[mix]', ...encode, ...audio, '-ar', '48000', '-ac', '2', ...timescale, output];
 }
-/** Sound effects stacked closer than half a second, or more than three inside any four seconds, read as splices rather than
- * events. `starts` are the first frames of every clip that is not the root music (startFrame 0). Returns the fault or null. */
-export function sfxFault(starts, fps) {
-  const sorted = [...starts].sort((x, y) => x - y);  // two effects on one frame are the worst splice, so no dedupe
-  for (let i = 1; i < sorted.length; i++) if (sorted[i] - sorted[i - 1] < fps / 2) return `Sound effects ${((sorted[i] - sorted[i - 1]) / fps).toFixed(2)} s apart at ${(sorted[i - 1] / fps).toFixed(2)} s; keep them 0.5 s or more apart`;
-  for (let i = 0; i + 3 < sorted.length; i++) if (sorted[i + 3] - sorted[i] < fps * 4) return `Four sound effects within 4 s from ${(sorted[i] / fps).toFixed(2)} s; at most three per 4 s`;
-  return null;
+
+export async function encodeMixed(video, encode, fps, count, segments, output, offset, audio) {
+  if (!segments.length || !audio.length) {
+    await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio));
+    return;
+  }
+  const {inputI, inputTp} = parseLoudnorm(await run(ffmpegPath(), encodeArgs([], [], fps, count, segments, output, offset, audio, null)));
+  // Below the loudness gate (including digital silence), default to unity gain.
+  const targetGain = Number.isFinite(inputI) ? audioTarget.I - inputI : 0;
+  const ceiling = limiterCeiling(audio);
+  const gainCap = Number.isFinite(inputTp) ? ceiling - inputTp + maxLimiterReduction : Infinity;
+  const gainDb = Math.min(targetGain, gainCap);
+  await run(ffmpegPath(), encodeArgs(video, encode, fps, count, segments, output, offset, audio, gainDb));
+  const {inputI: measured} = parseLoudnorm(await run(ffmpegPath(), [
+    '-hide_banner', '-nostats', '-i', output, '-map', '0:a:0', '-af', 'loudnorm=print_format=json', '-f', 'null', '-',
+  ]));
+  const outputLufs = Number.isFinite(measured) ? measured : null;
+  const peakLimited = gainDb < targetGain;
+  if (!peakLimited && outputLufs !== null && Math.abs(outputLufs - audioTarget.I) <= 1) return;
+  const reason = outputLufs === null ? 'The encoded mix is below the loudness gate.'
+    : peakLimited ? `Gain was capped to keep limiter reduction within ${maxLimiterReduction} dB.`
+    : inputTp + gainDb > ceiling ? `The true-peak limiter used a ${ceiling} dBTP ceiling, including any codec headroom.`
+    : 'The measured encoded mix fell outside the loudness tolerance.';
+  return {status: peakLimited ? 'PEAK_LIMITED' : 'TARGET_MISSED', targetLufs: audioTarget.I, outputLufs,
+    inputLufs: Number.isFinite(inputI) ? inputI : null, inputTruePeakDbtp: Number.isFinite(inputTp) ? inputTp : null,
+    gainDb: Number(gainDb.toFixed(2)), reason};
 }
-/** Contiguous chunks of the inclusive range [from, to], at most `concurrency`, none shorter than 2 s; sizes differ by at most one frame. */
-/** Adds one frame's layout finding to `audit` (a Map keyed by code and text): the first frame, the count and every frame it was seen. */
+/** Adds a finding to the audit with its first frame, count and observed frames. */
 export function noteFinding(audit, finding, frame) {
-  const key = `${finding.code ?? 'clipped_text'}:${finding.text}`;
+  const key = JSON.stringify([finding.code, finding.text, finding.side, finding.block]);
   const seen = audit.get(key);
-  if (seen) { seen.frames++; seen.at.push(frame); } else audit.set(key, {frame, frames: 1, at: [frame], ...finding});
+  if (seen) {
+    if (textClip(finding)) seen.px = Math.max(seen.px, finding.px);
+    if (seen.at.at(-1) !== frame) { seen.frames++; seen.at.push(frame); }
+  } else audit.set(key, {frame, frames: 1, at: [frame], ...finding});
 }
 
 /** The longest run of consecutive frames in `at` (any order; parallel chunks note frames out of order). */
 const longestRun = at => { let best = 0, run = 0, last = NaN; for (const f of [...at].sort((a, b) => a - b)) { run = f === last + 1 ? run + 1 : 1; best = Math.max(best, run); last = f; } return best; };
 
-/** The findings that are layout faults rather than motion. A sheet reports every frame. In a video a finding seen for under 0.3 s is
- * motion (a word sliding in, a crossfade); text outside the safe area counts only for 0.3 s in one run, so letters slamming across the
- * margin and passing it again later are not a fault; a corner readout counts only when it stays for more than half of the frames. */
-export function persistentFindings(audit, {fps, total, sheet}) {
+const textClip = item => item.code === 'allowed_text_clipped' || item.code === 'text_clipped';
+
+/** Text clips are always reported. Other findings use the layout persistence thresholds. */
+export function persistentFindings(audit, {fps, total, sheet, lastFrame, includesLastFrame}) {
   const persist = sheet ? 1 : Math.min(total, Math.ceil(fps * 0.3));
-  return [...audit.values()].filter(item => item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist)
-    .map(({at, ...item}) => item);
+  return [...audit.values()].filter(item => textClip(item) || (item.code === 'corner_hud' ? item.frames > total / 2 : item.code === 'text_outside_safe' && !sheet ? longestRun(item.at) >= persist : item.frames >= persist))
+    .map(({at, ...item}) => {
+      if (!textClip(item)) return {...item, status: 'INFO'};
+      const frames = [...new Set(at)].sort((a, b) => a - b);
+      const frameRanges = [];
+      for (const frame of frames) {
+        const run = frameRanges.at(-1);
+        if (run && frame === run[1] + 1) run[1] = frame;
+        else frameRanges.push([frame, frame]);
+      }
+      const clippedAtLastFrame = includesLastFrame ? frames.at(-1) === lastFrame : null;
+      const ending = clippedAtLastFrame === null ? 'not rendered' : clippedAtLastFrame ? 'clipped' : 'clear';
+      const allowed = item.code === 'allowed_text_clipped';
+      const fix = allowed ? '' : `. Max overflow ${item.px}px. Fix: ${item.block ? 'widen the block mask or choose a font that fits' : 'widen the mask or move the text inside the frame'}.`;
+      return {...item, frame: frames[0], frames: frames.length, status: allowed ? 'INFO' : 'FAIL', clippedAtLastFrame,
+        message: `"${item.text}" ${item.side}${item.block ? ` in <${item.block}>` : ''}: ${allowed ? 'allowed' : 'unmarked'} clipping at frames ${summarizeClipRanges(frameRanges)}; final frame ${lastFrame}: ${ending}${fix}`};
+    });
 }
 
 export function splitFrames(from, to, concurrency, fps) {
@@ -156,17 +246,6 @@ export function mergeSegments(lists) {
   }
   return merged;
 }
-/** A motion effect must have a real duration; guessing can truncate its tail. */
-export function probeMotionSoundDuration(file) {
-  const probe = process.env.FFPROBE_PATH || 'ffprobe';
-  const result = spawnSync(probe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], {encoding: 'utf8'});
-  const diagnostic = result.stderr ?? '';
-  if (result.error || result.status !== 0 || diagnostic.length) throw new Error(`Could not probe MotionSound duration for ${file}: ${result.error?.message || diagnostic.trim() || (diagnostic.length ? 'ffprobe emitted diagnostic output' : `ffprobe exited ${result.status}`)}`);
-  const seconds = Number(result.stdout.trim());
-  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`Invalid MotionSound duration for ${file}: ${result.stdout.trim() || '(empty)'}`);
-  return seconds;
-}
-
 // Only the CLI can construct a prepared snapshot, after private staging and metadata validation.
 const preparedSnapshots = new WeakSet();
 const fdExec = 'import os,sys; os.lseek(3,0,os.SEEK_SET); os.set_inheritable(3,True); os.execvp(sys.argv[1],sys.argv[1:])';
@@ -234,7 +313,7 @@ const run = (command, args, fd) => new Promise((resolveRun, reject) => {
   let stderr = '';
   child.stderr.on('data', (part) => { stderr = (stderr + part).slice(-8000); });
   child.on('error', reject);
-  child.on(fd === undefined ? 'exit' : 'close', (code) => code === 0 && (fd === undefined || !stderr.length) ? resolveRun() : reject(new Error(`${command} exited ${code}: ${stderr}`)));
+  child.on('close', (code) => code === 0 && (fd === undefined || !stderr.length) ? resolveRun(stderr) : reject(new Error(`${command} exited ${code}: ${stderr}`)));
 });
 
 // A page is not returned until after Chrome has started and connected. Keep
@@ -245,7 +324,8 @@ const liveBrowsers = new Set();
 /** One headless Chrome with its own profile, connected over DevTools, navigated to the render page and configured with `inputProps`. */
 async function openPage(chrome, url, inputProps, profile) {
   // shortcut: window starts at 1920x1080 because the composition size is only known after configure; the device-metrics override sets the real size.
-  const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1', '--disable-background-networking', '--no-first-run', '--enable-blink-features=CanvasDrawElement', 'about:blank'], {stdio: 'ignore'});
+  // GPU raster tiles can reuse a different sampling of a transformed image after a frame seek.
+  const browser = spawn(chrome, ['--headless=new', '--disable-gpu-rasterization', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1', '--disable-background-networking', '--no-first-run', '--enable-blink-features=CanvasDrawElement', 'about:blank'], {stdio: 'ignore'});
   liveBrowsers.add(browser);
   browser.once('exit', () => liveBrowsers.delete(browser));
   browser.on('error', () => {});
@@ -315,8 +395,13 @@ async function renderFrame(page, id, frame, inputProps) {
   if (page.pageErrors.length) throw new Error(`Composition error: ${page.pageErrors.join('; ')}`);
   return rendered.result?.value ?? {skip: false, clip: null};
 }
-// shortcut: clipped frames are not composited back onto a full frame, so every frame of one render must share the clip size; composite them if partial clipping is needed
-const capture = async (page, hints) => Buffer.from((await page.send('Page.captureScreenshot', {format: 'png', ...(hints.clip ? {clip: {...hints.clip, scale: 1}} : {})})).data, 'base64');
+// Whole-document recording avoids history-dependent pixels seen in viewport-only screenshots.
+const capture = async (page, hints, {width, height}) => {
+  const clip = hints.clip ?? {x: 0, y: 0, width, height};
+  const screenshot = await page.send('Page.captureScreenshot', {format: 'png',
+    captureBeyondViewport: true, clip: {...clip, scale: 1}});
+  return Buffer.from(screenshot.data, 'base64');
+};
 
 /** Renders `list` in order into `sink(index, png, sameAsPrevious)`; with `collect`, also gathers audio segments and writes artifacts.
  * Layout findings go into `audit` through noteFinding. */
@@ -342,7 +427,7 @@ async function renderList(page, {id, selected, inputProps, list, collect, outDir
       await run(ffmpegPath(), ['-n', '-f', 'lavfi', '-i', `color=c=${transparent ? 'black@0' : 'black'}:s=${size.width}x${size.height},format=${transparent ? 'rgba' : 'rgb24'}`, '-frames:v', '1', file]);
       blank = await readFile(file);
     }
-    const png = hints.skip ? blank : await capture(page, hints);
+    const png = hints.skip ? blank : await capture(page, hints, selected);
     // Static stretches capture the same bytes; the sink stores them once (a hard link on disk).
     const hash = createHash('sha1').update(png).digest('hex');
     if (hash === previous) identical++;
@@ -377,8 +462,8 @@ function pipeEncoder(fps, encode, output) {
  * `pipe` streams PNGs to ffmpeg instead of writing them; `checkIdempotent` compares two captures of selected frames.
  * `idempotentFrames` optionally chooses the frames to check; they must be included in the rendered output.
  * The container follows the output extension (see outputFormat); `codec`, `audioCodec`, `crf`, `gifFps` override its defaults; `transparent`
- * captures over a clear page and encodes alpha; `scale` multiplies the output size (device scale factor); `strictAudit` fails on any layout finding. */
-export async function renderMedia({serveUrl, composition, outputLocation, inputProps = {}, codec, audioCodec, crf, gifFps, transparent = false, scale = 1, strictAudit = false, frames, frameRange, concurrency = 1, pipe = false, checkIdempotent = false, idempotentFrames, audioSnapshot, onProgress}) {
+ * captures over a clear page and encodes alpha; `scale` multiplies the output size (device scale factor). */
+export async function renderMedia({serveUrl, composition, outputLocation, inputProps = {}, codec, audioCodec, crf, gifFps, transparent = false, scale = 1, frames, frameRange, concurrency = 1, pipe = false, checkIdempotent = false, idempotentFrames, audioSnapshot, onProgress}) {
   if (audioSnapshot !== undefined && !preparedSnapshots.has(audioSnapshot)) throw new Error('Audio snapshots must be prepared through the snapshot CLI.');
   if (frames && (!frames.length || frames.some(frame => !Number.isInteger(frame) || frame < 0))) throw new Error('frames must be a non-empty list of non-negative integers.');
   if (frames && frameRange) throw new Error('frames and frameRange cannot be combined.');
@@ -388,12 +473,16 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error('concurrency must be a positive integer.');
   if (!(scale > 0)) throw new Error('scale must be a positive number.');
   if (!outputLocation) throw new Error('outputLocation is required.');
+  if (frames) requireContactSheetFile(outputLocation);
   const format = frames ? null : outputFormat(outputLocation, {codec, audioCodec, transparent, crf, gifFps});
   if (format && !format.chunked && (concurrency > 1 || pipe)) { console.warn(`${format.container} output renders in one chunk; --concurrency and --pipe are ignored`); concurrency = 1; pipe = false; }
   // A sequence writes <folder>/<frame>.png (or the given %0Nd pattern) and refuses to overwrite the first frame.
   const sequencePattern = format?.sequence ? (outputLocation.endsWith('/') ? join(outputLocation, '%05d.png') : outputLocation) : null;
   const sequenceFile = frame => sequencePattern.replace(/%0(\d+)d/, (_, width) => String(frame).padStart(Number(width), '0'));
-  if (existsSync(resolve(sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation))) throw new Error(`Output already exists: ${sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation}`);
+  const firstOutput = sequencePattern ? sequenceFile(frameRange?.[0] ?? 0) : outputLocation;
+  if (existsSync(resolve(firstOutput))) {
+    throw frames || sequencePattern ? imageOutputExists(firstOutput) : new Error(`Output already exists: ${firstOutput}`);
+  }
   const url = new URL(serveUrl);
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('The local renderer accepts loopback serveUrl only.');
   const chrome = process.env.CHROME_PATH || [
@@ -421,11 +510,15 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       ? {status: 'NOT_VERIFIED', reason: 'Partial render does not analyze frames outside the selected range.'}
       : undefined;
     const wanted = frames ?? Array.from({length: to - from + 1}, (_, index) => from + index);
+    if (sequencePattern) {
+      const existing = wanted.find(frame => existsSync(resolve(sequenceFile(frame))));
+      if (existing !== undefined) throw imageOutputExists(sequenceFile(existing));
+    }
     const wantedSet = idempotentFrames && new Set(wanted);
     if (idempotentFrames?.some(frame => !wantedSet.has(frame))) throw new Error('idempotentFrames must be included in the rendered frames.');
     const probe = checkIdempotent ? [...new Set(idempotentFrames ?? [wanted[0], wanted[Math.floor(wanted.length / 2)], wanted.at(-1)])] : undefined;
     const metrics = {width: selected.width, height: selected.height, deviceScaleFactor: scale, mobile: false};
-    // The studio stylesheet paints the render page white; a transparent render clears that and Chrome's own default so captures keep alpha.
+    // The render stylesheet paints the render page white; a transparent render clears that and Chrome's own default so captures keep alpha.
     const prepare = async page => {
       await page.send('Emulation.setDeviceMetricsOverride', metrics);
       if (!transparent) return;
@@ -440,7 +533,7 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
       const shots = [];
       for (const pass of [0, 1]) for (const [index, frame] of probe.entries()) {
         const hints = await renderFrame(page, id, frame, inputProps);
-        const png = hints.skip ? Buffer.alloc(0) : await capture(page, hints);
+        const png = hints.skip ? Buffer.alloc(0) : await capture(page, hints, selected);
         if (pass === 0) shots.push(png);
         else if (!png.equals(shots[index])) throw new Error(`frame_not_idempotent: frame ${frame} produced different PNG bytes on a second capture.`);
       }
@@ -484,37 +577,25 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
     const sizes = new Set(results.map(item => item.frameSize));
     if (sizes.size > 1) throw new Error(`Composition error: chunks capture different sizes (${[...sizes].join(', ')}); Experimental.Clipper must clip every rendered frame to one size.`);
     const segments = mergeSegments(results.map(item => item.segments));
-    const dense = frames || audioSnapshot ? null : sfxFault(segments.filter(({clip}) => clip.startFrame > 0).map(({first}) => first), selected.fps);
-    if (dense) throw new Error(`Composition error: ${dense}`);
-    // Sounds the engine derived from motion: each plays its whole file, panned, and yields to any authored effect within half a second.
+    if (sequencePattern && externalProject(project)) {
+      // Stills skip the mixer, so check their local audio sources before publishing PNGs.
+      const sources = new Set(segments.map(({clip}) => clip.src));
+      for (const src of sources) if (src.startsWith('/')) resolveRenderPublicMedia(src);
+    }
+    const lastFrame = selected.durationInFrames - 1;
+    const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames, lastFrame, includesLastFrame: wanted.includes(lastFrame)});
+    const textClips = findings.filter(textClip);
     if (!frames) {
-      // Motion sounds come from the whole frame sequence on one page, so the first page walks the other chunks' frames without capturing.
+      // Motion probes are collected on one page, so the first page walks the other chunks' frames without capturing.
       for (const frame of wanted.slice(chunks[0].end - from + 1)) await renderFrame(lead, id, frame, inputProps);
-      const derived = audioSnapshot ? [] : await lead.evaluate(`window.__FRAMEFORGE__.soundClips(${selected.fps})`) ?? [];
-      const authored = segments.filter(({clip}) => clip.startFrame > 0).map(({first}) => first);
-      const lengths = new Map();
-      // Silent outputs retain motion evidence but do not need audio files or duration probes.
-      for (const clip of format.audio === 'none' ? [] : derived) {
-        if (authored.some(first => Math.abs(first - clip.startFrame) < selected.fps / 2)) continue;
-        const engineFile = resolve(join(project, 'public'), '.' + decodeURIComponent(clip.src));
-        rejectSharedAudio(project, engineFile);
-        const file = projectPublicMedia(project, clip.src) || engineFile;
-        if (!existsSync(file)) throw new Error(`MotionSound src must name a file under public/: ${clip.src}`);
-        if (!lengths.has(file)) lengths.set(file, probeMotionSoundDuration(file));
-        const last = Math.min(to, clip.startFrame + Math.ceil(lengths.get(file) * selected.fps) - 1);
-        if (last < clip.startFrame) continue;
-        segments.push({clip: {key: clip.key, src: clip.src, volume: clip.volume, trimBefore: 0, startFrame: clip.startFrame}, first: clip.startFrame, last, pan: clip.pan});
-      }
       // Motion dump for scripts/seam-check.mjs: every probe sample of the whole sequence, written next to the output (inside a sequence folder).
       await mkdir(outDir, {recursive: true});
-      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], sounds: derived, ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
-      if (derived.length) console.log(JSON.stringify({motionSounds: derived.map(clip => ({frame: clip.startFrame, role: clip.role, intensity: Math.round(clip.intensity * 100) / 100, pan: clip.pan, file: clip.src.split('/').pop()}))}));
+      await writeFile(sequencePattern ? join(outDir, 'motion.json') : `${resolve(outputLocation)}.motion.json`, JSON.stringify({composition: id, fps: selected.fps, from, to, samples: await lead.evaluate('window.__FRAMEFORGE__.motion()') ?? [], audit: textClips, audioExpected: !!format && format.audio !== 'none' && (!!audioSnapshot || segments.length > 0), ...(audioContext ? {audioContext} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})}));
     }
-    const findings = persistentFindings(audit, {fps: selected.fps, total: wanted.length, sheet: !!frames});
     if (findings.length) console.log(JSON.stringify({audit: findings}));
-    if (findings.length && strictAudit) throw new Error(`Layout audit: ${findings.length} finding(s); first: ${findings[0].message ?? findings[0].text}`);
     await mkdir(outDir, {recursive: true});
     const staging = await mkdtemp(join(outDir, '.frameforge-'));
+    let audioMaster;
     try {
       // Staged under the output's own name: an HLS playlist lists its segments by that name, and every staged file is published beside it.
       const staged = join(staging, basename(outputLocation));
@@ -529,20 +610,28 @@ export async function renderMedia({serveUrl, composition, outputLocation, inputP
         for (const [index, frame] of wanted.entries()) await copyFile(join(results[0].scratch, `${String(index).padStart(8, '0')}.png`), resolve(sequenceFile(frame)), constants.COPYFILE_EXCL);
       } else if (!chunked) {
         const video = ['-framerate', String(fps), '-i', join(results[0].scratch, '%08d.png')];
-        await run(ffmpegPath(), audioSnapshot ? encodeSnapshotArgs(video, [...encode(count), ...hls], fps, count, audioSnapshot, staged, from, AUDIO[format.audio]) : encodeArgs(video, [...encode(count), ...hls], fps, count, mixed, staged, from, AUDIO[format.audio]), audioSnapshot?.fd);
+        // The PNG sequence already ends at count. A frame cap can stop the audio encoder before its final packet.
+        const args = [...encode(audioSnapshot || !mixed.length ? count : undefined), ...hls];
+        if (audioSnapshot) await run(ffmpegPath(), encodeSnapshotArgs(video, args, fps, count, audioSnapshot, staged, from, AUDIO[format.audio]), audioSnapshot.fd);
+        else audioMaster = await encodeMixed(video, args, fps, count, mixed, staged, from, AUDIO[format.audio]);
       } else {
         // Chunks share codec settings, so the concat demuxer joins them without re-encoding; audio is mixed once over the whole range.
         const listFile = join(directory, 'chunks.txt');
         await writeFile(listFile, results.map(item => `file '${item.video}'\n`).join(''));
         const video = results.length === 1 ? ['-i', results[0].video] : ['-f', 'concat', '-safe', '0', '-i', listFile];
-        await run(ffmpegPath(), audioSnapshot ? encodeSnapshotArgs(video, ['-c:v', 'copy', ...format.mux], fps, count, audioSnapshot, staged, from, AUDIO[format.audio]) : encodeArgs(video, ['-c:v', 'copy', ...format.mux], fps, count, mixed, staged, from, AUDIO[format.audio]), audioSnapshot?.fd);
+        const args = ['-c:v', 'copy', ...format.mux];
+        if (audioSnapshot) await run(ffmpegPath(), encodeSnapshotArgs(video, args, fps, count, audioSnapshot, staged, from, AUDIO[format.audio]), audioSnapshot.fd);
+        else audioMaster = await encodeMixed(video, args, fps, count, mixed, staged, from, AUDIO[format.audio]);
       }
       if (audioSnapshot && snapshotDigest(audioSnapshot.fd) !== audioSnapshot.sha256) throw new Error('Audio snapshot changed during encoding.');
       // Same-filesystem hard links publish complete files atomically and refuse overwrite; HLS segments land before the playlist that names them.
       if (!sequencePattern) for (const file of (await readdir(staging)).sort((a, b) => Number(a === basename(staged)) - Number(b === basename(staged)))) await link(join(staging, file), join(outDir, file));
+    } catch (error) {
+      if ((frames || sequencePattern) && error.code === 'EEXIST') throw imageOutputExists(error.dest ?? firstOutput);
+      throw error;
     } finally { await rm(staging, {recursive: true, force: true}); }
     const identicalFrames = results.reduce((sum, item) => sum + item.identical, 0);
-    return {outputLocation: resolve(sequencePattern ?? outputLocation), composition: selected, frames: wanted.length, chunks: chunks.length, identicalFrames, identicalShare: Math.round(identicalFrames / wanted.length * 1000) / 1000, ...(format ? {format: {container: format.container, codec: format.codec, pixFmt: format.pixFmt, audio: format.audio, width: size.width, height: size.height}} : {}), auditFindings: findings.length, ...(audioContext ? {audioContext} : {}), ...(checkIdempotent ? {idempotent: true, idempotentFrames: probe} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, composition: audioSnapshot.composition, fps: audioSnapshot.fps, durationInFrames: audioSnapshot.durationInFrames, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})};
+    return {outputLocation: resolve(sequencePattern ?? outputLocation), composition: selected, frames: wanted.length, chunks: chunks.length, identicalFrames, identicalShare: Math.round(identicalFrames / wanted.length * 1000) / 1000, ...(format ? {format: {container: format.container, codec: format.codec, pixFmt: format.pixFmt, audio: format.audio, width: size.width, height: size.height}} : {}), auditFindings: findings.length, ...(audioContext ? {audioContext} : {}), ...(audioMaster ? {audioMaster} : {}), ...(checkIdempotent ? {idempotent: true, idempotentFrames: probe} : {}), ...(audioSnapshot ? {audioSnapshot: {source: audioSnapshot.source, sha256: audioSnapshot.sha256, composition: audioSnapshot.composition, fps: audioSnapshot.fps, durationInFrames: audioSnapshot.durationInFrames, from, to, semanticMatch: 'NOT_VERIFIED'}} : {})};
   } finally {
     for (const encoder of encoders) encoder.kill();
     await Promise.all(pages.map(page => page.close()));
@@ -567,7 +656,7 @@ async function main() {
       options[arg] = value;
     }
     else if (['--frames', '--concurrency', '--frame-range', '--codec', '--audio-codec', '--crf', '--scale', '--gif-fps'].includes(arg)) options[arg] = process.argv[++index];
-    else if (['--pipe', '--check-idempotent', '--transparent', '--muted', '--strict-audit'].includes(arg)) options[arg] = true;
+    else if (['--pipe', '--check-idempotent', '--transparent', '--muted'].includes(arg)) options[arg] = true;
     else positional.push(arg);
   }
   const frames = options['--frames']?.split(',').map(Number);
@@ -577,15 +666,16 @@ async function main() {
   if (entry === '--help') {
     console.log(`npm run render -- [entry.tsx] [composition-id] [output] [input-props-json] [--frames 30,120,240] [--frame-range 0-299] [--concurrency 3] [--pipe] [--check-idempotent] [--idempotent-frames 0,30,120]
                  [--audio-snapshot project-relative.wav --audio-snapshot-manifest project-relative.json]
-                 [--codec h264|vp9|prores|gif|png] [--audio-codec aac|opus|pcm|none] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N] [--strict-audit]
-Requires local Chrome and FFmpeg. calculateMetadata runs before encoding. <Audio> and <Video> sound from public/ or a downloaded https:// URL is mixed in (volume, trim, playbackRate via atempo, pan for motion sounds); Video frames come from ffmpeg extraction.
+                 [--codec h264|vp9|prores|gif|png] [--audio-codec aac|opus|pcm|none] [--muted] [--crf N] [--transparent] [--scale S] [--gif-fps N]
+Requires local Chrome and FFmpeg. calculateMetadata runs before encoding. <Audio> and <Video> sound from public/ or a downloaded https:// URL is mixed in (volume, trim, playbackRate via atempo); Video frames come from ffmpeg extraction.
 Output format by extension: .mp4 h264 + aac (default), .webm vp9 (libvpx-vp9, -b:v 0 -crf 32) + opus, .mov prores_ks 4444 + pcm_s16le, .gif (palettegen/paletteuse, --gif-fps caps the rate, no sound), .m3u8 HLS (h264 + aac in 4 s .ts segments named <name>_%03d.ts beside the playlist, one chunk, no --transparent), a PNG sequence when the output ends with / or holds %05d (numbered by frame, nothing encoded). --codec overrides the codec, --audio-codec the sound codec (--muted skips the mix), --crf the quality.
 --transparent renders over a clear page and keeps alpha (webm yuva420p, mov yuva444p10le, gif palette, png rgba; an error for h264). --scale S multiplies the output size (device scale factor; width and height must stay integers, even for h264 and vp9).
 --frames writes a PNG contact sheet of those frames instead of a video. --frame-range renders an inclusive range; --concurrency N splits it across N Chromes (chunks of at least 2 s; gif, m3u8 and PNG sequences render in one chunk); --pipe streams frames to ffmpeg instead of writing PNGs; --check-idempotent compares two captures of the first, middle and last output frames. --idempotent-frames selects output frames to check instead and requires --check-idempotent. The result lists the tested frames; untested frames are not checked.
 --audio-snapshot and --audio-snapshot-manifest use a project-local PCM WAV full mix in a partial --frame-range; they require audio output and disable automatic asset generation. The source's semantic match to the current composition is not verified.
-Every render prints {"audit": [...]} once with the layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) seen for 0.3 s or more (text outside the safe area for 0.3 s in one run), and corner_hud for small text in a frame corner over more than half the frames (opt in with data-hud="allow"); --strict-audit turns them into a failure. A video render also writes <output>.motion.json for seam-check. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
+Render audits unmarked text clips as FAIL, and marked clips and persistent layout findings as INFO in {"audit": [...]}. Layout findings (text outside the 5% safe area, overlapping text, low contrast, small labels, a data-subject element cropped by the frame or covering text) have a threshold of 0.3 s (one run for text outside the safe area). A corner_hud must be present for more than half the frames (mark an intended HUD with data-hud="allow"). A video render writes <output>.motion.json for seam-check and text-clip reporting. FRAMEFORGE_PORT changes the Vite port (default 4318).`);
     return;
   }
+  if (frames) requireContactSheetFile(output);
   const inputProps = JSON.parse(propsJson);
   if (!inputProps || typeof inputProps !== 'object' || Array.isArray(inputProps)) throw new Error('input-props-json must be a JSON object.');
   const frameRange = options['--frame-range']?.split('-').map(Number);
@@ -628,11 +718,6 @@ Every render prints {"audit": [...]} once with the layout findings (text outside
       audioSnapshot = prepareAudioSnapshot(process.env.FRAMEFORGE_PROJECT || process.cwd(), options['--audio-snapshot'], options['--audio-snapshot-manifest'], scratch, id, frameRange, scratchState);
       process.env.FRAMEFORGE_SNAPSHOT_NO_GENERATE = '1';
     } else {
-      // Generated audio is not committed; build this composition's score first so the mix never misses a file.
-      const spec = [join(dirname(process.env.VIDEO_ENTRY), 'audio.json')].find(existsSync);
-      if (spec && spawnSync('python3', [join(project, 'scripts', 'assets', 'score.py'), spec], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Audio generation failed for ${spec}`);
-      const narration = [join(dirname(process.env.VIDEO_ENTRY), 'narration.json')].find(existsSync);
-      if (narration && spawnSync('python3', [join(project, 'scripts', 'assets', 'voice.py'), narration], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Voice generation failed for ${narration}`);
       const art = join(dirname(process.env.VIDEO_ENTRY), 'assets.json');
       if (existsSync(art) && spawnSync('python3', [join(project, 'scripts', 'assets', 'art.py'), art], {cwd: project, stdio: 'inherit'}).status !== 0) throw new Error(`Asset resolution failed for ${art}`);
     }
@@ -643,7 +728,7 @@ Every render prints {"audit": [...]} once with the layout findings (text outside
     const began = performance.now();
     await server.listen();
     const result = await renderMedia({serveUrl: `http://127.0.0.1:${port}`, composition: id, outputLocation: output, inputProps, frames, frameRange, concurrency, pipe: !!options['--pipe'], checkIdempotent: !!options['--check-idempotent'], idempotentFrames, audioSnapshot,
-      codec: options['--codec'], audioCodec: options['--muted'] ? 'none' : options['--audio-codec'], crf: numberOr('--crf', undefined), gifFps: numberOr('--gif-fps', undefined), scale: numberOr('--scale', 1), transparent: !!options['--transparent'], strictAudit: !!options['--strict-audit'], onProgress: ({renderedFrames, totalFrames}) => {
+      codec: options['--codec'], audioCodec: options['--muted'] ? 'none' : options['--audio-codec'], crf: numberOr('--crf', undefined), gifFps: numberOr('--gif-fps', undefined), scale: numberOr('--scale', 1), transparent: !!options['--transparent'], onProgress: ({renderedFrames, totalFrames}) => {
       if (renderedFrames % 30 === 0 || renderedFrames === totalFrames) console.log(`${renderedFrames}/${totalFrames} frames`);
     }});
     console.log(JSON.stringify({...result, seconds: (performance.now() - began) / 1000}, null, 2));
@@ -655,4 +740,4 @@ Every render prints {"audit": [...]} once with the layout findings (text outside
     }
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => {console.error(error.message); process.exitCode = 1;});
+if (process.argv[1] && sameEntity(process.argv[1], fileURLToPath(import.meta.url))) main().catch(error => {console.error(error.message); process.exitCode = 1;});

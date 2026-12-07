@@ -6,12 +6,12 @@
 
 ## 1. 필요한 프로그램 설치
 
-Node.js 24 이상, Git, FFmpeg(ffprobe 포함), Python 3와 numpy, Chrome이 필요합니다.
+Node.js 24 이상, Git, FFmpeg(ffprobe 포함), Python 3, Chrome이 필요합니다.
 
 ### macOS (Homebrew)
 
 ```sh
-brew install node@24 git ffmpeg python numpy
+brew install node@24 git ffmpeg python
 brew install --cask google-chrome
 ```
 
@@ -23,7 +23,7 @@ Ubuntu 기본 저장소의 Node는 24보다 오래되었으므로 NodeSource 저
 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-sudo apt install -y nodejs git ffmpeg python3 python3-numpy chromium-browser
+sudo apt install -y nodejs git ffmpeg python3 chromium-browser
 ```
 
 Chrome을 쓰려면 Google의 `.deb`를 설치합니다. 이때 실행 파일이 렌더러의 기본 목록(`/usr/bin/chromium`, `/usr/bin/chromium-browser`, `/usr/bin/google-chrome`)에 없으면 `export CHROME_PATH=$(command -v google-chrome-stable)`처럼 지정합니다. Ubuntu 절차는 이 문서를 쓸 때 실행해 보지 않았습니다.
@@ -32,7 +32,6 @@ Chrome을 쓰려면 Google의 `.deb`를 설치합니다. 이때 실행 파일이
 
 ```powershell
 winget install OpenJS.NodeJS.LTS Git.Git Gyan.FFmpeg Python.Python.3.13 Google.Chrome
-py -m pip install numpy
 ```
 
 Windows에서는 확인하지 않았습니다. 알려진 차이가 셋 있습니다. 렌더러의 기본 Chrome 목록에 Windows 경로가 없어 `CHROME_PATH`가 필요합니다(`$env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"`). npm 스크립트가 `python3`를 부르므로 그 이름으로 Python이 실행되어야 합니다. `npm run skill:install`은 심볼릭 링크를 만들므로 개발자 모드나 관리자 권한이 필요합니다. 막히면 WSL2의 Ubuntu에서 위 Ubuntu 절차를 따르는 편이 안전합니다.
@@ -43,7 +42,6 @@ Windows에서는 확인하지 않았습니다. 알려진 차이가 셋 있습니
 node -v
 ffmpeg -version | head -1
 ffprobe -version | head -1
-python3 -c "import numpy; print(numpy.__version__)"
 ```
 
 기대 출력:
@@ -52,7 +50,6 @@ python3 -c "import numpy; print(numpy.__version__)"
 v24.20.0
 ffmpeg version 7.1.1 Copyright (c) 2000-2025 the FFmpeg developers
 ffprobe version 7.1.1 Copyright (c) 2007-2025 the FFmpeg developers
-2.4.4
 ```
 
 Node가 v24보다 낮으면 렌더러가 Chrome에 붙지 못합니다.
@@ -73,7 +70,7 @@ npm test
 ℹ fail 0
 ```
 
-테스트 수는 버전마다 다릅니다. `fail 0`이면 됩니다.
+테스트 수는 버전마다 다릅니다. `fail 0`이면 됩니다. 기계 부하가 높거나 결과가 흔들리면 `npm run test:serial`로 직렬 실행합니다.
 
 ## 3. 첫 렌더
 
@@ -86,7 +83,6 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 기대 출력(줄임):
 
 ```text
-{"slug": "cafe-morning", "files": ["music.wav", ...]}
 30/90 frames
 60/90 frames
 90/90 frames
@@ -99,7 +95,7 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 }
 ```
 
-첫 줄은 음악과 효과음 생성 결과입니다. 처음 실행할 때는 생성에 몇 초 더 걸립니다. 파일을 확인합니다.
+파일을 확인합니다.
 
 ```sh
 ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=p=0 renders/cafe-morning.mp4
@@ -107,24 +103,11 @@ ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=
 
 ```text
 h264,1920,1080,90
-aac,142
 ```
 
 `Set CHROME_PATH to your installed Chrome/Chromium executable.`이 나오면 Chrome 경로를 `CHROME_PATH`로 지정하고 다시 실행합니다. `Output already exists`가 나오면 출력 파일 이름을 바꿉니다.
 
-## 4. 스튜디오 열기
-
-```sh
-VIDEO_ENTRY=examples/samples/index.tsx npm run dev
-```
-
-브라우저에서 http://127.0.0.1:4317 을 엽니다. 왼쪽 목록에서 작품을 고르고 재생합니다. 오른쪽 탭은 기획, 과정, 조정, 출력입니다. 출력 탭에서 렌더를 요청하면 결과가 `renders/studio/<slug>/`에 생깁니다. 끌 때는 터미널에서 Ctrl+C를 누릅니다.
-
-`Port 4317 is already in use`가 나오면 다른 스튜디오가 이미 떠 있는 것입니다. 그 창을 쓰거나 `npm run dev -- --port 4330`으로 띄우고 http://127.0.0.1:4330 을 엽니다.
-
-탭별 설명은 [reference/studio.md](reference/studio.md)에 있습니다.
-
-## 5. 템플릿으로 작품 만들기
+## 4. 템플릿으로 작품 만들기
 
 엔진 저장소를 건드리지 않도록 밖 폴더에 프로젝트를 만듭니다.
 
@@ -149,17 +132,11 @@ frameforge new demo-spot
 | `prompt.md` | 기획. 먼저 씁니다. 목적 한 문장, 색 넷, 글꼴 둘, 장면표 |
 | `Spot.tsx` | 프레임 함수. 화면과 움직임 |
 | `assets.tsx` | 직접 그린 그림(필요할 때) |
-| `audio.json` | 음악 분위기, 빠르기, 구간, 효과음 |
 | `entry.tsx` | 이 작품만 등록하는 진입 파일 |
 
-규칙은 [samples/rules.md](samples/rules.md), 쓰는 법은 [guides/motion-graphics.md](guides/motion-graphics.md)에 있습니다. 고치는 동안 스튜디오로 봅니다.
+규칙은 [samples/rules.md](samples/rules.md), 쓰는 법은 [guides/motion-graphics.md](guides/motion-graphics.md)에 있습니다.
 
-```sh
-frameforge score demo-spot
-frameforge studio
-```
-
-## 6. 렌더와 검사
+## 5. 렌더와 검사
 
 ```sh
 frameforge lint demo-spot
@@ -184,7 +161,7 @@ out.mp4 1920x1080 600f (hold 60)
 
 검사 도구 설명은 [reference/quality-checks.md](reference/quality-checks.md)에 있습니다.
 
-## 7. 지우기
+## 6. 지우기
 
 전체 순서와 확인 명령은 [uninstall.md](uninstall.md)에 있습니다. 이 문서대로만 설치했다면 아래로 끝납니다.
 

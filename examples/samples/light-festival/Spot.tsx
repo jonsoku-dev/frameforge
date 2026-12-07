@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AbsoluteFill, Audio, Easing, Sequence, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Camera, FestivalMap, MAP_EDGES, MAP_NODES, Music, Sparkle, Ticket} from './assets';
 
 const W = 1920;
@@ -38,7 +38,7 @@ function Glyphs({text, frame, at, size, color, stagger = 3}: {text: string; fram
   return <span style={{display: 'flex', color, fontFamily: display, fontSize: size, fontWeight: 400, lineHeight: 1, letterSpacing: '-0.02em', whiteSpace: 'nowrap'}}>
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.2em', paddingTop: '0.1em', paddingBottom: '0.1em', marginTop: '-0.1em', marginBottom: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.2em', paddingTop: '0.1em', paddingBottom: '0.1em', marginTop: '-0.1em', marginBottom: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? '\u00A0' : glyph}</span>
       </span>;
     })}
@@ -213,14 +213,5 @@ export function LightFestivalSpot() {
     {frame >= AT.cta && frame < AT.name + 30 ? <Cta frame={frame} /> : null}
     {frame >= AT.name ? <Lockup frame={frame} /> : null}
 
-    <Audio src="/audio/generated/light-festival/music.wav" volume={0.9} />
-    <Sequence from={180} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={240} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={360} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={660} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={780} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
-    <Sequence from={1260} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={1500} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/pop.wav" volume={0.6} /></Sequence>
-    <Sequence from={1650} durationInFrames={30} layout="none"><Audio src="/audio/generated/light-festival/whoosh.wav" volume={0.6} /></Sequence>
   </AbsoluteFill>;
 }

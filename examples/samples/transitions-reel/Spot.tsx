@@ -1,6 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react';
 import type {TransitionTiming} from '@/packages/transitions';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {TransitionSeries, clockWipe, fade, iris, linearTiming, slide, springTiming, wipe} from '@/packages/transitions';
 import {Bridge, Tower, Volcano, type Asset} from './assets';
 
@@ -42,7 +42,7 @@ function Glyphs({text, frame, at, size, color, stagger = 2}: {text: string; fram
   return <span style={{display: 'flex', color, fontFamily: display, fontSize: size, lineHeight: 1, letterSpacing: '-0.02em'}}>
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -54,7 +54,7 @@ function Title({frame}: {frame: number}) {
   return <AbsoluteFill style={{background: ink, ...center, flexDirection: 'column', gap: 48}}>
     <Glyphs text="하루길" frame={frame} at={14} size={260} color={paper} stagger={4} />
     <div style={{width: 720, height: 20, background: accent, transform: `scaleX(${bar})`}} />
-    <div style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: span(frame, 74, 20)}}>네 도시, 하루 한 장의 여행</div>
+    <div data-clip={frame >= AT.seoul ? 'allow' : undefined} style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: span(frame, 74, 20)}}>네 도시, 하루 한 장의 여행</div>
   </AbsoluteFill>;
 }
 
@@ -100,9 +100,6 @@ function Name({frame}: {frame: number}) {
 export function TransitionsReel() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/transitions-reel/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/transitions-reel/pop.wav" role="land" families={['shape']} quiet={[120, 480]} />
-    <MotionSound src="/audio/generated/transitions-reel/whoosh.wav" role="move" families={['wipe']} quiet={[120, 480]} />
     <MotionProbe id="fade" value={progressAt(TIMING.fade, frame, 0)} family="wipe" axis="progress" />
     <MotionProbe id="slide" value={progressAt(TIMING.slide, frame, AT.seoul)} family="wipe" axis="progress" />
     <MotionProbe id="wipe" value={progressAt(TIMING.wipe, frame, AT.busan)} family="wipe" axis="progress" />

@@ -20,14 +20,14 @@
 결론 셋.
 1. 에셋은 **파일**이다. 디자이너는 벡터 도구에서 레이어 단위로 그리고, 애니메이션 도구는 가져온다. 코드로 그리는 것은 도형 수준(Motion Canvas `Path`, Manim 기본 도형)에서만 한다.
 2. 일관성은 **선 시스템**에서 온다. 좋은 아이콘 세트의 공통점은 그리드·선 굵기·모서리 규칙 하나다.
-3. 약한 모델에게 그리게 하지 말고 **고르고 파라미터를 주게** 해야 한다. 효과음과 같은 구조: 의도 → 소스 해결(생성 → CC0 라이브러리 → 내장 키트) → 조건화(정규화·재색) → 매니페스트.
+3. 약한 모델에게 그리게 하지 말고 **고르고 파라미터를 주게** 해야 한다. 의도 → 소스 해결(생성 → CC0 라이브러리 → 내장 키트) → 조건화(정규화·재색) → 매니페스트.
 
 ## 2. Frameforge에 들이는 것
 
 2026-10-20에 넷 모두 들어왔다. 실제 구현과 다른 점은 각 항목 끝에 적었다.
 
 1. **모티프 키트 `src/assets/`**: 강한 모델이 한 번 그린 파라미터 에셋 라이브러리(컵, 카드, 폰, 노트북, 핀, 시계, 달력, 종, 하트, 별, 동전, 동전 탑, 막대 차트, 선 차트, 지도 경로, 문, 말풍선, 봉투, 재생 버튼, 배지, 트로피, 잎, 해, 구름, 스쿠터, 가방, 탑, 다리, 산 등). 모든 에셋이 같은 400 그리드·선 굵기·모서리 상수를 받고(`stroke`, `radius`, `ink`, `accent`, `soft`), `draw`(그려지기)와 `parts`(조립 순서)로 등장한다. 약한 모델은 `import {Cup} from '@/assets'`만 하면 된다. 구현: 44종(`src/assets/catalog.ts`). 지도 경로는 없고 `Pin`이 있다.
-2. **에셋 해결 사슬 `scripts/assets/art.py` + `assets.json`**: 효과음과 같은 계약. `{name, intent, source}` → Recraft 벡터 생성(`RECRAFT_API_KEY`) → Openverse CC0 SVG(위키미디어 커먼즈) → 키트 매핑. 가져온 SVG는 정리(스크립트·외부 참조·`foreignObject` 제거, viewBox 정규화, 색을 작품 팔레트로 재매핑)해 `public/assets/generated/<slug>/<name>.svg`에 두고 `assets.json` 매니페스트와 `CREDITS.md`를 쓴다. 코어 `<Art slug name draw />`가 인라인으로 그려 draw-in과 재색이 된다. 구현: 순서는 `host`(호스트 에이전트가 둔 파일) → `image-command`(`FRAMEFORGE_IMAGE_COMMAND`) → `generate` → `library` → `kit`이고, 컴포넌트는 `<Art src="/assets/generated/<slug>/<name>.svg" size draw ink accent soft paper />`다.
+2. **에셋 해결 사슬 `scripts/assets/art.py` + `assets.json`**: `{name, intent, source}` → Recraft 벡터 생성(`RECRAFT_API_KEY`) → Openverse CC0 SVG(위키미디어 커먼즈) → 키트 매핑. 가져온 SVG는 정리(스크립트·외부 참조·`foreignObject` 제거, viewBox 정규화, 색을 작품 팔레트로 재매핑)해 `public/assets/generated/<slug>/<name>.svg`에 두고 `assets.json` 매니페스트와 `CREDITS.md`를 쓴다. 코어 `<Art slug name draw />`가 인라인으로 그려 draw-in과 재색이 된다. 구현: 순서는 `host`(호스트 에이전트가 둔 파일) → `image-command`(`FRAMEFORGE_IMAGE_COMMAND`) → `generate` → `library` → `kit`이고, 컴포넌트는 `<Art src="/assets/generated/<slug>/<name>.svg" size draw ink accent soft paper />`다.
 3. **Lottie 어댑터 `<Lottie src frame />`**: lottie-web(MIT)의 `goToAndStop(frame, true)`로 프레임 결정적 재생. LottieFiles 무료 애니메이션은 Simple License(작품 페이지의 라이선스를 확인해 `prompt.md`에 적는다).
 4. **에셋 시트 검사**: 키트는 `src/assets/Sheet.tsx`의 `AssetSheet`로 그린다. 작품의 에셋만 한 장에 정지 상태로 렌더해 실루엣 테스트와 선 굵기를 눈으로 본다(`docs/guides/assets.md` 주 에셋 품질 기준).
 

@@ -169,7 +169,7 @@ export function collectVideos(): VideoClip[] {
 export const videoSourceFrame = (trimBefore: number, frame: number, playbackRate = 1): number => Math.floor(videoPosition(trimBefore, frame, playbackRate) + 1e-9); // the epsilon absorbs 0.29 × 100 = 28.999...
 /** The clip's position at local frame `frame`, in (fractional) composition frames of the file. */
 export const videoPosition = (trimBefore: number, frame: number, playbackRate = 1): number => trimBefore + frame * playbackRate;
-/** Seek target for the studio `<video>`: Chrome keeps currentTime to whole microseconds and shows the picture before an
+/** Seek target for a browser-hosted `<video>`: Chrome keeps currentTime to whole microseconds and shows the picture before an
  * exact frame boundary it rounds below, so aim 100 µs inside the frame (shorter than any real frame). */
 export const videoSeekTime = (sourceFrame: number, fps: number): number => sourceFrame / fps + 1e-4;
 /** The URL the renderer's frame server answers with that frame as a PNG. */
@@ -186,7 +186,7 @@ const fetchFrame = async (url: string): Promise<true> => {
   await response.arrayBuffer(); // an unread body holds its connection; six large frames would stall every later request
   return true;
 };
-/** A frame-accurate video: a seeked `<video>` in the studio, an ffmpeg-extracted PNG in `<Img>` while rendering. Its sound plays as an `<Audio>` clip. */
+/** A frame-accurate video: a seeked `<video>` in a browser host, an ffmpeg-extracted PNG in `<Img>` while rendering. Its sound plays as an `<Audio>` clip. */
 export function Video(props: VideoProps): React.ReactElement | null {
   const frame = useCurrentFrame(), {fps} = useVideoConfig(), {origin, rate, frozen} = useTimelinePosition();
   for (const name of ['loop', 'startFrom', 'endAt'] as const) if (name in props) throw new Error(`Video ${name} is unsupported in FrameForge`);
@@ -230,7 +230,7 @@ function SeekedVideo({src, time, playbackRate, style, className, onError, timing
     else element.currentTime = time;
     return () => { element.removeEventListener('seeked', done); element.removeEventListener('error', failed); done(); };
   }, [src, time, playbackRate]);
-  // The element stays muted: the registered Audio clip carries the sound in the studio and the render.
+  // The element stays muted: the registered Audio clip carries the sound in playback and rendering.
   return <video ref={video} src={src} muted playsInline preload="auto" style={style} className={className} />;
 }
 export const OffthreadVideo = Video;
@@ -258,7 +258,7 @@ function ArtifactComponent({filename, content}: {filename: string; content: stri
   if (typeof filename !== 'string' || !ARTIFACT_FILENAME.test(filename) || filename.startsWith('/') || filename.split('/').some(part => part === '..' || part === '.' || part === '')) throw new Error(`Artifact filename ${JSON.stringify(filename)} must be a relative path of letters, digits and -!_.*'()/:&$@=;+,?`);
   if (content === ArtifactThumbnail) throw new Error('Artifact.Thumbnail is unsupported in FrameForge');
   if (typeof content !== 'string' && !(content instanceof Uint8Array)) throw new Error('Artifact content must be a string or Uint8Array');
-  // The studio has no output folder, so artifacts only register while rendering.
+  // Artifacts only register while rendering.
   if (getFrameforgeEnvironment().isRendering) mountedArtifacts.set(filename, typeof content === 'string' ? {filename, encoding: 'utf8', content} : {filename, encoding: 'base64', content: toBase64(content)});
   return null;
 }
@@ -275,7 +275,7 @@ const timed = (timing: TimingProps, child: React.ReactNode, size?: {width?: numb
   const needsSequence = Object.values(sequence).some(value => value !== undefined) || size?.width !== undefined || size?.height !== undefined;
   return needsSequence ? <Sequence layout="none" {...sequence} {...size}>{child}</Sequence> : <>{child}</>;
 };
-/** Groups clips onto one studio timeline row; it adds no DOM and only applies its timing props to its children. */
+/** Groups clips and applies timing props to its children without adding DOM. */
 export function Track({children, width, height, from, durationInFrames, trimBefore, playbackRate, freeze, hidden}: TimingProps & {children?: React.ReactNode; width?: number; height?: number}): React.ReactElement | null {
   return timed({from, durationInFrames, trimBefore, playbackRate, freeze, hidden}, children, {width, height});
 }
@@ -298,7 +298,7 @@ type PascalTag<T extends string> = T extends `h${infer N}` ? `H${N}` : Capitaliz
 type InteractiveElement<T extends Tag> = React.ForwardRefExoticComponent<Omit<React.ComponentPropsWithoutRef<T>, keyof ManagedProps> & ManagedProps & React.RefAttributes<Element>>;
 const elements = Object.fromEntries(TAGS.map(tag => [tag[0]!.toUpperCase() + tag.slice(1), forwardRef<Element, Record<string, unknown>>(function InteractiveElement(props, ref) { return managedElement(tag, props, ref); })])) as unknown as {[T in Tag as PascalTag<T>]: InteractiveElement<T>};
 type CreateOptions<P> = {Component: React.ComponentType<P>; schema?: Record<string, unknown>; componentName?: string; wrapInSequence?: boolean; layout?: 'none' | 'absolute-fill'};
-/** Wraps a component so it takes the timing and crop props; the studio controls in `schema` are carried, not shown. */
+/** Wraps a component so it takes the timing and crop props; it carries the optional `schema` metadata. */
 function create<P extends object>({Component, layout = 'none'}: CreateOptions<P>): React.FC<P & ManagedProps> {
   return function InteractiveComponent(props: P & ManagedProps) {
     const [managed, rest] = splitManaged(props as Record<string, unknown>);
@@ -307,7 +307,7 @@ function create<P extends object>({Component, layout = 'none'}: CreateOptions<P>
     return layout === 'absolute-fill' && !managed.hidden ? <Sequence {...managed}>{child}</Sequence> : timed(managed, child);
   };
 }
-/** Studio-editable elements. Outside the studio they are their plain element with the timing and crop props applied. */
+/** Elements with timing and crop props applied. */
 export const Interactive = {...elements, create, withSchema: create};
 
 /* ---------- HTML in canvas ---------- */
@@ -324,7 +324,7 @@ export type HtmlInCanvasProps = CropProps & {
 };
 /**
  * Lays its children out inside a canvas and paints them with the browser's drawElementImage, then `onPaint` or `effects`.
- * shortcut: the renderer's Chrome runs with --enable-blink-features=CanvasDrawElement, but a stock Chrome studio tab lacks drawElementImage and throws; preview needs the flag at chrome://flags/#canvas-draw-element
+ * shortcut: the renderer's Chrome runs with --enable-blink-features=CanvasDrawElement, but a stock Chrome tab lacks drawElementImage and throws; preview needs the flag at chrome://flags/#canvas-draw-element
  */
 function HtmlInCanvasComponent({width, height, children, onPaint, pixelDensity = 1, effects, style, className, cropLeft, cropRight, cropTop, cropBottom}: HtmlInCanvasProps): React.ReactElement {
   if (!isHtmlInCanvasSupported()) throw new Error(getHtmlInCanvasUnsupportedMessage());

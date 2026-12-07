@@ -41,3 +41,14 @@ test('audit persistence: a margin slam under 0.3 s per run is motion, a 0.3 s ru
   noteFinding(sheet, outside, 90);
   assert.equal(persistentFindings(sheet, {fps: 30, total: 3, sheet: true}).length, 1);
 });
+
+test('allowed clipping caps the displayed ranges and still reports the last frame', () => {
+  const audit = new Map();
+  const clip = {code: 'allowed_text_clipped', text: 'LABEL', side: 'left'};
+  for (const frame of [149, 0, 1, 3, 5, 7, 9, 11]) noteFinding(audit, clip, frame);
+  const [finding] = persistentFindings(audit, {fps: 30, total: 150, sheet: false, lastFrame: 149, includesLastFrame: true});
+  assert.equal(finding.message, '"LABEL" left: allowed clipping at frames 0-1, 3, 5, 7, 9 (7 ranges total); final frame 149: clipped');
+  assert.equal(finding.frames, 8);
+  assert.equal(finding.clippedAtLastFrame, true);
+  assert.ok(!('frameRanges' in finding), 'the message is the only range listing');
+});

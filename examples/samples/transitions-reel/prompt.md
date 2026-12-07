@@ -7,7 +7,6 @@
 ## Format
 
 - 1920×1080, 30 fps, 600 frames (20 s). Composition id `TransitionsReel`, entry `entry.tsx`, component `Spot.tsx`.
-- Sound: `audio.json` (mood `house`, 120 BPM, A minor). Music at root volume 0.9. Motion sound: `pop` on landmark landings (role `land`, family `shape`), `whoosh` on transition sweeps (role `move`, family `wipe`). Both declared with `<MotionSound>`, quiet on the music hits at 120 and 480.
 
 ## Palette (four colours, no others)
 
@@ -52,25 +51,13 @@ Each transition progress is reported with `<MotionProbe family="wipe" axis="prog
 - Title and lockup: per-glyph rise, then accent bar scaleX, then subline opacity.
 - Nothing moves after frame 530. The last 2 s hold still.
 
-## Audio cue list
-
-| Frames | Seconds | Cue |
-| --- | --- | --- |
-| 0 | 0.0 | Fade in, title (no sfx) |
-| 120 | 4.0 | Music hit. Slide begins. Seoul landmark lands at 128 (pop, motion-derived) |
-| 240 | 8.0 | Wipe sweeps (whoosh, motion-derived). Busan landmark lands at 248 |
-| 360 | 12.0 | Clock wipe. Jeju landmark lands at 368 |
-| 480 | 16.0 | Music hit. Iris opens on the lockup |
-
-Sections: 0–4 title (0.3), 4–12 seoul-busan (0.8), 12–16 jeju (0.75), 16–18 name (0.6), 18–20 hold (0.12). Every section starts on a bar line.
-
 ## Scene-by-scene check frames
 
 0, 8, 40, 100, 125, 150, 200, 250, 300, 350, 380, 420, 470, 500, 530, 580.
 
 ## References
 
-- `examples/samples/cafe-morning/Spot.tsx` for the `Glyphs` rise mask, `span`, `pop`, `MotionProbe`, and `MotionSound` wiring.
+- `examples/samples/cafe-morning/Spot.tsx` for the `Glyphs` rise mask, `span`, `pop`, `MotionProbe`,.
 - `examples/samples/_template` for the size table (headline ≥ 10% of the short side, labels ≥ 3.5%, hero ≥ 35%).
 - `tests/transitions.test.tsx` and `src/packages/transitions.tsx` for presentation and timing semantics.
 
@@ -80,7 +67,6 @@ Sections: 0–4 title (0.3), 4–12 seoul-busan (0.8), 12–16 jeju (0.75), 16�
 - No icon library. The three landmarks are drawn in `assets.tsx` with one stroke (`STROKE` 8 of a 400 viewBox, about 17 px at 840 px) and one radius (`RADIUS` 16), filled only in accent and soft. Contact sheet: `.scratch/samples/transitions-reel/assets-sheet.png`.
 - No glow, particles, frame borders, or gradients.
 - No Gothic A1, no `#06C755`, no Black Han Sans (used by cafe-morning).
-- No hand-placed `<Sequence><Audio/>` for anything with motion. Only the root music.
 
 ## Decisions to check
 

@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, Encircle, Generative, Highlight, MotionProbe, MotionSound, Sequence, Solid, Underline, aurora, googleFont, grainEffect, interpolate, spring, useCurrentFrame, vignetteEffect} from 'frameforge';
+import {AbsoluteFill, Easing, Encircle, Generative, Highlight, MotionProbe, Sequence, Solid, Underline, aurora, googleFont, grainEffect, interpolate, spring, useCurrentFrame, vignetteEffect} from 'frameforge';
 import {Wave} from '@/assets';
 
 // 물결 스튜디오 (fictional) ident: an aurora that evolves for the whole film, a flow field the wave turns into, a paper-wipe seam, a grained final card.
@@ -28,7 +28,7 @@ const STATEMENT_WAVE = 600;
 const MARK = 600;
 const PLATE_RADIUS = RADIUS * 3;
 
-/** Studio tune tab: the aurora's seed and two of its parameters, taken from the system's own schema so the ranges stay in one place. */
+/** The aurora's seed and two of its parameters, taken from the system's own schema so the ranges stay in one place. */
 export const variables = [
   {key: 'auroraSeed', type: 'string', label: '오로라 시드', default: 'mulgyeol', maxLength: 24, group: '배경', help: '같은 시드는 같은 그림을 그립니다'},
   ...aurora.schema.filter(entry => entry.key === 'bands' || entry.key === 'speed').map(entry => ({...entry, key: `aurora${entry.key[0]!.toUpperCase()}${entry.key.slice(1)}`, label: `오로라 ${entry.label}`, group: '배경'})),
@@ -51,7 +51,7 @@ function Glyphs({text, frame, at, size = SIZES.headline, color = ink, stagger = 
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Gothic A1 ink rises above the 1em line box, so the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.15em', paddingTop: '0.1em', marginTop: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.15em', paddingTop: '0.1em', marginTop: '-0.1em', paddingInline: '0.06em', marginInline: '-0.06em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -145,10 +145,6 @@ function Name({frame}: {frame: number}) {
 function GenerativeIdentSpot({auroraSeed = 'mulgyeol', auroraBands = 4, auroraSpeed = 0.06}: GenerativeIdentProps) {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/generative-ident/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/generative-ident/whoosh.wav" role="move" families={['wipe', 'card']} quiet={[AT.flow, AT.name]} />
-    <MotionSound src="/audio/generated/generative-ident/impact.wav" role="land" families={['shape', 'card']} quiet={[AT.flow, AT.name]} />
-    <MotionSound src="/audio/generated/generative-ident/stroke.wav" role="appear" families={['text']} quiet={[AT.flow, AT.name]} />
     <AbsoluteFill>
       {frame < AT.statement ? <Sky bands={auroraBands} speed={auroraSpeed} seed={auroraSeed} /> : null}
       {frame >= AT.flow && frame < AT.statement ? <Flow frame={frame} /> : null}

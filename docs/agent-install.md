@@ -6,7 +6,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 
 | 프롬프트 | 결과 |
 | --- | --- |
-| 설치하고 실행하기 | 클론, 의존성, 테스트, 첫 렌더, 스튜디오 URL |
+| 설치하고 실행하기 | 클론, 의존성, 테스트, 첫 렌더 |
 | 이 에이전트에 플러그인으로 설치하기 | 지금 쓰는 호스트에 플러그인이나 스킬 설치 |
 | 이 브리프로 첫 작품 만들기 | `examples/samples/<slug>/` 작품, 렌더, 검사 결과 |
 | 모두 지우기 | [uninstall.md](uninstall.md) 순서대로 제거하고 확인 |
@@ -16,7 +16,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### 설치하고 실행하기
 
 ```text
-<REPO_URL> 저장소를 클론하고, 저장소 루트의 AGENTS.md를 먼저 끝까지 읽어. 그다음 AGENTS.md의 "클론부터 첫 렌더와 스튜디오까지" 1~6단계를 순서대로 실행해. 각 단계의 성공 조건을 확인하고, 실패하면 AGENTS.md의 "실패했을 때" 표대로 고쳐서 다시 해. 끝나면 렌더한 MP4 경로, ffprobe 결과, 스튜디오 URL, 실행하지 못한 단계와 이유를 알려 줘.
+<REPO_URL> 저장소를 클론하고, 저장소 루트의 AGENTS.md를 먼저 끝까지 읽어. 그다음 AGENTS.md의 "클론부터 첫 렌더 확인까지" 1~5단계를 순서대로 실행해. 각 단계의 성공 조건을 확인하고, 실패하면 AGENTS.md의 "실패했을 때" 표대로 고쳐서 다시 해. 끝나면 렌더한 MP4 경로, ffprobe 결과, 실행하지 못한 단계와 이유를 알려 줘.
 ```
 
 ### 이 에이전트에 플러그인으로 설치하기
@@ -28,7 +28,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### 이 브리프로 첫 작품 만들기
 
 ```text
-<REPO_URL> 저장소의 AGENTS.md를 먼저 읽고, 설치가 안 되어 있으면 AGENTS.md 1~3단계를 먼저 해. 그다음 skills/frameforge-create/SKILL.md를 따라 아래 브리프로 새 작품을 examples/samples/<slug>/에 만들어. 렌더하고 skills/frameforge-check/SKILL.md의 검사를 돌린 뒤, 결과 MP4 경로와 각 검사의 통과 여부와 수치를 알려 줘.
+<REPO_URL> 저장소의 AGENTS.md를 먼저 읽고, 설치가 안 되어 있으면 AGENTS.md 1~3단계를 먼저 해. 그다음 skills/frameforge-create/SKILL.md를 따라 아래 브리프로 새 작품을 examples/samples/<slug>/에 만들어. 렌더하고 검사한 뒤, 결과 MP4 경로와 각 검사의 통과 여부와 수치를 알려 줘.
 
 브리프:
 <여기에 브리프를 적는다. 예: 20초, 1920×1080, 가상의 커피 구독 서비스 소개, 따뜻한 색, 마지막에 로고>
@@ -45,7 +45,7 @@ Claude Code, Codex, Cursor, Grok Build 같은 코딩 에이전트에게 아래 �
 ### Install and run
 
 ```text
-Clone <REPO_URL> and read AGENTS.md at the repository root in full before doing anything else. Then run steps 1 to 6 of "클론부터 첫 렌더와 스튜디오까지" in AGENTS.md in order. Check each step's success condition. If a step fails, fix it as the "실패했을 때" table in AGENTS.md says and retry. When you finish, report the rendered MP4 path, the ffprobe output, the studio URL, and any step you could not run and why.
+Clone <REPO_URL> and read AGENTS.md at the repository root in full before doing anything else. Then run steps 1 to 5 of "클론부터 첫 렌더 확인까지" in AGENTS.md in order. Check each step's success condition. If a step fails, fix it as the "실패했을 때" table in AGENTS.md says and retry. When you finish, report the rendered MP4 path, the ffprobe output, and any step you could not run and why.
 ```
 
 ### Install as a plugin in this agent
@@ -57,7 +57,7 @@ Read AGENTS.md in the <REPO_URL> repository first (clone it and run npm install 
 ### Make my first film from this brief
 
 ```text
-Read AGENTS.md in the <REPO_URL> repository first. If Frameforge is not installed yet, run steps 1 to 3 of AGENTS.md. Then follow skills/frameforge-create/SKILL.md to make a new film in examples/samples/<slug>/ from the brief below. Render it, run the checks in skills/frameforge-check/SKILL.md, and report the MP4 path and each check's result with its numbers.
+Read AGENTS.md in the <REPO_URL> repository first. If Frameforge is not installed yet, run steps 1 to 3 of AGENTS.md. Then follow skills/frameforge-create/SKILL.md to make a new film in examples/samples/<slug>/ from the brief below. Render it, run the checks, and report the MP4 path and each check's result with its numbers.
 
 Brief:
 <write the brief here, for example: 20 s, 1920x1080, an intro for a fictional coffee subscription, warm colours, logo at the end>
@@ -74,7 +74,7 @@ Read AGENTS.md and docs/uninstall.md in the <REPO_URL> repository first. Remove 
 ### インストールして実行する
 
 ```text
-<REPO_URL> をクローンし、作業を始める前にリポジトリ直下の AGENTS.md を最後まで読んでください。次に AGENTS.md の「클론부터 첫 렌더와 스튜디오까지」の手順 1〜6 を順番に実行してください。各手順の成功条件を確認し、失敗したら AGENTS.md の「실패했을 때」の表に従って直してからやり直してください。終わったら、レンダリングした MP4 のパス、ffprobe の出力、スタジオの URL、実行できなかった手順とその理由を報告してください。
+<REPO_URL> をクローンし、作業を始める前にリポジトリ直下の AGENTS.md を最後まで読んでください。次に AGENTS.md の「클론부터 첫 렌더 확인까지」の手順 1〜5 を順番に実行してください。各手順の成功条件を確認し、失敗したら AGENTS.md の「실패했을 때」の表に従って直してからやり直してください。終わったら、レンダリングした MP4 のパス、ffprobe の出力、実行できなかった手順とその理由を報告してください。
 ```
 
 ### このエージェントにプラグインとしてインストールする
@@ -86,7 +86,7 @@ Read AGENTS.md and docs/uninstall.md in the <REPO_URL> repository first. Remove 
 ### このブリーフで最初の作品を作る
 
 ```text
-まず <REPO_URL> リポジトリの AGENTS.md を読んでください。まだインストールしていなければ AGENTS.md の手順 1〜3 を先に行ってください。次に skills/frameforge-create/SKILL.md に従って、下のブリーフから examples/samples/<slug>/ に新しい作品を作ってください。レンダリングして skills/frameforge-check/SKILL.md のチェックを実行し、MP4 のパスと各チェックの結果と数値を報告してください。
+まず <REPO_URL> リポジトリの AGENTS.md を読んでください。まだインストールしていなければ AGENTS.md の手順 1〜3 を先に行ってください。次に skills/frameforge-create/SKILL.md に従って、下のブリーフから examples/samples/<slug>/ に新しい作品を作ってください。レンダリングして チェックを実行し、MP4 のパスと各チェックの結果と数値を報告してください。
 
 ブリーフ:
 <ここにブリーフを書く。例: 20 秒、1920×1080、架空のコーヒー定期便の紹介、暖色、最後にロゴ>

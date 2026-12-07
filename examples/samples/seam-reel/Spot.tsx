@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, Seam, googleFont, interpolate, nudge, useCurrentFrame, waterfallCut, waterfallEntry, type SeamSide} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, Seam, googleFont, interpolate, nudge, useCurrentFrame, waterfallCut, waterfallEntry, type SeamSide} from 'frameforge';
 import {Bag, BarChart, Book, Coin, CoinStack, Tag, Ticket, Wave} from '@/assets';
 
 // Six scenes, five seams, one current (leftward). The doctrine: skills/frameforge-best-practices/references/seams.md.
@@ -18,7 +18,6 @@ const center: CSSProperties = {display: 'flex', alignItems: 'center', justifyCon
 // Cut frames; every seam is 24 frames centred on its cut (12 out, 12 in). The still runs from 840.
 const AT = {hook: 0, cards: 90, detail: 240, sort: 390, bigger: 540, name: 690};
 const SEAM = 24;
-const HITS = [AT.cards, AT.detail, AT.sort, AT.bigger, AT.name];
 
 function span(frame: number, from: number, dur: number): number {
   return interpolate(frame, [from, from + dur], [0, 1], {...clamp, easing: Easing.bezier(0.16, 1, 0.3, 1)});
@@ -208,9 +207,6 @@ export function SeamReel() {
   // Seams nest: each one shows its `from` until its cut, then its `to`, which is the next seam. The waterfall at 390 is
   // built word by word inside Detail/Sort, so that cut is a plain swap of the inverseZoom seam's `from`.
   return <AbsoluteFill style={{background: ink, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/seam-reel/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/seam-reel/whoosh.wav" role="move" families={['camera', 'card', 'shape']} quiet={HITS} />
-    <MotionSound src="/audio/generated/seam-reel/thud.wav" role="land" families={['card', 'shape']} quiet={HITS} />
     <Seam at={AT.cards - SEAM / 2} duration={SEAM} id="s1" fromBackground={ink} toBackground={paper} from={<Hook frame={frame} />} to={
       <Seam at={AT.detail - SEAM / 2} duration={SEAM} technique="zoomThrough" id="s2" fromBackground={paper} toBackground={paper} from={<Cards frame={frame} />} to={
         <Seam at={AT.bigger - SEAM / 2} duration={SEAM} technique="inverseZoom" id="s4" fromBackground={paper} toBackground={accent} from={frame < AT.sort ? <Detail frame={frame} /> : <Sort frame={frame} />} to={

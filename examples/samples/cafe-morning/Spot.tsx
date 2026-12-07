@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {ClockCup, Cup, HeartCup, PinCup} from './assets';
 
 const display = googleFont('Black Han Sans', {weights: [400], fallback: 'sans-serif'});
@@ -31,7 +31,7 @@ function Glyphs({text, frame, at, size, color = ink, stagger = 2}: {text: string
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Black Han Sans ink reaches above the 1em line box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? '\u00A0' : glyph}</span>
       </span>;
     })}
@@ -102,7 +102,7 @@ function Name({frame}: {frame: number}) {
   const tag = span(frame, 512, 14);
   return <AbsoluteFill style={{background: ink, ...center, flexDirection: 'column', gap: 48}}>
     <MotionProbe id="name" value={(slide - 1) * 1200} family="card" axis="x" />
-    <div style={{fontFamily: display, fontSize: 360, lineHeight: 1.1, color: paper, transform: `translateX(${(slide - 1) * 1200}px)`}}>마루컵</div>
+    <div data-clip={slide < 1 ? 'allow' : undefined} style={{fontFamily: display, fontSize: 360, lineHeight: 1.1, color: paper, transform: `translateX(${(slide - 1) * 1200}px)`}}>마루컵</div>
     <div style={{width: 720, height: 24, background: accent, transform: `scaleX(${bar})`}} />
     <div style={{fontFamily: ui, fontWeight: 500, fontSize: 56, color: soft, opacity: tag}}>동네 카페 주문 · 가상 브랜드</div>
   </AbsoluteFill>;
@@ -111,11 +111,6 @@ function Name({frame}: {frame: number}) {
 export function CafeMorning() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: paper, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/cafe-morning/music.wav" volume={0.9} />
-    {/* No hand-placed effects: the engine derives them from the motion probes below; quiet = the music hits at 5.0 s and 12.5 s. */}
-    <MotionSound src="/audio/generated/cafe-morning/pop.wav" role="land" families={['card']} quiet={[150, 375]} />
-    <MotionSound src="/audio/generated/cafe-morning/whoosh.wav" role="move" families={['wipe', 'card']} quiet={[150, 375]} />
-    <MotionSound src="/audio/generated/cafe-morning/ding.wav" role="appear" families={['shape']} quiet={[150, 375]} />
     {frame < 150 ? <Hook frame={frame} /> : null}
     {frame >= 110 && frame < 375 ? <Cards frame={frame} /> : null}
     {frame >= 350 && frame < 480 ? <Promise frame={frame} /> : null}

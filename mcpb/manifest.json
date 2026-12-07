@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "frameforge",
   "display_name": "Frameforge",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "description": "Make deterministic motion-graphics and explainer videos with a local Frameforge engine.",
-  "long_description": "Drives a local Frameforge checkout: create films, write their code, generate music, render MP4s, contact sheets and stills (returned as images), run the quality checks and open the studio on 127.0.0.1. Needs a clone of the engine with npm ci, Chrome, ffmpeg and Python with numpy. Some assets and user code may access external sources.",
+  "long_description": "Drives a local Frameforge checkout: check prerequisites (doctor), install engine Node dependencies (setup), create films, write their code, render MP4s, contact sheets and stills (returned as images), and run the quality checks. Starts before npm ci; full rendering needs Chrome, ffmpeg and Python. Some assets and user code may access external sources.",
   "author": {
     "name": "Frameforge"
   },
@@ -32,7 +32,7 @@
     "engine_dir": {
       "type": "directory",
       "title": "Frameforge engine folder",
-      "description": "A clone of github.com/jonsoku-dev/frameforge where npm ci has run",
+      "description": "A clone of github.com/jonsoku-dev/frameforge (call doctor/setup if npm ci has not run yet)",
       "required": true
     },
     "project_dir": {
@@ -49,21 +49,23 @@
     }
   },
   "tools": [
+    {"name": "doctor", "description": "Check required and optional prerequisites and the active default project (read-only; Chrome is checked as an executable file without launching it)"},
+    {"name": "setup", "description": "Run npm ci in the engine folder to install Node dependencies (network)"},
     {"name": "project_init", "description": "Create a Frameforge project folder"},
-    {"name": "film_new", "description": "Create a film from the template"},
+    {"name": "film_new", "description": "Create a film from the generic template or a catalog style"},
     {"name": "film_list", "description": "List the project's films"},
-    {"name": "film_files", "description": "List, read or write files inside one film folder"},
-    {"name": "brief_check", "description": "Check a film's brief and intent ledger"},
+    {"name": "film_files", "description": "List, read, write or delete a single file inside one film folder"},
     {"name": "lint", "description": "Determinism lint"},
-    {"name": "score", "description": "Generate music and sound effects"},
+    {"name": "art", "description": "Resolve illustrations from assets.json into <project>/public/assets/generated/<slug>/"},
     {"name": "audio_snapshot_prepare", "description": "Create a manifest for an explicit project-local WAV (POSIX only)"},
     {"name": "render", "description": "Render a film or frame range to MP4"},
     {"name": "contact_sheet", "description": "Render frames into one PNG sheet, returned as an image"},
     {"name": "still", "description": "Render one frame, returned as an image"},
     {"name": "video_frames", "description": "Inspect sampled frames from a saved project MP4 (POSIX only)"},
-    {"name": "check", "description": "Frame, flash, seam, narration and brief checks on a render"},
-    {"name": "studio_start", "description": "Start the studio on 127.0.0.1"},
-    {"name": "studio_stop", "description": "Stop the studio"},
+    {"name": "media_info", "description": "Inspect stream metadata and audio volume/silence of a saved project MP4 (POSIX only; presence and loudness only, not mood or rhythm)"},
+    {"name": "check", "description": "Frame, flash, seam and expected audio checks on a render"},
+    {"name": "style_list", "description": "List Frameforge styles by catalog number"},
+    {"name": "style_get", "description": "Read a style definition, guide, kit example and sample paths"},
     {"name": "read_skill", "description": "Read Frameforge guidance by name"}
   ],
   "prompts": [

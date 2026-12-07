@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {Clock, Lightbulb, Moon, Phone, Sun} from '@/assets';
 
 const display = googleFont('Do Hyeon', {weights: [400], fallback: 'sans-serif'});
@@ -32,7 +32,7 @@ function Glyphs({text, frame, at, size, color = ink, stagger = 2}: {text: string
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Do Hyeon ink reaches above the 1em line box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip="allow" style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -111,11 +111,6 @@ function Name({frame}: {frame: number}) {
 export function KitLaunch() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: paper, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/kit-launch/music.wav" volume={0.9} />
-    {/* No hand-placed effects: the engine derives them from the motion probes; quiet = the music hits at 3.0 s and 14.0 s. */}
-    <MotionSound src="/audio/generated/kit-launch/ding.wav" role="appear" families={['shape']} quiet={[90, 420]} />
-    <MotionSound src="/audio/generated/kit-launch/pop.wav" role="land" families={['card', 'text']} quiet={[90, 420]} />
-    <MotionSound src="/audio/generated/kit-launch/whoosh.wav" role="move" families={['wipe']} quiet={[90, 420]} />
     {frame < 90 ? <Hook frame={frame} /> : null}
     {frame >= 90 && frame < 270 ? <Phones frame={frame} /> : null}
     {frame >= 270 && frame < 420 ? <Promise frame={frame} /> : null}

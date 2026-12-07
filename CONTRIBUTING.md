@@ -4,13 +4,12 @@ Frameforge에 기여해 주셔서 고맙습니다. 이 문서는 개발 환경, 
 
 ## 개발 환경
 
-개발에 필요한 프로그램은 [설치 요구 사항](docs/install.md#요구-사항)을 확인합니다.
+필요한 프로그램은 [설치 요구 사항](docs/install.md#요구-사항)과 같습니다. Node 24 이상, Chrome 또는 Chromium, FFmpeg와 ffprobe, Python 3입니다.
 
 ```sh
 git clone https://github.com/jonsoku-dev/frameforge.git
 cd frameforge
 npm ci
-npm run dev        # 스튜디오 http://127.0.0.1:4317
 ```
 
 경로별 설치와 확인은 [docs/install.md](docs/install.md)에 있습니다.
@@ -22,9 +21,9 @@ npm run dev        # 스튜디오 http://127.0.0.1:4317
 | 명령 | 확인하는 것 |
 | --- | --- |
 | `npx tsc --noEmit` | TypeScript strict 타입 검사 |
-| `npm test` | `tests/*.test.tsx` 전체(코어, 패키지 오라클 재생, 스튜디오, CLI, 도구) |
+| `npm test` | `tests/*.test.tsx` 전체(코어, 패키지 오라클 재생, CLI, 도구) |
+| `npm run test:serial` | 같은 테스트 전체를 직렬 실행(`--test-concurrency=1`). 기계 부하가 높거나 결과가 흔들릴 때 씁니다 |
 | `npm run benchmark` | `compatibility-benchmark.json`의 기준 실행값 재생. 차이가 있으면 종료 코드 1 |
-| `npm run build` | 타입 검사와 Vite 프로덕션 빌드 |
 | `npm run lint:video -- <entry.tsx>` | 작품의 결정성 린트. 바꾼 작품마다 돌립니다 |
 | `claude plugin validate .` | 플러그인과 마켓플레이스 매니페스트(스킬이나 매니페스트를 바꿨을 때) |
 
@@ -34,8 +33,6 @@ Python 스크립트에는 자체 검사가 있습니다. `scripts/assets/`를 �
 
 ```sh
 python3 scripts/assets/art.py --self-check
-python3 scripts/assets/score.py --self-check
-python3 scripts/assets/sfx.py
 ```
 
 렌더러를 바꿨다면 짧은 구간을 실제로 렌더하고, 바꾸기 전 출력과 비교합니다.
@@ -102,15 +99,14 @@ Frameforge는 Remotion과 제휴하지 않은 독립 구현입니다. 공개 라
 
    ```sh
    cp -R examples/samples/_template examples/samples/<slug>
-   mv examples/samples/<slug>/template.audio.json examples/samples/<slug>/audio.json
    ```
 
-   `audio.json`의 `"slug"`, `Spot.tsx`의 컴포넌트 이름, `entry.tsx`의 컴포지션 id를 slug에 맞게 바꿉니다. 바꿀 목록은 템플릿의 `prompt.md`에 있습니다.
+   `Spot.tsx`의 컴포넌트 이름, `entry.tsx`의 컴포지션 id를 slug에 맞게 바꿉니다. 바꿀 목록은 템플릿의 `prompt.md`에 있습니다.
 
 2. `prompt.md`에 기획을 먼저 씁니다. 목적 한 문장, 브리프에 맞는 색과 글꼴의 역할, 절대 프레임 장면표, 소리, 검사 프레임입니다. 대표 장면을 실제 에셋으로 먼저 구현하고 전달 크기에서 비평합니다(`skills/frameforge-motion/references/visual-development.md`).
 3. 에셋은 연출에 맞게 직접 제작하거나 사용 권한이 있는 자료를 씁니다. 모티프 키트(`import {Cup} from '@/assets'`)와 `assets.json` + `npm run art -- examples/samples/<slug>/assets.json`도 필요한 경우 선택할 수 있습니다.
 4. `Spot.tsx`를 프레임 함수로 쓰고, `examples/samples/index.tsx`에 import 한 줄과 `<Composition>` 한 줄을 더합니다.
-5. 소리를 만듭니다. `npm run score -- examples/samples/<slug>/audio.json`
+5. 소리가 필요하면 `frameforge-create`의 소리 단계를 따릅니다.
 6. 검사합니다.
 
    ```sh
@@ -120,16 +116,15 @@ Frameforge는 Remotion과 제휴하지 않은 독립 구현입니다. 공개 라
    node scripts/flash-check.mjs renders/samples/<slug>.mp4
    ```
 
-7. 과정을 기록합니다. `node scripts/process.mjs append examples/samples/<slug> '<json>'`. 기록 형식은 [docs/studio/spec.md](docs/studio/spec.md) 3절 "프로세스 가시성"입니다.
 
-렌더 결과(`renders/`)와 생성된 소리·그림(`public/audio/generated/`, `public/assets/generated/`)은 커밋하지 않습니다.
+렌더 결과(`renders/`)와 작품용 오디오와 생성된 그림(`public/audio/<slug>/`, `public/assets/generated/`)은 커밋하지 않습니다.
 
 ## 커밋 방식
 
 아래는 제안하는 규칙입니다. 저장소에 강제하는 도구는 없습니다.
 
-- 제목은 [Conventional Commits](https://www.conventionalcommits.org/ko/v1.0.0/) 형식으로 씁니다. 예: `feat(render): add --pipe encoding`, `fix(studio): reject non-loopback Host`, `docs: add uninstall guide`.
-- 범위(scope)는 `core`, `packages`, `render`, `studio`, `audio`, `assets`, `cli`, `plugin`, `samples`, `docs` 중 하나를 씁니다.
+- 제목은 [Conventional Commits](https://www.conventionalcommits.org/ko/v1.0.0/) 형식으로 씁니다. 예: `feat(render): add --pipe encoding`, `fix(render): preserve the output file`, `docs: add uninstall guide`.
+- 범위(scope)는 `core`, `packages`, `render`, `audio`, `assets`, `cli`, `plugin`, `samples`, `docs` 중 하나를 씁니다.
 - 한 커밋에는 한 가지 변경만 담고, 그 변경을 확인한 명령을 본문에 적습니다.
 - 사용자에게 보이는 변경은 [CHANGELOG.md](CHANGELOG.md)의 다음 버전 절에 한 줄로 적습니다.
 
@@ -140,10 +135,9 @@ Frameforge는 Remotion과 제휴하지 않은 독립 구현입니다. 공개 라
 | `README.md` | 첫 화면. 소개, 빠른 시작, 요구 사항, 쓰는 방법 |
 | `AGENTS.md`, `CLAUDE.md` | 에이전트 지침 |
 | `docs/install.md`, `docs/uninstall.md`, `docs/manual.md`, `docs/agent-install.md` | 설치와 제거 |
-| `docs/reference/` | API, 스튜디오, 렌더링, 검사, CLI, 검증 기록 |
+| `docs/reference/` | API, 렌더링, 검사, CLI, 검증 기록 |
 | `docs/guides/` | 기획과 제작 가이드 |
 | `docs/samples/` | 샘플 규칙과 결과 |
-| `docs/studio/` | 스튜디오 설계서와 과정 기록 규약 |
 | `docs/legal/` | 라이선스 검토와 공개 전 점검 |
 | `docs/research/` | 조사 기록 |
 | `skills/` | 에이전트 스킬. 사람용 문서와 내용이 겹치면 둘 다 고칩니다 |

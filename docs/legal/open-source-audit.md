@@ -20,7 +20,7 @@
 | 6 | 기준 엔진 이름의 표기 | 확인 | 남은 곳은 `docs/legal/`, `docs/research/`, `verification.json`, 오라클 JSON의 `reference` 필드, `examples/community/{LICENSE,source.json}`(원저작자 표기)뿐이다. 모두 지명적 사용(비교·출처)이다. 조치: README 첫머리에 "Remotion과 제휴하지 않은 독립 구현" 한 줄을 둔다(상표의 지명적 사용 관행) |
 | 7 | 제3자 코드 `examples/community/`(jessai2026/remotion-playground, MIT, 6개 파일) | 조치 | MIT 원문(`examples/community/LICENSE`)과 출처(`source.json`)가 있다. 그러나 `source.json`의 "byte-for-byte unchanged"는 더 이상 사실이 아니다(import 지정자와 주석 한 줄을 바꿈). 조치: 문구를 "import 지정자와 주석 한 줄만 변경"으로 고치고, 루트 `THIRD_PARTY_NOTICES.md`에 목록을 둔다 |
 | 8 | 글꼴 `public/fonts/line-seed/`(LINE Seed Sans/KR/JP, LY Corp., SIL OFL 1.1) | 조치 | OFL은 재배포를 허용하지만 라이선스 전문을 함께 실어야 하고 예약 글꼴 이름 규칙이 있다. 지금 `NOTICE.txt`에는 URL만 있다. 조치: OFL 1.1 전문을 `public/fonts/line-seed/OFL.txt`로 넣고 THIRD_PARTY_NOTICES에 기록 |
-| 9 | 런타임에 받는 자원(Google Fonts, Openverse CC0 녹음·SVG, ElevenLabs·Recraft 생성물) | 확인 | 저장소에 커밋되지 않는다(`public/audio/generated/`, `public/assets/generated/`, `.cache/`가 `.gitignore`에 있음). CC BY를 쓰면 `CREDITS.md`가 생성된다. 조치: README에 "생성물의 라이선스는 사용자가 확인한다"와 CC BY 표기 의무를 적는다 |
+| 9 | 런타임에 받는 자원(Google Fonts, Openverse CC0 SVG, Recraft 생성물) | 확인 | 저장소에 커밋되지 않는다(`public/audio/generated/`, `public/assets/generated/`, `.cache/`가 `.gitignore`에 있음). 조치: README에 "생성물의 라이선스는 사용자가 확인한다"와 CC BY 표기 의무를 적는다 |
 | 10 | 직접 만든 미디어 `public/footage/*.mp4·gif`(ffmpeg testsrc2·mandelbrot) | 확인 | ffmpeg 테스트 패턴으로 생성. 저작권 문제 없음 |
 | 11 | 개인 정보·로컬 경로 | 조치 | `plugin.json`·오버레이의 `repository`가 `github.com/jongseoklee/frameforge`로 되어 있다(실제 공개 주소로 맞출 것). `examples/samples/*/process.json` 5개와 `docs/studio/spec.md`에 `/Users/jongseoklee/...` 절대 경로가 있다. 사용자 이메일은 저장소에 없다. 조치: 절대 경로를 저장소 상대 경로로 치환 |
 | 12 | 다른 프로젝트 코드 참조(HyperFrames Apache-2.0, Motion Canvas·Revideo MIT) | 확인 | 설계·패턴만 참고했고 코드를 옮기지 않았다고 각 보고에 기록돼 있다. Apache-2.0 코드를 옮겼다면 NOTICE 의무가 생기지만 해당 없음. `docs/research/*`에 파일 경로를 인용한 것은 출처 표기다 |
@@ -29,6 +29,7 @@
 | 15 | `package.json` | 조치 | `"private": true`, `license` 필드 없음. 조치: `"license": "MIT"`, `"repository"`, `"bugs"`, `"homepage"` 추가. npm 공개 시 이름을 정하고 `private` 해제 |
 | 16 | 시험·검증 기록 `verification.json`, `docs/samples/*`(모델 비교) | 확인 | 내부 작업 기록이다. 모델 이름·평가가 들어 있으나 문제될 내용 없음. 공개판에서 남길지 선택 |
 | 17 | Blender 에이전트 스킬 저장소 네 곳(MIT) 참고, `scripts/assets/blender_studio.py`·`skills/frameforge-3d-*` | 확인 | 2026-10-25. 작업 순서·품질 기준·조명 비율 같은 방법만 참고했고 코드와 문장은 옮기지 않았다(모두 새로 작성). 옮긴 것이 없으므로 MIT 고지 의무 없음. 조사 기록은 `docs/research/blender-skills.md`. 스캔 흉상은 Poly Haven CC0(`scripts/assets/scans/models.lock.json`)이고 파일은 커밋하지 않는다 |
+| 18 | 번들된 MCP 서버 `mcp/server.bundle.mjs` | 확인 | `node_modules` 없는 클론 기동용 단일 번들로 `@modelcontextprotocol/sdk`, `zod` 및 간접 의존성(MIT, BSD-3-Clause, ISC — 모두 MIT 저장소와 호환)을 재배포한다. `scripts/build-mcp.mjs`(`npm run build:mcp`)가 실제로 묶인 모듈에서 패키지 목록·저작권·라이선스 전문을 [`mcp/server.bundle.THIRD_PARTY_NOTICES.txt`](../../mcp/server.bundle.THIRD_PARTY_NOTICES.txt)로 자동 생성하고 번들 머리 주석에 연결하며, `THIRD_PARTY_NOTICES.md`에 고지 위치를 적는다. `npm test`와 `--check`가 번들과 고지의 동기화를 검사한다 |
 
 2026-10-21 갱신. 3행의 `community-compatibility.json`, 6·7행의 `examples/community/`, 13행의 `docs/references/opus-5-5/`, 16행의 `docs/samples/` 모델 비교 기록은 저장소에서 지웠다. 그래서 `THIRD_PARTY_NOTICES.md`에도 커뮤니티 예제 절이 없다.
 

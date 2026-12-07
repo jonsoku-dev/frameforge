@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, Easing, MotionProbe, MotionSound, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
+import {AbsoluteFill, Easing, MotionProbe, googleFont, interpolate, spring, useCurrentFrame} from 'frameforge';
 import {createTikTokStyleCaptions, parseSrt} from '@/packages/captions';
 import {fitText} from '@/packages/layout-utils';
 import srt from './captions/caption-explainer.srt?raw';
@@ -35,7 +35,7 @@ function Glyphs({text, frame, at, size, color = ink, stagger = 2}: {text: string
     {Array.from(text).map((glyph, index) => {
       const rise = span(frame, at + index * stagger, 12);
       // Noto Sans KR ink can reach above the 1em box; the mask grows upward without moving the glyph.
-      return <span key={index} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
+      return <span key={index} data-clip={rise < 1 ? 'allow' : undefined} style={{display: 'inline-block', overflow: 'hidden', height: '1.3em', paddingTop: '0.15em', marginTop: '-0.15em', paddingInline: '0.08em', marginInline: '-0.08em'}}>
         <span style={{display: 'inline-block', transform: `translateY(${(1 - rise) * 120}%)`, visibility: rise === 0 ? 'hidden' : 'visible'}}>{glyph === ' ' ? ' ' : glyph}</span>
       </span>;
     })}
@@ -116,11 +116,6 @@ function Lockup({frame}: {frame: number}) {
 export function CaptionExplainer() {
   const frame = useCurrentFrame();
   return <AbsoluteFill style={{background: paper, overflow: 'hidden'}}>
-    <Audio src="/audio/generated/caption-explainer/music.wav" volume={0.9} />
-    {/* No hand-placed effects: the engine derives them from the probes above; quiet = the music hits at 4.8 s and 19.2 s. */}
-    <MotionSound src="/audio/generated/caption-explainer/pop.wav" role="land" families={['card']} quiet={[144, 576]} />
-    <MotionSound src="/audio/generated/caption-explainer/ding.wav" role="appear" families={['shape']} quiet={[144, 576]} />
-    <MotionSound src="/audio/generated/caption-explainer/whoosh.wav" role="move" families={['wipe']} quiet={[144, 576]} />
     {frame < 240 ? <Bubble frame={frame} /> : null}
     {frame >= 240 && frame < 480 ? <Flip frame={frame} /> : null}
     {frame >= 480 && frame < 672 ? <Streak frame={frame} /> : null}

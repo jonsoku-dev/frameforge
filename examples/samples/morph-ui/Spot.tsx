@@ -1,6 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AbsoluteFill, Audio, CameraMotionBlur, MotionProbe, MotionSound, beatsFromSpec, googleFont, interpolate, interpolateColors, spring, springTrack, useCurrentFrame, Easing} from 'frameforge';
-import spec from './audio.json';
+import {AbsoluteFill, CameraMotionBlur, MotionProbe, googleFont, interpolate, interpolateColors, spring, springTrack, useCurrentFrame, Easing} from 'frameforge';
 import {Cursor} from './assets';
 
 // One shape, never cut: a button becomes a loader, a check, a toggle, a slider, tabs, a chart, a toast and the name.
@@ -16,15 +15,13 @@ const soft = '#D5D0C8';
 const ink = '#161616';
 const accent = '#E2461C';
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} satisfies {extrapolateLeft: 'clamp'; extrapolateRight: 'clamp'};
-const grid = beatsFromSpec(spec, FPS);
-/** Frame of beat n on the music grid (120 BPM at 60 fps: 30 frames a beat). */
-const b = (n: number) => Math.round(grid.beatAt(0) + n * grid.framesPerBeat);
+const b = (n: number) => n * 30;
 const SPRING = {damping: 26, stiffness: 180};
 const SLOW = {damping: 24, stiffness: 110};
 const FAST = {damping: 28, stiffness: 300};
 const track = (frame: number, from: number, keys: [number, number][], config = SPRING) => springTrack({frame, fps: FPS, from, keys: keys.map(([at, to]) => ({at, to})), config});
 
-// The beats each state starts on (prompt.md Structure).
+// Visual timing in 30-frame steps.
 const AT = {button: 0, loader: b(2), check: b(4), toggle: b(6), flip: b(7), slider: b(9), grab: b(10), drop: b(13), tabs: b(14), tab1: b(16), tab2: b(18), chart: b(20), hover: b(22), toast: b(24), name: b(26), still: b(28)};
 
 // ---- the hero's shape and the camera: pure functions shared by the picture and the probes ----
@@ -74,7 +71,7 @@ function press(f: number): number {
 /** 0..1 visibility of a state's content: a short blurred entry after `from`, a shorter blurred exit at `to`. */
 function shown(f: number, from: number, to: number) {
   const v = Math.min(interpolate(f, [from + 4, from + 14], [0, 1], clamp), interpolate(f, [to - 2, to + 6], [1, 0], clamp));
-  return {opacity: v, filter: v < 1 ? `blur(${(1 - v) * 14}px)` : 'none'} satisfies CSSProperties;
+  return {opacity: v, visibility: v === 0 ? 'hidden' : 'visible', filter: v < 1 ? `blur(${(1 - v) * 14}px)` : 'none'} satisfies CSSProperties;
 }
 
 const at = (x: number, y: number, style: CSSProperties = {}): CSSProperties => ({position: 'absolute', left: x, top: y, transform: 'translate(-50%, -50%)', ...style});
@@ -111,7 +108,8 @@ function Slider({f}: {f: number}) {
   const x = knobX(f);
   const steps = Math.round(2000 + (x + 500) / 1000 * 10000);
   const value = Math.round(steps / 100) * 100;
-  return <div style={shown(f, AT.slider, AT.tabs)}>
+  // Let the camera pull back before the slider's label fades in.
+  return <div style={shown(f, AT.slider + 6, AT.tabs)}>
     <div style={{...at(0, -232), ...label(SIZES.label, ink, 500)}}>하루 목표</div>
     <div style={{...at(0, -140), fontFamily: display, fontWeight: 800, fontSize: SIZES.headline, color: ink, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', lineHeight: 1}}>{value.toLocaleString('en-US')}보</div>
     <div style={{...at(x, 0), width: 72, height: 72, borderRadius: 36, background: ink}} />
@@ -172,7 +170,7 @@ function Name({f}: {f: number}) {
   const tag = interpolate(f, [AT.name + 22, AT.name + 46], [1, 0], {...clamp, easing: Easing.out(Easing.cubic)});
   return <>
     <div style={{...at(0, rise), ...shown(f, AT.name + 4, 1e6), fontFamily: display, fontWeight: 800, fontSize: 150, color: paper, letterSpacing: '-0.04em', lineHeight: 1, whiteSpace: 'nowrap'}}>똑딱</div>
-    <div style={{...at(0, 182 + 24 * tag), opacity: 1 - tag, ...label(SIZES.label, ink, 500)}}>하루 루틴을 한 번에 · 가상 브랜드</div>
+    <div style={{...at(0, 182 + 24 * tag), opacity: 1 - tag, visibility: tag === 1 ? 'hidden' : 'visible', ...label(SIZES.label, ink, 500)}}>하루 루틴을 한 번에 · 가상 브랜드</div>
   </>;
 }
 
@@ -195,12 +193,8 @@ function Picture() {
 
 export function MorphUi() {
   const frame = useCurrentFrame();
-  const quiet = spec.hits.map(hit => Math.round(hit.at * FPS));
   // Probes and sound live outside the blur: its copies are frozen and report nothing.
   return <AbsoluteFill>
-    <Audio src="/audio/generated/morph-ui/music.wav" volume={0.9} />
-    <MotionSound src="/audio/generated/morph-ui/click.wav" role="land" families={['card']} volume={0.5} quiet={quiet} />
-    <MotionSound src="/audio/generated/morph-ui/swish.wav" role="move" families={['camera']} volume={0.35} quiet={quiet} />
     <MotionProbe id="camera" value={camera(frame)} family="camera" axis="scale" />
     <MotionProbe id="hero-w" value={heroW(frame)} family="shape" axis="x" />
     <MotionProbe id="press" value={press(frame)} family="card" axis="y" />

@@ -13,7 +13,7 @@ export type EffectDefinition<P, S = unknown> = {
   readonly setup: (target: HTMLCanvasElement) => S;
   readonly apply: (params: EffectApplyParams<P, S>) => void;
   readonly cleanup: (state: S) => void;
-  /** Studio controls; carried through, unused by the engine. */
+  /** Control metadata passed through by the engine. */
   readonly schema?: Record<string, unknown>;
   readonly validateParams: (params: P) => void;
 };

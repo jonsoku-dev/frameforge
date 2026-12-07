@@ -87,7 +87,7 @@ test('createEffect builds descriptors and runEffectChain applies enabled 2D effe
   assert.throws(() => runEffectChain(source, [createEffect(definition('gl', 'webgl2'))({amount: 1})], 8, 4, canvas), /2D canvas effects only/);
 });
 
-test('Video in the studio is a muted <video> plus an Audio clip, with validated props', () => {
+test('Video in a browser host is a muted <video> plus an Audio clip, with validated props', () => {
   collectAudio();
   assert.equal(render(4, <Video src="/clip.mp4" trimBefore={10} volume={0.5} className="v" />), '<video src="/clip.mp4" muted="" playsInline="" preload="auto" class="v"></video>');
   assert.deepEqual(collectAudio(), [{key: '/clip.mp4:0:10', src: '/clip.mp4', volume: 0.5, trimBefore: 10, startFrame: 0}]);
@@ -99,7 +99,7 @@ test('Video in the studio is a muted <video> plus an Audio clip, with validated 
   }
   assert.throws(() => render(0, <Sequence playbackRate={2}><Video src="/clip.mp4" /></Sequence>), /Sequence playbackRate/);
   assert.equal(OffthreadVideo, Video); assert.equal(Html5Video, Video);
-  assert.equal(collectVideos().length, 0, 'the studio never fills the render registry');
+  assert.equal(collectVideos().length, 0, 'browser playback never fills the render registry');
 });
 
 test('Video while rendering registers its clip and waits for the extracted frame', () => {
@@ -111,7 +111,7 @@ test('Video while rendering registers its clip and waits for the extracted frame
   assert.equal(videoSourceFrame(20, 15), 35);
   assert.equal(videoFrameUrl('/a b.mp4', 35, 29.97), '/__frameforge/video-frame?src=%2Fa%20b.mp4&frame=35&fps=29.97');
   assert.equal(videoFrameTime(35, 30), 35 / 30);
-  // Chrome keeps currentTime to whole microseconds, so the studio aims just inside frame 29 rather than at 0.966666.
+  // Chrome keeps currentTime to whole microseconds, so playback seeks just inside frame 29 rather than at 0.966666.
   assert.ok(videoSeekTime(29, 30) > 29 / 30 && videoSeekTime(29, 30) < 30 / 30 && Math.floor(videoSeekTime(29, 30) * 1e6) / 1e6 > 29 / 30);
 });
 

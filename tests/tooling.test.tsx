@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {lintEntry, stripComments} from '../scripts/lint.mjs';
-// @ts-expect-error render.mjs has no declaration file (tests/studio.test.tsx imports it the same way)
-import {encodeArgs as untypedEncode, mergeSegments as untypedMerge, splitFrames as untypedSplit} from '../scripts/render.mjs';
-import {mkdirSync, rmSync} from 'node:fs';
-import {join} from 'node:path';
-import {spawnSync} from 'node:child_process';
+// @ts-expect-error render.mjs has no declaration file
+import {AUDIO, encodeArgs as untypedEncode, encodeMixed, mergeSegments as untypedMerge, splitFrames as untypedSplit} from '../scripts/render.mjs';
+import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
+import {basename, join} from 'node:path';
+import {execFileSync, spawnSync} from 'node:child_process';
 
 type Chunk = {index: number; start: number; end: number};
 type Segment = {clip: {key: string; startFrame: number}; first: number; last: number};
@@ -59,7 +59,7 @@ test('audio segments split at a chunk boundary merge back by key; a real gap sta
   assert.deepEqual(merged.map(({clip, first, last}) => [clip.key, first, last]), [['music', 0, 599], ['pop', 150, 160], ['pop', 250, 260]]);
 });
 
-test('a narration file forms its own stem: music ducks under the voice and under the effects, and all three are mixed', () => {
+test('a supplied voice.wav file forms its own stem: music ducks under the voice and under the effects, and all three are mixed', () => {
   const folder = join(process.cwd(), 'public/audio/generated/_voice-stem-test');
   mkdirSync(folder, {recursive: true});
   for (const name of ['music', 'voice', 'pop']) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-ac', '2', '-ar', '48000', join(folder, `${name}.wav`)]);
@@ -72,12 +72,65 @@ test('a narration file forms its own stem: music ducks under the voice and under
     assert.match(three, /\[underv\]\[fxpad\]sidechaincompress/);
     assert.match(three, /\[fxkey\]apad\[fxpad\]/, 'the key is padded so the bed outlives the last effect');
     assert.match(three, /\[ducked\]\[voout\]\[fxout\]amix=inputs=3/);
+    assert.match(three, /atrim=end_sample=144000,asetpts=N\/SR\/TB,volume=0dB,aresample=192000,alimiter=limit=[^:]+:level=0:latency=1,aresample=48000,asetpts=N\/SR\/TB\[mix\]$/);
     const two = graph([segment(`${base}/music.wav`, 0, 0, 89), segment(`${base}/voice.wav`, 0, 0, 29)]);
     assert.match(two, /\[underv\]\[voout\]amix=inputs=2/);
     assert.doesNotMatch(graph([segment(`${base}/voice.wav`, 0, 0, 29), segment(`${base}/pop.wav`, 40, 40, 60)]), /sidechaincompress/, 'without music nothing ducks and the voice stays untouched');
   } finally {
     rmSync(folder, {recursive: true, force: true});
   }
+});
+
+test('the render master preserves quiet sections, reports peak-limited gain, and keeps the final fractional audio packet', async t => {
+  const folder = mkdtempSync(join(process.cwd(), 'public', '_master-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const source = join(folder, 'bed.wav'), video = join(folder, 'video.mp4'), output = join(folder, 'out.mp4');
+  const ff = (...args: string[]) => execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-v', 'error', ...args]);
+  ff('-f', 'lavfi', '-i', 'aevalsrc=0.01*sin(2*PI*220*t)+0.97*sin(2*PI*500*t)*between(t\\,1\\,1.003):s=48000:d=3', '-ac', '2', source);
+  ff('-f', 'lavfi', '-i', 'color=s=64x64:r=30000/1001', '-frames:v', '61', '-c:v', 'libx264', video);
+  const segment = {clip: {src: `/${basename(folder)}/bed.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 60};
+  const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], output, 0, AUDIO.aac);
+  assert.equal(master?.status, 'PEAK_LIMITED');
+  assert.equal(master.targetLufs, -14);
+  assert.ok(master.outputLufs < -15);
+  assert.match(master.reason, /Gain was capped/);
+  assert.ok(master.gainDb < master.targetLufs - master.inputLufs);
+  assert.ok(Math.abs(master.inputTruePeakDbtp + master.gainDb - 3) < 0.02);
+  const pcm = ff('-i', output, '-map', '0:a', '-f', 'f32le', '-');
+  const rms = (time: number) => {
+    const start = time * 48000;
+    let energy = 0;
+    for (let frame = start; frame < start + 12000; frame++) energy += pcm.readFloatLE(frame * 8) ** 2;
+    return 10 * Math.log10(energy / 12000);
+  };
+  assert.ok(Math.abs(rms(0.25) - rms(1.5)) < 0.5);
+  const duration = execFileSync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=duration_ts', '-of', 'csv=p=0', output], {encoding: 'utf8'});
+  assert.equal(duration.trim(), '97698');
+  const opus = join(folder, 'out.webm');
+  const webVideo = join(folder, 'video.webm');
+  ff('-i', video, '-c:v', 'libvpx-vp9', webVideo);
+  await encodeMixed(['-i', webVideo], ['-c:v', 'copy'], 30000 / 1001, 61, [segment], opus, 0, AUDIO.opus);
+  for (const file of [output, opus]) {
+    const probe = spawnSync(process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-nostats', '-i', file, '-map', '0:a:0', '-af', 'ebur128=peak=true', '-f', 'null', '-'], {encoding: 'utf8'});
+    assert.equal(probe.status, 0, probe.stderr);
+    const peak = /Peak:\s+(-?\d+\.\d+) dBFS/.exec(probe.stderr.split('True peak:').at(-1) ?? '');
+    assert.ok(peak && Number(peak[1]) <= -1, probe.stderr);
+  }
+});
+
+test('the render master warns about a measured loudness miss even when gain was not capped', async t => {
+  const folder = mkdtempSync(join(process.cwd(), 'public', '_transients-'));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  const source = join(folder, 'bed.wav'), video = join(folder, 'video.mp4'), output = join(folder, 'out.mp4');
+  const ff = (...args: string[]) => execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-v', 'error', ...args]);
+  ff('-f', 'lavfi', '-i', 'aevalsrc=0.15*sin(2*PI*220*t)+0.96*sin(2*PI*500*t)*lt(mod(t\\,0.5)\\,0.005):s=48000:d=8', '-ac', '2', source);
+  ff('-f', 'lavfi', '-i', 'color=s=64x64:r=30:d=8', '-c:v', 'libx264', video);
+  const segment = {clip: {src: `/${basename(folder)}/bed.wav`, trimBefore: 0, startFrame: 0, volume: 1}, first: 0, last: 239};
+  const master = await encodeMixed(['-i', video], ['-c:v', 'copy'], 30, 240, [segment], output, 0, AUDIO.aac);
+  assert.equal(master?.status, 'TARGET_MISSED');
+  assert.ok(master.outputLufs < -15);
+  assert.match(master.reason, /true-peak limiter/);
 });
 
 test('frame-check fails a picture frozen over 1 s outside the final hold, a still end, a blank transition frame run, counts a slow drift as motion, and takes --hold', () => {

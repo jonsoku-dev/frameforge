@@ -49,8 +49,7 @@ test('explicit full-mix snapshot preserves an earlier audio tail without renderi
 }, async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'frameforge-snapshot-render-'));
   const project = join(scratch, 'project');
-  const publicRoot = join(engine, 'public');
-  const assets = mkdtempSync(join(publicRoot, 'snapshot-sentinel-'));
+  const assets = join(project, 'public', 'snapshot-sentinel');
   const assetUrl = `/${basename(assets)}`;
   const sentinelVideo = join(assets, 'outside.mp4');
   const inRangeVideo = join(assets, 'inside.mp4');
@@ -71,7 +70,7 @@ test('explicit full-mix snapshot preserves an earlier audio tail without renderi
   };
   try {
     mkdirSync(project);
-    mkdirSync(join(project, 'public'));
+    mkdirSync(assets, {recursive: true});
     mkdirSync(join(project, 'snapshots'));
     writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     symlinkSync(join(engine, 'node_modules'), join(project, 'node_modules'), 'dir');
@@ -108,8 +107,8 @@ registerRoot(() => <Composition id="SnapshotFilm" component={Film} durationInFra
     const manifestFile = join(project, 'snapshots', 'full.json');
     writeFileSync(manifestFile, JSON.stringify(manifest));
     // These invalid specs would fail or generate assets if snapshot mode invoked
-    // the ordinary audio, voice, or art preflight.
-    for (const name of ['audio.json', 'narration.json', 'assets.json']) writeFileSync(join(project, name), 'not JSON');
+    // the ordinary asset preflight.
+    writeFileSync(join(project, 'assets.json'), 'not JSON');
 
     writeFileSync(ffmpegLog, '');
     const partial = join(project, 'partial.mov');
@@ -269,7 +268,6 @@ registerRoot(() => <Composition id="SnapshotFilm" component={Film} durationInFra
     }
   } finally {
     await new Promise<void>(done => server.close(() => done()));
-    rmSync(assets, {recursive: true, force: true});
     rmSync(scratch, {recursive: true, force: true});
   }
 });
@@ -280,7 +278,7 @@ test('44.1 kHz snapshot trims a fractional 29.97 fps start and resamples to 48 k
 }, async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'frameforge-snapshot-fraction-'));
   const project = join(scratch, 'project');
-  const assets = mkdtempSync(join(engine, 'public', 'snapshot-fraction-'));
+  const assets = join(project, 'public', 'snapshot-fraction');
   const assetUrl = `/${basename(assets)}`;
   const env = {...process.env, FRAMEFORGE_PROJECT: project, FRAMEFORGE_PORT: String(38000 + process.pid % 10000)};
   const ok = async (program: string, args: string[]): Promise<Buffer> => {
@@ -290,7 +288,7 @@ test('44.1 kHz snapshot trims a fractional 29.97 fps start and resamples to 48 k
   };
   try {
     mkdirSync(project);
-    mkdirSync(join(project, 'public'));
+    mkdirSync(assets, {recursive: true});
     mkdirSync(join(project, 'snapshots'));
     writeFileSync(join(project, 'frameforge.json'), JSON.stringify({engine, films: 'films'}));
     symlinkSync(join(engine, 'node_modules'), join(project, 'node_modules'), 'dir');
@@ -361,7 +359,6 @@ registerRoot(() => <Composition id="FractionFilm" component={Film} durationInFra
     });
     assert.ok(errors.some(error => error.every(value => value < 0.001)), `stereo PCM mismatch (whole/start/end RMS at shifts -1, 0, +1): ${JSON.stringify(errors)}`);
   } finally {
-    rmSync(assets, {recursive: true, force: true});
     rmSync(scratch, {recursive: true, force: true});
   }
 });

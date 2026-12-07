@@ -52,27 +52,7 @@ export function beatGrid({bpm, fps, offsetFrames = 0, beatsPerBar = 4}: {bpm: nu
   return grid(index => offsetFrames + index * framesPerBeat, frame => Math.floor((frame - offsetFrames) / framesPerBeat + EPSILON), bpm, fps, beatsPerBar, framesPerBeat);
 }
 
-type Hit = number | {at: number};
-export type AudioSpec = {bpm: number; offsetMs?: number; hits?: Hit[]; sections?: {from: number}[]};
-
-/** Where the score places its bar lines: the phase (seconds into the first bar) that puts hits (weight 2) and section starts (weight 1)
- * nearest a bar line, the same rule scripts/assets/score.py uses, so a Spot's bars fall where the arrangement changes. */
-export function barPhaseSeconds({bpm, hits = [], sections = []}: AudioSpec): number {
-  const bar = 240 / bpm;
-  const marks: [number, number][] = [...hits.map((hit): [number, number] => [typeof hit === 'number' ? hit : hit.at, 2]), ...sections.slice(1).map((section): [number, number] => [section.from, 1])];
-  const distance = (t: number, phase: number) => Math.abs((((t - phase + bar / 2) % bar) + bar) % bar - bar / 2);
-  const cost = (phase: number) => marks.reduce((sum, [t, weight]) => sum + weight * distance(t, phase), 0);
-  const candidates = [...new Set([0, ...marks.map(([t]) => Math.round((t % bar) * 1e6) / 1e6)])].sort((a, b) => a - b);
-  return candidates.reduce((best, phase) => cost(phase) < cost(best) ? phase : best);
-}
-
-/** The grid of an audio.json spec at `fps`: its `bpm`, and `offsetMs` when given, else the score's own bar phase. */
-export function beatsFromSpec(spec: AudioSpec, fps: number, beatsPerBar = 4): BeatGrid {
-  const offsetSeconds = spec.offsetMs !== undefined ? spec.offsetMs / 1000 : barPhaseSeconds(spec);
-  return beatGrid({bpm: spec.bpm, fps, offsetFrames: offsetSeconds * fps, beatsPerBar});
-}
-
-/** The grid of a detected beats.json ({bpm, offsetMs, beats: ms[]}): the listed beats as they are, extended by the average interval
+/** The grid of supplied beat times ({bpm, offsetMs, beats: ms[]}): the listed beats as they are, extended by the average interval
  * before the first and after the last; without a list, a regular grid from bpm and offsetMs. */
 export function loadBeats(json: {bpm: number; offsetMs?: number; beats?: number[]}, fps: number, beatsPerBar = 4): BeatGrid {
   const beats = [...(json.beats ?? [])].sort((a, b) => a - b).map(ms => ms / 1000 * fps);

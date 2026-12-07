@@ -1,8 +1,7 @@
 # TODO-slug
 
-Copy this folder to `examples/samples/<slug>/`. Rename `template.audio.json` to `audio.json` and set its `slug` to `<slug>`; in `Spot.tsx` change `./template.audio.json` to `./audio.json` and `/audio/generated/template/` to `/audio/generated/<slug>/`; rename `TemplateSpot` and the composition id in `entry.tsx`. Replace every TODO below and in the code.
+Replace every TODO below and in the code.
 
-Fill `brief.md` first (request verbatim, intent ledger, engine translation, gaps; `node bin/frameforge.mjs brief-check <slug>` must PASS); this plan follows its Engine translation and never drops a must or forbid row. Sections follow `docs/samples/rules.md` "기획 구조". A motion-graphics film is bespoke: you write its rendering code (`skills/frameforge-best-practices/references/bespoke.md`) and hold it to the bar (`skills/frameforge-best-practices/references/showreel.md`). Nothing in this repository's docs or examples is a scene, palette or line to reuse.
 
 ## Inputs
 
@@ -10,7 +9,6 @@ Fill `brief.md` first (request verbatim, intent ledger, engine translation, gaps
 - Fictional names: TODO (plausible, specific, stated as fictional here).
 - Palette: TODO colours by role, derived from the concept; choose the range the subject needs.
 - Fonts: TODO available authorized typefaces (display, and UI if needed); prefer reproducible licensed local fonts and record any substitution.
-- Music: TODO BPM, sections on bar lines, hits on the biggest changes (`audio.json`).
 
 ## Direction
 
@@ -28,17 +26,16 @@ TODO BPM, TODO bars; one beat = 60 / BPM s = TODO frames.
 | TODO | TODO | TODO | TODO | TODO | TODO |
 | TODO-end | TODO | TODO the ending state and sufficient reading time | TODO | TODO | TODO |
 
-Cuts: TODO the frames of real cuts, or `none` for a continuous film. Choose a cut, match or hold for the narrative event (`skills/frameforge-best-practices/references/seams.md`).
+Cuts: TODO comma-separated cut frames (e.g. `120, 240` or `120 (zoomThrough), 240`) or `none` for a continuous film. Choose a cut, match or hold for the narrative event (skill `frameforge-best-practices/seams`).
 
 ## Build
 
-- Format: TODO 1920x1080, TODO fps, TODO frames, composition id `TODO`.
+- Format: TODO 1920x1080, TODO fps, TODO frames, composition id `TemplateSpot`.
 - Layers: TODO the chosen rendering media and their roles; shader, canvas, DOM, images or 3D are options, not mandatory layers.
 - Camera: TODO framing, movement or a deliberate hold for each shot.
 - Determinism: seeded values from `rng(seed)` made once; particles as closed forms of the frame; no state between paints.
 - Sizes: headline at least 10 % of the short side, labels 3.5 %, 5 % margins. Canvas and shader text is checked on the contact sheet, not by the audit.
-- Sound: music from `audio.json`; `<MotionProbe>` on the big moves so the effects are derived.
-- Check: `node bin/frameforge.mjs check renders/samples/<slug>.mp4 --film <slug>`; record each actual diagnostic status and inspect flagged intervals against the brief; never add motion only to force a PASS.
+- Check: `frameforge check renders/TODO-slug.mp4 --film TODO-slug` (or MCP `check`); record each actual diagnostic status and inspect flagged intervals against the brief; never add motion only to force a PASS.
 
 ## Second pass
 

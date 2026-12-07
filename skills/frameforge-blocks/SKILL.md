@@ -5,13 +5,13 @@ description: Pick and place ready motion-graphics blocks (titles, lower thirds, 
 
 # Frameforge blocks
 
-`src/blocks/` holds frame-function React components that already meet the repository's bar (sizes, masks, probes, exits). Search the catalogue before hand-writing a title, lower third, counter, card or ticker. Hand-drawn versions of these are the first thing that makes a film look amateur. This skill covers the text, lower-third and card families; the chart, code and diagram families are listed in [data.md](data.md) next to this file, the map family (world outlines, routes, markers from Natural Earth data) in [maps.md](maps.md).
+`src/blocks/` holds frame-function React components that already meet the repository's bar (sizes, masks, probes, exits). Search the catalogue before hand-writing a title, lower third, counter, card or ticker. Hand-drawn versions of these are the first thing that makes a film look amateur. This skill covers the text, lower-third and card families; the chart, code and diagram families are listed in `frameforge-blocks/data` (read via `read_skill`).
 
 ```tsx
 import {GlyphRise, LowerThird, StatCard} from '@/blocks';
 ```
 
-Full props and snippets in Korean: `docs/reference/blocks-text.md`. Every block in use: `examples/samples/blocks-reel/Spot.tsx` (composition `BlocksReel`).
+Full props and snippets in Korean: `docs/blocks-text` (read via `read_skill`). Every block in use (repository clone): `examples/samples/blocks-reel/Spot.tsx` (composition `BlocksReel`).
 
 ## How to pick
 
@@ -30,12 +30,12 @@ Every block takes the same props, so a scene can place any of them the same way.
 | `out` or `duration` | absolute frame where the exit starts, or frames after `at`; neither means hold forever; the exit reverses the entry on the same axis |
 | `fps` | default 30 |
 | `palette` | `{ink, paper, accent, soft}`; on an ink scene pass `{...palette, ink: palette.paper, paper: palette.ink}`, on an accent scene `{...palette, accent: palette.ink}` |
-| `fonts` | `{display, ui}` font-family strings from `googleFont()` |
-| `size` | the block's main font size in px, derived by the caller from the short side; secondary text is 0.7× (toast body and time, thread initials 0.8×), so pass ≥ 5 % of the short side for blocks with secondary text and ≥ 10 % for headline blocks (`docs/samples/rules.md` minimums: labels ≥ 3.5 %, headlines ≥ 10 %) |
+| `fonts` | `{display, ui}` font-family strings (see `frameforge-best-practices/bespoke`, Fonts) |
+| `size` | the block's main font size in px, derived by the caller from the short side; secondary text is 0.7× (toast body and time, thread initials 0.8×), so pass ≥ 5 % of the short side for blocks with secondary text and ≥ 10 % for headline blocks (`docs/samples-rules` minimums: labels ≥ 3.5 %, headlines ≥ 10 %) |
 | `x`, `y` | px placement; without them `align` (`left`, `center`, `right`) places the block inside the 5 % safe area, vertically centred; lower thirds and tickers default to the bottom 8 % |
 | `id` | motion-probe key, default `<block>-<at>`; set it when two instances of one block start on the same frame |
 
-Every motion is `interpolate`, `spring` or `Easing` of `frame`. Each block reports one `<MotionProbe>` (family `text` for text blocks, `card` for lower thirds and cards), so declaring `<MotionSound role="move|land|appear" families={['card', 'text']} />` at the root gives the film its derived sound. Glyph masks follow the template (`0.1em` top, `0.06em` side allowance), so the text-clip guard passes; the ticker carries `data-clip="allow"`.
+Every motion is `interpolate`, `spring` or `Easing` of `frame`. Each block reports one `<MotionProbe>` (family `text` for text blocks, `card` for lower thirds and cards) for motion checks. Glyph masks follow the template (`0.1em` top, `0.06em` side allowance), so the text-clip guard passes; the ticker carries `data-clip="allow"`.
 
 Helpers exported from `@/blocks` for your own scene code: `blockRise(frame, from, dur, easing?)`, `blockSettle(frame, at, dur, fps, settle)`, `blockPhase(props, enter, exit)`, `blockPlace(props, hidden)`, `blockMask`.
 
@@ -63,9 +63,9 @@ Helpers exported from `@/blocks` for your own scene code: `blockRise(frame, from
 | `bauhaus-mosaic` | `BauhausMosaic` | kinetic | `colours[]`, `cols=16`, `beat=15`, `wave`, `flip`, `seed` | a geometric beat: a frame-filling Bauhaus tile grid that flips in waves on every beat |
 | `toggle` | `Toggle` | kinetic | `on`, `size`, `x`, `y`, `align`, `offColour` | switching something on as a premium object: glossy track, springing knob, accent fill |
 
-Kinetic blocks act out the words in calm or data films (`../frameforge-best-practices/references/utilities.md`); a motion-graphics film writes its own type animation (`../frameforge-best-practices/references/kinetic-type.md`). The full-frame ones (`WordBeat`, `TextField`, `WhipPan`, `BauhausMosaic`) fill their parent and take `frame`, `at`, `palette` but no `size`/`align`.
+Kinetic blocks act out the words in calm or data films (`frameforge-best-practices/utilities`); a motion-graphics film writes its own type animation (`frameforge-best-practices/kinetic-type`). The full-frame ones (`WordBeat`, `TextField`, `WhipPan`, `BauhausMosaic`) fill their parent and take `frame`, `at`, `palette` but no `size`/`align`.
 
-The same list is `TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS` and `KINETIC_BLOCKS` (`BlockEntry[]` with `id`, `title`, `family`, `props`, `when`) merged into `CATALOG` from `@/blocks`, so an agent or the studio can read it at runtime.
+The same list is `TEXT_BLOCKS`, `LOWER_THIRD_BLOCKS`, `CARD_BLOCKS` and `KINETIC_BLOCKS` (`BlockEntry[]` with `id`, `title`, `family`, `props`, `when`) merged into `CATALOG` from `@/blocks`, so an agent can inspect the entries.
 
 ## Placing a block in a scene
 
@@ -83,4 +83,4 @@ Give `out` a few frames inside the next scene's wipe so the block is still there
 
 ## Checks
 
-Blocks do not replace the film checks in `frameforge-check`. Inspect the authorized frames using a permitted method, run `npx tsc --noEmit`, `npm test` and `npm run lint:video`, and check the requested render with `frame-check` and `flash-check`. Before rendering a contact sheet, still or video, check whether asset generation, network requests and other out-of-range effects are permitted; frame selection alone does not prevent them. If no suitable permitted method exists, report affected observations NOT VERIFIED. A partial check does not establish whole-film status. The block unit tests are `npx tsx --test tests/blocks-text.test.tsx`.
+Blocks do not replace the film checks in `frameforge-check`. Inspect the authorized frames using a permitted method, run determinism lint (`lint` on MCP hosts; CLI: `npm run lint:video`), and check the requested render with `check` (which runs `frame-check` and `flash-check`). Type checking (`npx tsc --noEmit`), engine tests (`npm test`), and block unit tests (`npx tsx --test tests/blocks-text.test.tsx`) are repository-clone-only: skip them on MCP-only hosts and report them as skipped / `NOT VERIFIED`. Before rendering a contact sheet, still or video, check whether asset generation, network requests and other out-of-range effects are permitted; frame selection alone does not prevent them. If no suitable permitted method exists, report affected observations NOT VERIFIED. A partial check does not establish whole-film status.

@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {hexToVec3, shaders, shaderSource, uniformValue} from '../src/packages/shader';
+import {hexToVec3, Shader, SHADER_PALETTE_KEYS, shaders, shaderSource, uniformValue, validateShaderPalette} from '../src/packages/shader';
 import {ChromaticShift, chromaticOffsets, Extrude, extrudeShadow, Glow, glowFilter, Scanlines, VhsGlitch, vhsGlitch} from '../src/packages/post';
 import {annotationPath, Box, Bracket, clampParams, Encircle, fitBox, flowFieldLines, FrameProvider, Generative, GENERATIVE_SYSTEMS, getGenerativeSystem, Highlight, meshGradientBlobs, StrikeThrough, Underline} from '../src/core/index';
 
@@ -15,7 +15,7 @@ const palette = {ink: '#111111', paper: '#F4F4F1', accent: '#2F5BFF', soft: '#CF
 const config = {id: 'Test', width: 320, height: 180, fps: 30, durationInFrames: 100};
 const render = (frame: number, children: React.ReactNode) => renderToStaticMarkup(<FrameProvider config={config} frame={frame}>{children}</FrameProvider>);
 
-test('registry ids are unique and every schema entry is a studio number variable', () => {
+test('registry ids are unique and every schema entry is a numeric composition variable', () => {
   const ids = GENERATIVE_SYSTEMS.map(system => system.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids, ['flowField', 'particles', 'starfield', 'meshGradient', 'halftone', 'ripples', 'voronoi', 'noiseLines', 'aurora']);
@@ -101,6 +101,23 @@ test('Shader uniforms: numbers, vec arrays and hex colours get their GLSL types,
   assert.deepEqual(uniformValue('c', '#fff').values, [1, 1, 1]);
   assert.throws(() => uniformValue('c', 'red'), /#rgb or #rrggbb/);
   assert.throws(() => uniformValue('v', [1, 2, 3, 4, 5]), /2-4 numbers/);
+  assert.throws(() => uniformValue('u_bad', undefined as unknown as number), /<Shader> uniform u_bad must be a finite number/);
+  assert.deepEqual(SHADER_PALETTE_KEYS, ['ink', 'paper', 'accent', 'soft']);
+  assert.deepEqual(validateShaderPalette(palette), {u_ink: '#111111', u_paper: '#F4F4F1', u_accent: '#2F5BFF', u_soft: '#CFE0FF'});
+  assert.throws(
+    () => validateShaderPalette({bg: '#0A0D14', ink: '#F5F7FA', accent: '#FF6B4A'} as unknown as typeof palette),
+    /<Shader> palette requires keys ink, paper, accent, soft; missing: paper, soft \(got: bg, ink, accent\)/,
+  );
+  assert.throws(
+    () => validateShaderPalette({ink: '#111', paper: '#eee', accent: '#f00', soft: 42} as unknown as typeof palette),
+    /<Shader> palette\.soft must be a #rgb or #rrggbb hex string/,
+  );
+  assert.throws(
+    () => render(0, <Shader frag="void main() { fragColor = vec4(1.0); }" width={320} height={180} palette={{bg: '#000', ink: '#fff'} as unknown as typeof palette} />),
+    /<Shader> palette requires keys ink, paper, accent, soft; missing: paper, accent, soft/,
+  );
+  assert.ok(render(0, <Shader frag="void main() { fragColor = vec4(1.0); }" width={320} height={180} palette={palette} />).includes('<canvas'));
+  assert.ok(render(0, <Shader frag="void main() { fragColor = vec4(u_bg, 1.0); }" width={320} height={180} uniforms={{u_bg: '#0A0D14'}} />).includes('<canvas'));
   const {source, offset} = shaderSource('uniform float u_beat;\nvoid main() { fragColor = vec4(u_glow); }', {u_beat: 1, u_glow: [1, 0, 0, 1]});
   assert.match(source, /^#version 300 es/);
   assert.equal(source.match(/uniform float u_beat;/g)?.length, 1, 'a uniform the source declares is not declared twice');
