@@ -4,7 +4,7 @@ sidebar_label: クイックスタート
 slug: /quickstart
 ---
 
-`CafeMorning` の冒頭3秒をレンダリングし、映像と音声のストリームを確認します。
+`CafeMorning` の冒頭3秒をレンダリングし、映像のストリームを確認します。
 
 ## Frameforgeをインストールする
 
@@ -25,6 +25,6 @@ npm run render -- examples/samples/cafe-morning/entry.tsx CafeMorning renders/ca
 ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of csv=p=0 renders/cafe-morning.mp4
 ```
 
-1920 × 1080で90フレームのH.264映像と、AAC音声のストリームが出力されます。Frameforgeは既存ファイルを保護するため、再実行する場合は別の出力パスを指定します。
+1920 × 1080で90フレームのH.264映像ストリームが出力されます。Frameforgeは既存ファイルを保護するため、再実行する場合は別の出力パスを指定します。
 
 [サンプルのソース](https://github.com/jonsoku-dev/frameforge/tree/main/examples/samples/cafe-morning) · [レンダリングリファレンス](https://github.com/jonsoku-dev/frameforge/blob/main/docs/reference/rendering.md)
